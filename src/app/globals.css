@@ -8,17 +8,17 @@
   --color-brand-soft: #f2faef;   /* verde casi blanco */
   --color-navy: #131313;         /* negro tinta (letras del logo) */
   --color-navy-dark: #000000;
-  --color-orange: #fd8f0c;       /* naranja DA-DI (arcos superiores) */
-  --color-orange-dark: #e06e00;  /* naranja profundo */
-  --color-yellow: #fdd613;       /* amarillo DA-DI */
+  --color-yellow: #fdd613;       /* amarillo DA-DI (principal) */
+  --color-yellow-dark: #e6b800;  /* amarillo oscuro: hover de botones y barras */
+  --color-amber: #a16207;        /* ámbar oscuro: textos y links sobre fondo claro */
   --color-ink: #131313;          /* texto principal */
   --color-bone: #faf7f2;         /* fondo hueso */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
-/* Banda degradé DA-DI (arcos del óvalo: naranja → amarillo → verde) */
+/* Banda degradé DA-DI (amarillo → verde, colores del óvalo) */
 .banda-dadi {
-  background: linear-gradient(90deg, var(--color-orange), var(--color-yellow) 45%, var(--color-brand));
+  background: linear-gradient(90deg, var(--color-yellow), #f5c400 35%, var(--color-brand));
 }
 
 :root {
@@ -66,8 +66,8 @@ html {
     color: #9ca3af;
   }
   &:focus {
-    border-color: var(--color-orange);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-orange) 25%, transparent);
+    border-color: var(--color-yellow);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-yellow) 25%, transparent);
   }
 }
 
@@ -109,15 +109,15 @@ html {
   font-size: 0.875rem;
   font-weight: 700;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-  background: var(--color-orange);
+  background: var(--color-yellow);
   color: #131313;
   &:hover {
-    background: var(--color-orange-dark);
-    color: #ffffff;
+    background: var(--color-yellow-dark);
+    color: #131313;
   }
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-orange) 45%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-yellow) 45%, transparent);
   }
   &:disabled {
     cursor: not-allowed;
@@ -160,8 +160,8 @@ html {
   background: #ffffff;
   color: #374151;
   &:hover {
-    border-color: var(--color-orange);
-    color: var(--color-orange-dark);
+    border-color: var(--color-yellow);
+    color: var(--color-amber);
   }
   &:disabled {
     cursor: not-allowed;

@@ -111,7 +111,7 @@ export default async function AdminProductsPage({
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <Link href={qs({ state: "activos", low: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.state === "activos" ? "bg-brand text-white" : "bg-gray-100 text-gray-600"}`}>Activos</Link>
           <Link href={qs({ state: "inactivos", low: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.state === "inactivos" ? "bg-brand text-white" : "bg-gray-100 text-gray-600"}`}>Inactivos</Link>
-          <Link href={qs({ low: "1", state: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.low === "1" ? "bg-orange text-ink" : "bg-yellow/20 text-ink"}`}>⚠ Stock bajo (&lt;30)</Link>
+          <Link href={qs({ low: "1", state: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.low === "1" ? "bg-yellow text-ink" : "bg-yellow/20 text-ink"}`}>⚠ Stock bajo (&lt;30)</Link>
         </div>
       </div>
 

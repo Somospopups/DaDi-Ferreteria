@@ -41,7 +41,7 @@ export default function AdminShell({ session, children }: { session: SessionPayl
         <Link href="/admin" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/img/brand/dadi-logo-sm.png" alt="DA-DI" className="h-9 w-auto" />
-          <span className="rounded-md bg-orange px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">admin</span>
+          <span className="rounded-md bg-yellow px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">admin</span>
         </Link>
         <button onClick={() => setOpen(false)} className="rounded p-1 text-gray-400 hover:bg-white/10 lg:hidden" aria-label="Cerrar menú">
           <X className="h-5 w-5" />
@@ -56,7 +56,7 @@ export default function AdminShell({ session, children }: { session: SessionPayl
               href={n.href}
               onClick={() => setOpen(false)}
               className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                active ? "bg-orange font-bold text-ink" : "text-gray-300 hover:bg-white/10 hover:text-white"
+                active ? "bg-yellow font-bold text-ink" : "text-gray-300 hover:bg-white/10 hover:text-white"
               }`}
             >
               <n.icon className="h-[18px] w-[18px]" />

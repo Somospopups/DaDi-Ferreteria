@@ -73,7 +73,7 @@ También podés registrar compradores nuevos desde `/cuenta/registro` y crear ve
 |---|---|
 | Framework | Next.js 15 (App Router, Server Components, Server Actions) |
 | Lenguaje | TypeScript |
-| Estilos | Tailwind CSS v4 (paleta DA-DI: verde `#23a915`, naranja `#fd8f0c`, amarillo `#fdd613`, negro `#131313`, hueso `#faf7f2`) |
+| Estilos | Tailwind CSS v4 (paleta DA-DI: verde `#23a915`, amarillo `#fdd613`, ámbar `#a16207`, negro `#131313`, hueso `#faf7f2`) |
 | Base de datos | SQLite (`better-sqlite3`) con seed automático |
 | Auth | Sesión JWT (`jose`) en cookie httpOnly + contraseñas con `bcryptjs` |
 | Iconos | lucide-react |

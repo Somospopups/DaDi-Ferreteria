@@ -17,7 +17,7 @@ export default async function AdminLoginPage() {
         <Link href="/" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/img/brand/dadi-logo.png" alt="DA-DI Ferretería" className="h-10 w-auto" />
-          <span className="rounded-md bg-orange px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">admin</span>
+          <span className="rounded-md bg-yellow px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">admin</span>
         </Link>
       </header>
       <div className="banda-dadi h-1 w-full" />
@@ -34,7 +34,7 @@ export default async function AdminLoginPage() {
             <p className="mb-1 font-bold text-gray-700">Cuentas de demostración</p>
             <p><b>Administrador:</b> admin@dadiferreteria.com.ar / admin123</p>
             <p><b>Vendedor:</b> vendedor@dadiferreteria.com.ar / vendedor123</p>
-            <p className="mt-2"><Link href="/" className="font-semibold text-orange-dark hover:underline">← Volver a la tienda</Link></p>
+            <p className="mt-2"><Link href="/" className="font-semibold text-amber hover:underline">← Volver a la tienda</Link></p>
           </div>
         </div>
       </main>

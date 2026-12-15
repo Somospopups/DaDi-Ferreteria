@@ -27,7 +27,7 @@ export default function VenderPage() {
               y con compradores de todo el país.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/cuenta/registro" className="btn bg-orange px-6 py-3 text-base font-extrabold text-ink hover:bg-orange-dark hover:text-white">
+              <Link href="/cuenta/registro" className="btn bg-yellow px-6 py-3 text-base font-extrabold text-ink hover:bg-yellow-dark">
                 Construí tu e-commerce <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/login" className="btn border border-white/30 bg-white/10 px-6 py-3 text-base text-white hover:bg-white/20">

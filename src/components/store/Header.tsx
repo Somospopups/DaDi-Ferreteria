@@ -82,13 +82,13 @@ export default function Header({
         <div className="container-x flex h-9 items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-4">
             <span className="hidden items-center gap-1.5 sm:flex">
-              <Phone className="h-3.5 w-3.5 text-orange" /> (03583) 481-603 · WhatsApp 3583 404-907
+              <Phone className="h-3.5 w-3.5 text-yellow" /> (03583) 481-603 · WhatsApp 3583 404-907
             </span>
             <span className="flex items-center gap-1.5 sm:hidden">
-              <Phone className="h-3.5 w-3.5 text-orange" /> 3583 404-907
+              <Phone className="h-3.5 w-3.5 text-yellow" /> 3583 404-907
             </span>
             <span className="hidden items-center gap-1.5 md:flex">
-              <MapPin className="h-3.5 w-3.5 text-orange" /> San Juan 441, Mattaldi, Córdoba
+              <MapPin className="h-3.5 w-3.5 text-yellow" /> San Juan 441, Mattaldi, Córdoba
             </span>
           </div>
           <div className="flex items-center gap-4">
@@ -122,12 +122,12 @@ export default function Header({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar cemento, ladrillos, hierro, pintura…"
-            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-5 pr-12 text-sm outline-none transition focus:border-orange focus:bg-white focus:ring-2 focus:ring-orange/25"
+            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-5 pr-12 text-sm outline-none transition focus:border-yellow focus:bg-white focus:ring-2 focus:ring-yellow/25"
           />
           <button
             type="submit"
             aria-label="Buscar"
-            className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-orange text-ink hover:bg-orange-dark hover:text-white"
+            className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-yellow text-ink hover:bg-yellow-dark"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -136,12 +136,12 @@ export default function Header({
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <Link
             href="/presupuestos"
-            className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-orange/10 hover:text-orange-dark sm:flex"
+            className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-yellow/10 hover:text-amber sm:flex"
           >
             <ClipboardList className="h-5 w-5" />
             <span className="hidden lg:inline">Presupuestos</span>
             {quoteCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange px-1 text-[10px] font-bold text-ink">
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-yellow px-1 text-[10px] font-bold text-ink">
                 {quoteCount}
               </span>
             )}
@@ -166,20 +166,20 @@ export default function Header({
                       <p className="truncate text-xs text-gray-500">{session.email}</p>
                     </div>
                     {isPanel && (
-                      <Link href="/admin" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
-                        <LayoutDashboard className="h-4 w-4 text-orange-dark" /> Panel de administración
+                      <Link href="/admin" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
+                        <LayoutDashboard className="h-4 w-4 text-amber" /> Panel de administración
                       </Link>
                     )}
                     {session.role === "buyer" && (
                       <>
-                        <Link href="/cuenta" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
-                          <User className="h-4 w-4 text-orange-dark" /> Mi cuenta
+                        <Link href="/cuenta" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
+                          <User className="h-4 w-4 text-amber" /> Mi cuenta
                         </Link>
-                        <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
-                          <Package className="h-4 w-4 text-orange-dark" /> Mis compras
+                        <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
+                          <Package className="h-4 w-4 text-amber" /> Mis compras
                         </Link>
-                        <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
-                          <ClipboardList className="h-4 w-4 text-orange-dark" /> Mis presupuestos
+                        <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
+                          <ClipboardList className="h-4 w-4 text-amber" /> Mis presupuestos
                         </Link>
                       </>
                     )}
@@ -206,7 +206,7 @@ export default function Header({
             <ShoppingCart className="h-5 w-5" />
             <span className="hidden lg:inline">Carrito</span>
             {count > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange px-1 text-[11px] font-bold text-ink ring-2 ring-white">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-yellow px-1 text-[11px] font-bold text-ink ring-2 ring-white">
                 {count}
               </span>
             )}
@@ -221,9 +221,9 @@ export default function Header({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar productos…"
-            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2 pl-4 pr-10 text-sm outline-none focus:border-orange"
+            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2 pl-4 pr-10 text-sm outline-none focus:border-yellow"
           />
-          <button type="submit" aria-label="Buscar" className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-orange text-ink">
+          <button type="submit" aria-label="Buscar" className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-yellow text-ink">
             <Search className="h-4 w-4" />
           </button>
         </form>
@@ -232,22 +232,22 @@ export default function Header({
       {/* Category nav (desktop) */}
       <nav className="hidden border-t border-gray-100 bg-white lg:block">
         <div className="container-x flex h-12 items-center gap-1 text-[13.5px] font-medium text-gray-700">
-          <Link href="/" className="rounded-md px-3 py-2 hover:bg-orange/10 hover:text-orange-dark">
+          <Link href="/" className="rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber">
             Inicio
           </Link>
-          <Link href="/productos" className="rounded-md px-3 py-2 hover:bg-orange/10 hover:text-orange-dark">
+          <Link href="/productos" className="rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber">
             Productos
           </Link>
           <div className="relative" onMouseEnter={() => setOpenCat(true)} onMouseLeave={() => setOpenCat(false)}>
-            <button className="flex items-center gap-1.5 rounded-md bg-orange px-3 py-2 font-bold text-ink hover:bg-orange-dark hover:text-white">
+            <button className="flex items-center gap-1.5 rounded-md bg-yellow px-3 py-2 font-bold text-ink hover:bg-yellow-dark">
               <Menu className="h-4 w-4" /> Categorías <ChevronDown className="h-3.5 w-3.5" />
             </button>
             {openCat && (
               <div className="absolute left-0 top-full z-50 grid w-[900px] grid-cols-3 gap-0 rounded-b-xl border border-t-0 border-gray-200 bg-white p-2 shadow-xl">
                 {categories.map((c) => (
                   <div key={c.id} className="p-2">
-                    <Link href={`/productos?cat=${c.slug}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-navy hover:bg-orange/10 hover:text-orange-dark">
-                      <CategoryIcon name={c.icon} className="h-4 w-4 text-orange-dark" />
+                    <Link href={`/productos?cat=${c.slug}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-navy hover:bg-yellow/10 hover:text-amber">
+                      <CategoryIcon name={c.icon} className="h-4 w-4 text-amber" />
                       {c.name}
                     </Link>
                     <div className="mt-1 space-y-0.5 border-l border-gray-100 pl-4">
@@ -255,7 +255,7 @@ export default function Header({
                         <Link
                           key={s.id}
                           href={`/productos?cat=${s.slug}`}
-                          className="block truncate rounded px-2 py-1 text-[12.5px] font-normal text-gray-600 hover:bg-orange/10 hover:text-orange-dark"
+                          className="block truncate rounded px-2 py-1 text-[12.5px] font-normal text-gray-600 hover:bg-yellow/10 hover:text-amber"
                         >
                           {s.name}
                         </Link>
@@ -270,12 +270,12 @@ export default function Header({
             <Link
               key={c.id}
               href={`/productos?cat=${c.slug}`}
-              className="hidden rounded-md px-3 py-2 hover:bg-orange/10 hover:text-orange-dark xl:block"
+              className="hidden rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber xl:block"
             >
               {c.name.split(",")[0]}
             </Link>
           ))}
-          <Link href="/tiendas" className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-2 text-orange-dark hover:bg-orange/10">
+          <Link href="/tiendas" className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-2 text-amber hover:bg-yellow/10">
             <Store className="h-4 w-4" /> Tiendas oficiales
           </Link>
         </div>
@@ -298,12 +298,12 @@ export default function Header({
             {categories.map((c) => (
               <details key={c.id} className="rounded-lg border border-gray-100">
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-navy">
-                  <CategoryIcon name={c.icon} className="h-4 w-4 text-orange-dark" />
+                  <CategoryIcon name={c.icon} className="h-4 w-4 text-amber" />
                   {c.name}
                 </summary>
                 <div className="pb-2 pl-9 pr-3">
                   {c.children.map((s) => (
-                    <Link key={s.id} href={`/productos?cat=${s.slug}`} className="block rounded px-2 py-1.5 text-[13px] text-gray-600 hover:bg-orange/10">
+                    <Link key={s.id} href={`/productos?cat=${s.slug}`} className="block rounded px-2 py-1.5 text-[13px] text-gray-600 hover:bg-yellow/10">
                       {s.name}
                     </Link>
                   ))}

@@ -27,13 +27,13 @@ export default async function AdminDashboard() {
   const cards = isVendor
     ? [
         { label: "Ventas totales", value: fmtARS(stats.salesTotal), sub: "Pedidos no cancelados", icon: DollarSign, color: "bg-brand-light text-brand" },
-        { label: "Ventas del mes", value: fmtARS(stats.salesMonth), sub: "Mes en curso", icon: TrendingUp, color: "bg-orange/15 text-orange-dark" },
+        { label: "Ventas del mes", value: fmtARS(stats.salesMonth), sub: "Mes en curso", icon: TrendingUp, color: "bg-yellow/15 text-amber" },
         { label: "Pedidos recibidos", value: String(stats.ordersCount), sub: `${stats.pendingOrders} en curso`, icon: ShoppingCart, color: "bg-yellow/30 text-ink" },
         { label: "Productos publicados", value: String(stats.productsCount), sub: `${stats.stockUnits.toLocaleString("es-AR")} unidades en stock`, icon: Package, color: "bg-brand-light text-brand-dark" },
       ]
     : [
         { label: "Ventas totales", value: fmtARS(stats.salesTotal), sub: "Todos los vendedores", icon: DollarSign, color: "bg-brand-light text-brand" },
-        { label: "Ventas del mes", value: fmtARS(stats.salesMonth), sub: "Mes en curso", icon: TrendingUp, color: "bg-orange/15 text-orange-dark" },
+        { label: "Ventas del mes", value: fmtARS(stats.salesMonth), sub: "Mes en curso", icon: TrendingUp, color: "bg-yellow/15 text-amber" },
         { label: "Pedidos", value: String(stats.ordersCount), sub: `${stats.pendingOrders} pendientes de gestión`, icon: ShoppingCart, color: "bg-yellow/30 text-ink" },
         { label: "Compradores", value: String(stats.customersCount), sub: `${stats.vendorsCount ?? 0} tiendas activas`, icon: Users, color: "bg-brand-light text-brand-dark" },
       ];
@@ -98,7 +98,7 @@ export default async function AdminDashboard() {
                   <div key={m.month} className="group flex flex-1 flex-col items-center justify-end gap-1.5">
                     <span className="text-[10px] font-bold text-gray-500">{fmtARS(m.total)}</span>
                     <div className="flex w-full max-w-14 items-end justify-center" style={{ height: 180 }}>
-                      <div className="w-full rounded-t-lg bg-orange transition group-hover:bg-orange-dark" style={{ height: h }} />
+                      <div className="w-full rounded-t-lg bg-yellow transition group-hover:bg-yellow-dark" style={{ height: h }} />
                     </div>
                     <span className="text-[11px] font-semibold text-gray-500">{MONTH_SHORT[mi]}</span>
                   </div>
@@ -121,7 +121,7 @@ export default async function AdminDashboard() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-gray-800">{t.name}</p>
                     <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-                      <div className="h-full rounded-full bg-orange" style={{ width: `${(t.total / maxTop) * 100}%` }} />
+                      <div className="h-full rounded-full bg-yellow" style={{ width: `${(t.total / maxTop) * 100}%` }} />
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
@@ -193,9 +193,9 @@ export default async function AdminDashboard() {
             </div>
           ) : (
             <div className="card p-5">
-              <h3 className="mb-3 flex items-center gap-2 font-bold text-gray-900"><Clock className="h-5 w-5 text-orange-dark" /> Bandeja de pedidos</h3>
+              <h3 className="mb-3 flex items-center gap-2 font-bold text-gray-900"><Clock className="h-5 w-5 text-amber" /> Bandeja de pedidos</h3>
               <p className="text-sm text-gray-600">
-                Hay <b className="text-orange-dark">{stats.pendingOrders}</b> pedidos pendientes o en preparación.
+                Hay <b className="text-amber">{stats.pendingOrders}</b> pedidos pendientes o en preparación.
               </p>
               <Link href="/admin/orders?status=pendiente" className="btn-outline mt-3 w-full">Ver pedidos pendientes</Link>
             </div>

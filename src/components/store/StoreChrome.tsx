@@ -28,16 +28,16 @@ export default async function StoreChrome({ children }: { children: React.ReactN
       <section className="border-t border-gray-100 bg-bone">
         <div className="container-x grid grid-cols-2 gap-4 py-6 text-center text-xs font-semibold text-gray-600 sm:grid-cols-4">
           <div className="flex flex-col items-center gap-1.5">
-            <CreditCard className="h-6 w-6 text-orange-dark" /> Tarjetas de crédito y débito
+            <CreditCard className="h-6 w-6 text-amber" /> Tarjetas de crédito y débito
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Landmark className="h-6 w-6 text-orange-dark" /> Transferencia o depósito bancario
+            <Landmark className="h-6 w-6 text-amber" /> Transferencia o depósito bancario
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Banknote className="h-6 w-6 text-orange-dark" /> Efectivo
+            <Banknote className="h-6 w-6 text-amber" /> Efectivo
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Truck className="h-6 w-6 text-orange-dark" /> Envíos a Mattaldi y la zona
+            <Truck className="h-6 w-6 text-amber" /> Envíos a Mattaldi y la zona
           </div>
         </div>
       </section>
@@ -76,9 +76,9 @@ export default async function StoreChrome({ children }: { children: React.ReactN
           <div>
             <p className="mb-3 text-sm font-bold uppercase tracking-wider text-yellow">Contacto</p>
             <ul className="space-y-2 text-sm text-gray-300">
-              <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> San Juan 441, Mattaldi, Córdoba</li>
-              <li className="flex items-start gap-2"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> (03583) 481-603 · WhatsApp 3583 404-907</li>
-              <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> Lun a Vie 8 a 12 y 15 a 19 h</li>
+              <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-yellow" /> San Juan 441, Mattaldi, Córdoba</li>
+              <li className="flex items-start gap-2"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-yellow" /> (03583) 481-603 · WhatsApp 3583 404-907</li>
+              <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-yellow" /> Lun a Vie 8 a 12 y 15 a 19 h</li>
             </ul>
           </div>
         </div>

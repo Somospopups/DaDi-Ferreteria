@@ -51,7 +51,7 @@ export default async function HomePage() {
             </span>
             <h1 className="mt-4 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
               Todo para tu obra,{" "}
-              <span className="bg-gradient-to-r from-orange via-yellow to-brand bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-yellow via-yellow to-brand bg-clip-text text-transparent">
                 en un solo lugar.
               </span>
             </h1>
@@ -62,7 +62,7 @@ export default async function HomePage() {
             <div className="mt-7 flex flex-wrap gap-3">
               <Link
                 href="/productos"
-                className="btn bg-orange px-6 py-3 text-base font-extrabold text-ink hover:bg-orange-dark hover:text-white"
+                className="btn bg-yellow px-6 py-3 text-base font-extrabold text-ink hover:bg-yellow-dark"
               >
                 Ver productos <ArrowRight className="h-4 w-4" />
               </Link>
@@ -91,7 +91,7 @@ export default async function HomePage() {
                 />
               </div>
               <figcaption className="mt-3 flex items-center gap-2 text-sm text-gray-300">
-                <MapPin className="h-4 w-4 shrink-0 text-orange" />
+                <MapPin className="h-4 w-4 shrink-0 text-yellow" />
                 Nuestro local en San Juan 441, Mattaldi — atención personalizada
                 <span className="ml-auto hidden whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-yellow sm:inline">
                   Mattaldi · Córdoba
@@ -110,7 +110,7 @@ export default async function HomePage() {
             <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Comprá por rubro</h2>
             <p className="text-sm text-gray-500">Encontrá todos los materiales de tu obra organizados por categoría.</p>
           </div>
-          <Link href="/productos" className="hidden items-center gap-1 text-sm font-semibold text-orange-dark hover:underline sm:flex">
+          <Link href="/productos" className="hidden items-center gap-1 text-sm font-semibold text-amber hover:underline sm:flex">
             Ver todos <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -119,12 +119,12 @@ export default async function HomePage() {
             <Link
               key={c.id}
               href={`/productos?cat=${c.slug}`}
-              className="card group flex flex-col items-start gap-3 p-4 transition hover:border-orange hover:shadow-md"
+              className="card group flex flex-col items-start gap-3 p-4 transition hover:border-yellow hover:shadow-md"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-orange/10 text-orange-dark transition group-hover:bg-orange group-hover:text-ink">
+              <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-yellow/10 text-amber transition group-hover:bg-yellow group-hover:text-ink">
                 <CategoryIcon name={c.icon} className="h-5 w-5" />
               </span>
-              <span className="text-sm font-bold leading-snug text-gray-800 group-hover:text-orange-dark">{c.name}</span>
+              <span className="text-sm font-bold leading-snug text-gray-800 group-hover:text-amber">{c.name}</span>
               <span className="text-xs text-gray-400">{c.children.length} subcategorías</span>
             </Link>
           ))}
@@ -136,11 +136,11 @@ export default async function HomePage() {
         <div className="container-x">
           <div className="mb-6 flex items-end justify-between">
             <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-orange-dark">Ofertas y destacados</span>
+              <span className="text-xs font-bold uppercase tracking-widest text-amber">Ofertas y destacados</span>
               <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900">Destacados de la semana</h2>
               <p className="text-sm text-gray-500">Los materiales más elegidos por constructores y corralones.</p>
             </div>
-            <Link href="/productos" className="hidden items-center gap-1 text-sm font-semibold text-orange-dark hover:underline sm:flex">
+            <Link href="/productos" className="hidden items-center gap-1 text-sm font-semibold text-amber hover:underline sm:flex">
               Ver catálogo completo <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -155,18 +155,18 @@ export default async function HomePage() {
       {/* Calculators */}
       <section className="container-x py-12">
         <div className="mb-6">
-          <span className="text-xs font-bold uppercase tracking-widest text-orange-dark">Cálculo de materiales</span>
+          <span className="text-xs font-bold uppercase tracking-widest text-amber">Cálculo de materiales</span>
           <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900">Calculá y cotizá tu proyecto</h2>
           <p className="text-sm text-gray-500">Ingresá las dimensiones de tu obra y armá el presupuesto con los productos del catálogo.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CALCULATORS.map((c) => (
-            <Link key={c.title} href={c.href} className="card group relative overflow-hidden p-5 transition hover:border-orange hover:shadow-md">
+            <Link key={c.title} href={c.href} className="card group relative overflow-hidden p-5 transition hover:border-yellow hover:shadow-md">
               <span className="text-3xl">{c.emoji}</span>
-              <p className="mt-3 text-xs font-bold uppercase tracking-wider text-orange-dark">Cálculo de materiales</p>
-              <h3 className="mt-1 text-base font-bold leading-snug text-gray-900 group-hover:text-orange-dark">{c.title}</h3>
+              <p className="mt-3 text-xs font-bold uppercase tracking-wider text-amber">Cálculo de materiales</p>
+              <h3 className="mt-1 text-base font-bold leading-snug text-gray-900 group-hover:text-amber">{c.title}</h3>
               <p className="mt-1 text-[13px] text-gray-500">{c.desc}</p>
-              <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-orange-dark">
+              <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-amber">
                 Ver productos <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </span>
             </Link>
@@ -178,7 +178,7 @@ export default async function HomePage() {
       <section className="relative overflow-hidden bg-navy py-14 text-white">
         <div className="container-x grid gap-8 md:grid-cols-3">
           <div>
-            <Store className="h-8 w-8 text-orange" />
+            <Store className="h-8 w-8 text-yellow" />
             <h3 className="mt-3 text-lg font-bold">Ferretería de Mattaldi, con tienda online</h3>
             <p className="mt-1 text-sm text-gray-300">4,6 ★ en Google Maps. Materiales para la construcción e implementos agrícolas, ahora también a un clic.</p>
             <Link href="/tiendas" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-yellow hover:underline">
@@ -216,17 +216,17 @@ export default async function HomePage() {
             />
           </div>
           <div className="px-1 sm:px-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-orange-dark">Vení al local</span>
+            <span className="text-xs font-bold uppercase tracking-widest text-amber">Vení al local</span>
             <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900">Te esperamos en San Juan 441, Mattaldi</h2>
             <p className="mt-2 text-sm leading-relaxed text-gray-600">
               Pinturas, herramientas, electricidad, plomería, construcción y todo para el campo. Atendemos de lunes a
               viernes de 8 a 12 y de 15 a 19 h.
             </p>
             <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-gray-800">
-              <MapPin className="h-4 w-4 text-orange-dark" /> San Juan 441, X6272 Mattaldi, Córdoba
+              <MapPin className="h-4 w-4 text-amber" /> San Juan 441, X6272 Mattaldi, Córdoba
             </p>
             <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-gray-800">
-              <Truck className="h-4 w-4 text-orange-dark" /> Envíos a Mattaldi y la zona
+              <Truck className="h-4 w-4 text-amber" /> Envíos a Mattaldi y la zona
             </p>
           </div>
         </div>
@@ -239,13 +239,13 @@ export default async function HomePage() {
             <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Tiendas oficiales</h2>
             <p className="text-sm text-gray-500">Fabricantes y distribuidores con tienda propia dentro del ecosistema.</p>
           </div>
-          <Link href="/tiendas" className="hidden items-center gap-1 text-sm font-semibold text-orange-dark hover:underline sm:flex">
+          <Link href="/tiendas" className="hidden items-center gap-1 text-sm font-semibold text-amber hover:underline sm:flex">
             Todas las tiendas <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {stores.map((s) => (
-            <Link key={s.id} href={`/tiendas/${s.slug}`} className="card flex items-start gap-4 p-4 transition hover:border-orange hover:shadow-md">
+            <Link key={s.id} href={`/tiendas/${s.slug}`} className="card flex items-start gap-4 p-4 transition hover:border-yellow hover:shadow-md">
               <span
                 className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-black text-white"
                 style={{ background: s.color }}
@@ -263,7 +263,7 @@ export default async function HomePage() {
                   {s.type === "fabricante" ? "Fabricante" : "Distribuidor"} · {s.city}
                 </p>
                 <p className="mt-1 line-clamp-2 text-[13px] text-gray-500">{s.description}</p>
-                <p className="mt-1 text-xs font-medium text-orange-dark">{s.product_count} productos</p>
+                <p className="mt-1 text-xs font-medium text-amber">{s.product_count} productos</p>
               </div>
             </Link>
           ))}

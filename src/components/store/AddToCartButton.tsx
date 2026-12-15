@@ -32,7 +32,7 @@ export default function AddToCartButton({
         aria-label={`Agregar ${item.name} al carrito`}
         title="Agregar al carrito"
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-          added ? "bg-brand text-white" : "bg-orange text-ink hover:bg-orange-dark hover:text-white"
+          added ? "bg-brand text-white" : "bg-yellow text-ink hover:bg-yellow-dark"
         } ${className}`}
       >
         {added ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
