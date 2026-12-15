@@ -4,7 +4,10 @@ import fs from "fs";
 import { migrate } from "./schema";
 import { seed } from "./seed";
 
-const DB_PATH = process.env.XCONS_DB_PATH || path.join(process.cwd(), "data", "xcons.db");
+// En serverless (Vercel) el único directorio con escritura es /tmp: la demo se regenera en cada arranque en frío.
+const DB_PATH =
+  process.env.XCONS_DB_PATH ||
+  (process.env.VERCEL ? "/tmp/xcons.db" : path.join(process.cwd(), "data", "xcons.db"));
 
 declare global {
   var __xconsDb: Database.Database | undefined;
