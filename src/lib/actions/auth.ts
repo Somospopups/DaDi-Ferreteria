@@ -1,0 +1,77 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { redirect } from "next/navigation";
+import { getDb } from "../db";
+import { createSessionCookie, destroySession } from "../auth";
+import type { Role } from "../session";
+
+type UserRow = { id: number; name: string; email: string; password_hash: string; role: Role };
+
+export type AuthState = { error?: string } | undefined;
+
+export async function loginAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const remember = formData.get("remember") === "on";
+  const next = String(formData.get("next") ?? "");
+  const audience = String(formData.get("audience") ?? "panel"); // 'panel' (admin login) or 'tienda'
+
+  if (!email || !password) return { error: "Ingresá tu correo y contraseña." };
+
+  const db = getDb();
+  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
+  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    return { error: "Credenciales inválidas. Verificá tu correo y contraseña." };
+  }
+
+  let storeId: number | null = null;
+  if (user.role === "vendor") {
+    const store = db.prepare("SELECT id FROM stores WHERE owner_user_id = ? ORDER BY id LIMIT 1").get(user.id) as { id: number } | undefined;
+    storeId = store?.id ?? null;
+  }
+
+  await createSessionCookie(
+    { uid: user.id, name: user.name, email: user.email, role: user.role, storeId },
+    remember
+  );
+
+  if (audience === "panel") {
+    if (user.role === "buyer") {
+      redirect(next && next.startsWith("/") ? next : "/cuenta");
+    }
+    redirect("/admin");
+  }
+  redirect(next && next.startsWith("/") ? next : "/cuenta");
+}
+
+export async function registerAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const name = String(formData.get("name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const password2 = String(formData.get("password2") ?? "");
+  const next = String(formData.get("next") ?? "");
+
+  if (name.length < 2) return { error: "Ingresá tu nombre completo." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Ingresá un correo electrónico válido." };
+  if (password.length < 6) return { error: "La contraseña debe tener al menos 6 caracteres." };
+  if (password !== password2) return { error: "Las contraseñas no coinciden." };
+
+  const db = getDb();
+  const exists = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  if (exists) return { error: "Ya existe una cuenta con ese correo. Probá iniciar sesión." };
+
+  const hash = bcrypt.hashSync(password, 10);
+  const id = db
+    .prepare("INSERT INTO users (name, email, password_hash, role, phone) VALUES (?,?,?,?,?)")
+    .run(name, email, hash, "buyer", phone || null).lastInsertRowid as number;
+
+  await createSessionCookie({ uid: id, name, email, role: "buyer", storeId: null }, true);
+  redirect(next && next.startsWith("/") ? next : "/cuenta");
+}
+
+export async function logoutAction() {
+  await destroySession();
+  redirect("/");
+}

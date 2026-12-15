@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+import { LoginForm } from "@/components/AuthForm";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Ingresar" };
+
+export default async function IngresarPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const sp = await searchParams;
+  const session = await getSession();
+  const next = sp.next ?? "";
+  if (session) redirect(next.startsWith("/") ? next : "/cuenta");
+
+  return (
+    <div className="container-x flex justify-center py-12">
+      <div className="w-full max-w-md">
+        <div className="card p-7">
+          <div className="mb-6 text-center">
+            <p className="text-2xl font-black tracking-tight text-brand">X<span className="text-navy">CONS</span></p>
+            <h1 className="mt-3 text-xl font-extrabold text-gray-900">Iniciá sesión en tu cuenta</h1>
+            <p className="mt-1 text-sm text-gray-500">Una sola cuenta para todo el ecosistema.</p>
+          </div>
+          <LoginForm next={next} audience="tienda" />
+          <p className="mt-5 text-center text-sm text-gray-500">
+            ¿No tenés cuenta?{" "}
+            <Link href={`/cuenta/registro${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-semibold text-brand hover:underline">
+              Registrate gratis
+            </Link>
+          </p>
+          <div className="mt-5 rounded-lg bg-gray-50 p-3 text-xs text-gray-500">
+            <p className="font-semibold text-gray-700">Cuentas de prueba</p>
+            <p>Comprador: comprador@xcons.com.ar / comprador123</p>
+            <p>Vendedor: vendedor@xcons.com.ar / vendedor123</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

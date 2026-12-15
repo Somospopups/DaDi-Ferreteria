@@ -1,0 +1,37 @@
+import Link from "next/link";
+import { ClipboardList } from "lucide-react";
+import { getSession } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { listQuotesByUser } from "@/lib/queries";
+import QuotesView from "@/components/store/QuotesView";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Mis presupuestos" };
+
+export default async function PresupuestosPage() {
+  const session = await getSession();
+
+  if (!session) {
+    return (
+      <div className="container-x flex flex-col items-center py-20 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-light text-brand">
+          <ClipboardList className="h-8 w-8" />
+        </span>
+        <h1 className="mt-4 text-2xl font-extrabold text-gray-900">Mis presupuestos</h1>
+        <p className="mt-1 max-w-md text-sm text-gray-500">
+          Ingresá con tu cuenta gratuita para armar presupuestos con los materiales de tu obra y solicitarlos a los vendedores.
+        </p>
+        <div className="mt-5 flex gap-3">
+          <Link href="/cuenta/ingresar?next=/presupuestos" className="btn-primary px-6 py-3">Ingresar</Link>
+          <Link href="/cuenta/registro?next=/presupuestos" className="btn-outline px-6 py-3">Crear cuenta gratis</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const quotes = listQuotesByUser(session.uid);
+  const db = getDb();
+  const countStmt = db.prepare("SELECT COUNT(*) AS c, COALESCE(SUM(p.price * qi.quantity),0) AS total FROM quote_items qi JOIN products p ON p.id = qi.product_id WHERE qi.quote_id = ?");
+
+  return <QuotesView quotes={quotes} countStmtResult={quotes.map((q) => countStmt.get(q.id) as { c: number; total: number })} />;
+}

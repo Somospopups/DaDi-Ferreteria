@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth";
+import { RegisterForm } from "@/components/AuthForm";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Crear cuenta" };
+
+export default async function RegistroPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const sp = await searchParams;
+  const session = await getSession();
+  const next = sp.next ?? "";
+  if (session) redirect(next.startsWith("/") ? next : "/cuenta");
+
+  return (
+    <div className="container-x flex justify-center py-12">
+      <div className="w-full max-w-lg">
+        <div className="card p-7">
+          <div className="mb-6 text-center">
+            <p className="text-2xl font-black tracking-tight text-brand">X<span className="text-navy">CONS</span></p>
+            <h1 className="mt-3 text-xl font-extrabold text-gray-900">Creá tu cuenta gratuita</h1>
+            <p className="mt-1 text-sm text-gray-500">Cotizá, presupuestá y comprá materiales en un solo lugar.</p>
+          </div>
+          <RegisterForm next={next} />
+          <p className="mt-5 text-center text-sm text-gray-500">
+            ¿Ya tenés cuenta?{" "}
+            <Link href={`/cuenta/ingresar${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-semibold text-brand hover:underline">
+              Iniciá sesión
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

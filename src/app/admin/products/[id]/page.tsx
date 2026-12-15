@@ -1,0 +1,55 @@
+import { notFound, redirect } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
+import { requirePanel } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import ProductForm from "@/components/admin/ProductForm";
+
+export const dynamic = "force-dynamic";
+
+export default async function EditProductPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ creado?: string }>;
+}) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const session = await requirePanel();
+  const db = getDb();
+  const isVendor = session.role === "vendor";
+
+  const product = db.prepare("SELECT * FROM products WHERE id = ?").get(Number(id)) as
+    | {
+        id: number; name: string; brand: string | null; description: string | null; price: number; unit: string;
+        stock: number; image: string | null; category_id: number | null; store_id: number; featured: number; active: number;
+      }
+    | undefined;
+  if (!product) notFound();
+
+  if (isVendor) {
+    const owns = db.prepare("SELECT 1 FROM stores WHERE id = ? AND owner_user_id = ?").get(product.store_id, session.uid);
+    if (!owns) redirect("/admin/products");
+  }
+
+  const stores = isVendor
+    ? (db.prepare("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name").all(session.uid) as { id: number; name: string }[])
+    : (db.prepare("SELECT id, name FROM stores ORDER BY name").all() as { id: number; name: string }[]);
+
+  const categories = db
+    .prepare(
+      `SELECT c.id, c.name, p.name AS parentName FROM categories c LEFT JOIN categories p ON p.id = c.parent_id ORDER BY COALESCE(c.parent_id, c.id), c.parent_id IS NOT NULL, c.name`
+    )
+    .all() as { id: number; name: string; parentName?: string }[];
+
+  return (
+    <div>
+      {sp.creado === "1" && (
+        <div className="mx-auto mb-4 flex max-w-4xl items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Producto publicado. Ya está visible en la tienda pública.
+        </div>
+      )}
+      <ProductForm product={product} categories={categories} stores={stores} lockedStore={isVendor} />
+    </div>
+  );
+}
