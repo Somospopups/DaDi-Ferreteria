@@ -182,4 +182,18 @@ export function migrate(db: Database.Database) {
   }
   ensureColumn("delivery_notes", "amount", "REAL");
   ensureColumn("delivery_notes", "invoice_id", "INTEGER REFERENCES invoices(id) ON DELETE SET NULL");
+
+  // v10: factura electrónica (CAE) + condición IVA del cliente
+  ensureColumn("users", "iva_cond", "INTEGER");
+  ensureColumn("invoices", "estado", "TEXT NOT NULL DEFAULT 'interna'");
+  ensureColumn("invoices", "cae", "TEXT");
+  ensureColumn("invoices", "cae_vto", "TEXT");
+  ensureColumn("invoices", "cbte_tipo", "INTEGER");
+  ensureColumn("invoices", "cbte_nro", "INTEGER");
+  ensureColumn("invoices", "pto_vta", "INTEGER");
+  ensureColumn("invoices", "qr_url", "TEXT");
+  ensureColumn("invoices", "neto", "REAL");
+  ensureColumn("invoices", "iva", "REAL");
+  ensureColumn("invoices", "transp_iva", "REAL");
+  ensureColumn("invoices", "transp_otros", "REAL");
 }

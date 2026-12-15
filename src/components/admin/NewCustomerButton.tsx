@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { UserPlus, X, Loader2, AlertCircle, Sparkles } from "lucide-react";
 import { saveCustomerAction, lookupCuitAction } from "@/lib/actions/customers";
 import { cuitDigits, formatCuit } from "@/lib/cuit";
+import { CONDICION_IVA_OPTIONS } from "@/lib/arca-fe-types";
 
 type FieldKey = "name" | "email" | "phone" | "address" | "city" | "province" | "zip" | "cuit";
 
@@ -22,6 +23,7 @@ const FIELDS: { k: FieldKey; label: string; placeholder: string; type?: string; 
 const EMPTY: Record<FieldKey, string> = {
   name: "", email: "", phone: "", address: "", city: "", province: "", zip: "", cuit: "",
 };
+const DEFAULT_IVA = "5";
 
 export default function NewCustomerButton() {
   const router = useRouter();
@@ -29,6 +31,7 @@ export default function NewCustomerButton() {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [form, setForm] = useState<Record<FieldKey, string>>(EMPTY);
+  const [ivaCond, setIvaCond] = useState(DEFAULT_IVA);
   const [arcaBusy, setArcaBusy] = useState(false);
   const [arcaMsg, setArcaMsg] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
 
@@ -38,6 +41,7 @@ export default function NewCustomerButton() {
 
   function reset() {
     setForm(EMPTY);
+    setIvaCond(DEFAULT_IVA);
     setError("");
     setArcaMsg(null);
   }
@@ -59,6 +63,7 @@ export default function NewCustomerButton() {
         province: f.province.trim() ? f.province : p.province ?? "",
         zip: f.zip.trim() ? f.zip : p.zip ?? "",
       }));
+      if (p.condicionIva && [1, 4, 5, 6, 7].includes(p.condicionIva)) setIvaCond(String(p.condicionIva));
       setArcaMsg({
         tone: "ok",
         text: `✓ ARCA: ${p.name}${p.condicion ? " · " + p.condicion : ""}${p.address ? " · " + p.address : ""}. Completá el correo y guardá.`,
@@ -74,7 +79,7 @@ export default function NewCustomerButton() {
     e.preventDefault();
     setError("");
     startTransition(async () => {
-      const res = await saveCustomerAction({ id: 0, ...form });
+      const res = await saveCustomerAction({ id: 0, ...form, ivaCond: Number(ivaCond) });
       if (!res.ok) {
         setError(res.error ?? "No se pudo crear el cliente.");
         return;
@@ -161,6 +166,14 @@ export default function NewCustomerButton() {
                   </div>
                 );
               })}
+              <div>
+                <label className="label">Condición frente al IVA</label>
+                <select value={ivaCond} onChange={(e) => setIvaCond(e.target.value)} className="input py-2.5">
+                  {CONDICION_IVA_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
               <p className="rounded-lg bg-bone p-2.5 text-[11px] leading-relaxed text-gray-500">
                 Se crea la cuenta del cliente con una contraseña temporal aleatoria. El cliente podrá ingresar con su correo pidiéndote la
                 clave, o registrándose de nuevo si lo preferís.

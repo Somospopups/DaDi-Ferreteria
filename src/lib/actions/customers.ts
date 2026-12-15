@@ -28,6 +28,7 @@ export type CustomerData = {
   province: string;
   zip: string;
   cuit: string;
+  ivaCond?: number | null;
 };
 
 /** Crear o editar la ficha de un cliente (admin) */
@@ -42,14 +43,16 @@ export async function saveCustomerAction(data: CustomerData): Promise<CrmResult>
   const db = getDb();
   const clean = (v: string | undefined | null) => (v ?? "").trim() || null;
 
+  const ivaCond = [1, 4, 5, 6, 7].includes(Number(data.ivaCond)) ? Number(data.ivaCond) : null;
+
   if (data.id > 0) {
     const exists = db.prepare("SELECT id FROM users WHERE id = ?").get(data.id) as { id: number } | undefined;
     if (!exists) return { ok: false, error: "El cliente no existe." };
     const dup = db.prepare("SELECT id FROM users WHERE email = ? AND id != ?").get(email, data.id);
     if (dup) return { ok: false, error: "Ya hay otro cliente con ese correo." };
     db.prepare(
-      "UPDATE users SET name = ?, email = ?, phone = ?, address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?"
-    ).run(name, email, clean(data.phone), clean(data.address), clean(data.city), clean(data.province), clean(data.zip), clean(data.cuit), data.id);
+      "UPDATE users SET name = ?, email = ?, phone = ?, address = ?, city = ?, province = ?, zip = ?, cuit = ?, iva_cond = COALESCE(?, iva_cond) WHERE id = ?"
+    ).run(name, email, clean(data.phone), clean(data.address), clean(data.city), clean(data.province), clean(data.zip), clean(data.cuit), ivaCond, data.id);
     refresh(data.id);
     return { ok: true, id: data.id };
   }
@@ -61,9 +64,9 @@ export async function saveCustomerAction(data: CustomerData): Promise<CrmResult>
   const temp = "dadi" + Math.floor(1000 + Math.random() * 9000);
   const id = db
     .prepare(
-      "INSERT INTO users (name, email, password_hash, role, phone, address, city, province, zip, cuit) VALUES (?,?,?,?,?,?,?,?,?,?)"
+      "INSERT INTO users (name, email, password_hash, role, phone, address, city, province, zip, cuit, iva_cond) VALUES (?,?,?,?,?,?,?,?,?,?,?)"
     )
-    .run(name, email, bcrypt.hashSync(temp, 10), "buyer", clean(data.phone), clean(data.address), clean(data.city), clean(data.province), clean(data.zip), clean(data.cuit))
+    .run(name, email, bcrypt.hashSync(temp, 10), "buyer", clean(data.phone), clean(data.address), clean(data.city), clean(data.province), clean(data.zip), clean(data.cuit), ivaCond)
     .lastInsertRowid as number;
   refresh(id);
   return { ok: true, id, error: undefined };
@@ -178,7 +181,15 @@ export async function deleteDeliveryNoteAction(userId: number, id: number): Prom
 
 /** Conexión ARCA: buscar datos de un CUIT / CUIL para autocompletar la ficha */
 export type CuitLookupResult =
-  | { ok: true; found: true; person: { cuit: string; name: string; address?: string; city?: string; province?: string; zip?: string; condicion?: string; tipoPersona?: string }; source: "proveedor" | "padron" }
+  | {
+      ok: true;
+      found: true;
+      person: {
+        cuit: string; name: string; address?: string; city?: string; province?: string; zip?: string;
+        condicion?: string; condicionIva?: number; tipoPersona?: string;
+      };
+      source: "sdk" | "proveedor" | "padron";
+    }
   | { ok: true; found: false; error: string }
   | { ok: false; error: string };
 
@@ -240,4 +251,50 @@ export async function deleteInvoiceAction(userId: number, invoiceId: number): Pr
   tx();
   refresh(userId);
   return { ok: true };
+}
+
+/** Factura electrónica: emitir en ARCA una factura interna (agrupación de remitos) */
+export type EmitInvoiceResult =
+  | { ok: true; cae: string; cbteTipo: number; cbteNro: number; ptoVta: number; letra: string }
+  | { ok: false; error: string; detalle?: string[] };
+
+export async function emitInvoiceAction(userId: number, invoiceId: number): Promise<EmitInvoiceResult> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+
+  const inv = db.prepare("SELECT id, user_id, number, total, estado FROM invoices WHERE id = ? AND user_id = ?").get(invoiceId, userId) as
+    | { id: number; user_id: number; number: string; total: number; estado: string }
+    | undefined;
+  if (!inv) return { ok: false, error: "La factura no existe." };
+  if (inv.estado === "emitida") return { ok: false, error: "Esta factura ya fue emitida en ARCA." };
+
+  const buyer = db.prepare("SELECT name, cuit, iva_cond FROM users WHERE id = ?").get(userId) as
+    | { name: string; cuit: string | null; iva_cond: number | null }
+    | undefined;
+  if (!buyer) return { ok: false, error: "El cliente no existe." };
+
+  const items = db.prepare("SELECT remito_number, description, amount FROM invoice_items WHERE invoice_id = ? ORDER BY id").all(invoiceId) as
+    { remito_number: string | null; description: string | null; amount: number }[];
+
+  const { emitirFacturaElectronica, CBTE_TIPO_LABEL } = await import("../arca-fe");
+  const res = await emitirFacturaElectronica({
+    items: items.map((it) => ({ descripcion: `${it.remito_number ?? "Remito"} — ${it.description ?? "mercadería"}`, total: it.amount ?? 0 })),
+    receptor: { cuit: buyer.cuit ?? "", condicionIva: buyer.iva_cond ?? 5, razonSocial: buyer.name },
+  });
+  if (!res.ok) return { ok: false, error: res.error, detalle: res.detalle };
+
+  db.prepare(
+    `UPDATE invoices SET estado = 'emitida', cae = ?, cae_vto = ?, cbte_tipo = ?, cbte_nro = ?, pto_vta = ?, qr_url = ?,
+                         neto = ?, iva = ?, transp_iva = ?, transp_otros = ? WHERE id = ?`
+  ).run(res.cae, res.caeVencimiento, res.cbteTipo, res.cbteNro, res.ptoVta, res.qrUrl, res.neto, res.iva, res.transpIva, res.transpOtros, invoiceId);
+
+  refresh(userId);
+  return {
+    ok: true,
+    cae: res.cae,
+    cbteTipo: res.cbteTipo,
+    cbteNro: res.cbteNro,
+    ptoVta: res.ptoVta,
+    letra: CBTE_TIPO_LABEL[res.cbteTipo] ?? "Factura",
+  };
 }

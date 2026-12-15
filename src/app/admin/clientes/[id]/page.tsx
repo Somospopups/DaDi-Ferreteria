@@ -16,6 +16,7 @@ export type CustomerFull = {
   province: string | null;
   zip: string | null;
   cuit: string | null;
+  iva_cond: number | null;
   created_at: string;
 };
 
@@ -57,6 +58,12 @@ export type CustomerInvoice = {
   total: number;
   created_at: string;
   items: { remito_number: string | null; description: string | null; amount: number }[];
+  estado: string;
+  cae: string | null;
+  cae_vto: string | null;
+  cbte_tipo: number | null;
+  cbte_nro: number | null;
+  pto_vta: number | null;
 };
 
 export default async function AdminClienteDetalle({ params }: { params: Promise<{ id: string }> }) {
@@ -86,8 +93,8 @@ export default async function AdminClienteDetalle({ params }: { params: Promise<
     .prepare("SELECT id, order_id, number, description, status, created_at, amount, invoice_id FROM delivery_notes WHERE user_id = ? ORDER BY id DESC")
     .all(uid) as CustomerDelivery[];
   const invoices = db
-    .prepare("SELECT id, number, total, created_at FROM invoices WHERE user_id = ? ORDER BY id DESC")
-    .all(uid) as { id: number; number: string; total: number; created_at: string }[];
+    .prepare("SELECT id, number, total, created_at, estado, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta FROM invoices WHERE user_id = ? ORDER BY id DESC")
+    .all(uid) as { id: number; number: string; total: number; created_at: string; estado: string; cae: string | null; cae_vto: string | null; cbte_tipo: number | null; cbte_nro: number | null; pto_vta: number | null }[];
   const invItems = db
     .prepare(
       `SELECT ii.invoice_id, ii.remito_number, ii.description, ii.amount

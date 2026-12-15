@@ -130,17 +130,34 @@ export function setFeature(key: FeatureKey, on: boolean) {
     .run(key, on ? "1" : "0");
 }
 
-/** Conexión con ARCA (autocompletado de clientes por CUIT) */
-export type ArcaConfig = { apiKey: string; representada: string; env: "produccion" | "homologacion" };
+/** Conexión con ARCA: API key del proveedor (padrón) + certificado para facturar por web services */
+export type ArcaConfig = {
+  apiKey: string;
+  representada: string;
+  env: "produccion" | "homologacion";
+  /** CUIT de DA-DI que factura (titular del certificado) */
+  cuit: string;
+  cert: string;
+  key: string;
+  /** Punto de venta de facturación electrónica (RECE / web services) */
+  ptoVta: string;
+  /** Condición frente al IVA de DA-DI como emisora: 1 = Responsable Inscripto, 6 = Monotributista */
+  emisorCond: "1" | "6";
+};
 
 export function getArcaConfig(): ArcaConfig {
-  const out: ArcaConfig = { apiKey: "", representada: "", env: "produccion" };
+  const out: ArcaConfig = { apiKey: "", representada: "", env: "produccion", cuit: "", cert: "", key: "", ptoVta: "", emisorCond: "1" };
   try {
     const rows = getDb().prepare("SELECT key, value FROM settings WHERE key LIKE 'arca_%'").all() as { key: string; value: string }[];
     for (const r of rows) {
       if (r.key === "arca_api_key") out.apiKey = r.value;
       if (r.key === "arca_representada") out.representada = r.value;
       if (r.key === "arca_env") out.env = r.value === "homologacion" ? "homologacion" : "produccion";
+      if (r.key === "arca_cuit") out.cuit = r.value;
+      if (r.key === "arca_cert") out.cert = r.value;
+      if (r.key === "arca_key") out.key = r.value;
+      if (r.key === "arca_pto_vta") out.ptoVta = r.value;
+      if (r.key === "arca_emisor_cond") out.emisorCond = r.value === "6" ? "6" : "1";
     }
   } catch {
     // tabla settings aún no creada

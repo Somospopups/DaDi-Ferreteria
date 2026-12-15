@@ -10,13 +10,18 @@
     "db:reset": "node -e \"const fs=require('fs'); for (const f of ['data/dadi.db','data/dadi.db-wal','data/dadi.db-shm']) { try { fs.unlinkSync(f) } catch {} } console.log('DB eliminada. Se regenera con el seed al iniciar la app.')\""
   },
   "dependencies": {
+    "@ramiidv/arca-common": "0.11.0",
+    "@ramiidv/arca-facturacion": "7.2.1",
+    "@ramiidv/arca-padron": "0.9.4",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.11.1",
     "jose": "^6.3.1",
     "lucide-react": "^1.92.0",
     "next": "15.5.29",
+    "qrcode": "^1.5.4",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
@@ -24,6 +29,7 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
@@ -31,5 +37,8 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.16",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

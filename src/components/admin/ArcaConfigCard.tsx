@@ -35,12 +35,16 @@ export default function ArcaConfigCard({
   return (
     <section className="mx-auto mt-8 max-w-3xl">
       <h3 className="mb-2 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-widest text-gray-500">
-        <Sparkles className="h-4 w-4 text-amber" /> Conexión ARCA (autocompletar clientes por CUIT)
+        <Sparkles className="h-4 w-4 text-amber" /> Respaldo: API key de arca.api.com.ar (opcional)
       </h3>
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
         <p className="text-sm leading-relaxed text-gray-600">
-          Con la conexión configurada, en la ficha de un cliente alcanza con escribir el <b>CUIT / CUIL</b> y tocar{" "}
-          <b>«Buscar en ARCA»</b>: se completan solos la razón social / nombre y el domicilio fiscal.
+          En la ficha de un cliente alcanza con escribir el <b>CUIT / CUIL</b> y tocar <b>«Buscar en ARCA»</b>: se
+          completan solos la razón social / nombre, el domicilio fiscal y la condición frente al IVA.
+        </p>
+        <p className="mt-1.5 rounded-lg bg-brand-light px-3 py-2 text-xs font-semibold leading-relaxed text-brand-dark">
+          Si ya cargaste el certificado arriba, el padrón ya funciona por los web services de ARCA (ws_sr_constancia_inscripcion):
+          esta clave es solo un respaldo por si preferís no asociar ese servicio.
         </p>
 
         <div className="mt-3 rounded-lg bg-bone p-3 text-xs leading-relaxed text-gray-600">

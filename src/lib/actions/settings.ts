@@ -56,3 +56,47 @@ export async function saveArcaConfigAction(input: {
   revalidatePath("/admin/control");
   return { ok: true };
 }
+
+/** Guardar la facturación electrónica: CUIT emisora, certificado, clave, punto de venta y ambiente (solo admin) */
+export async function saveFeConfigAction(input: {
+  cuit: string;
+  cert: string;
+  key: string;
+  ptoVta: string;
+  emisorCond: string;
+  env: string;
+  clearCert?: boolean;
+}): Promise<ToggleResult> {
+  const session = await getSession();
+  if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
+
+  const cuit = cuitDigits(input.cuit ?? "");
+  const ptoVta = String(input.ptoVta ?? "").trim();
+  const emisorCond = input.emisorCond === "6" ? "6" : "1";
+  const env = input.env === "homologacion" ? "homologacion" : "produccion";
+  const cert = (input.cert ?? "").trim();
+  const key = (input.key ?? "").trim();
+
+  if (cuit && !isValidCuit(cuit)) return { ok: false, error: "El CUIT de DA-DI no es válido (revisá el dígito verificador)." };
+  if (ptoVta) {
+    const n = Number(ptoVta);
+    if (!Number.isInteger(n) || n < 1 || n > 99999) return { ok: false, error: "El punto de venta debe ser un número entero entre 1 y 99999." };
+  }
+  if (cert && !cert.includes("BEGIN CERTIFICATE")) return { ok: false, error: "El certificado debe ser el archivo .crt / .pem (empieza con -----BEGIN CERTIFICATE-----)." };
+  if (key && !/BEGIN (RSA |EC )?PRIVATE KEY/.test(key)) return { ok: false, error: "La clave privada debe ser el archivo .key (empieza con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----)." };
+
+  if (input.clearCert) {
+    setSetting("arca_cert", "");
+    setSetting("arca_key", "");
+  } else {
+    if (cert) setSetting("arca_cert", cert);
+    if (key) setSetting("arca_key", key);
+  }
+
+  setSetting("arca_cuit", cuit ? formatCuit(cuit) : "");
+  setSetting("arca_pto_vta", ptoVta);
+  setSetting("arca_emisor_cond", emisorCond);
+  setSetting("arca_env", env);
+  revalidatePath("/admin/control");
+  return { ok: true };
+}

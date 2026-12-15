@@ -44,19 +44,27 @@ import {
   lookupCuitAction,
   createInvoiceAction,
   deleteInvoiceAction,
+  emitInvoiceAction,
 } from "@/lib/actions/customers";
+import { CONDICION_IVA_OPTIONS } from "@/lib/arca-fe-types";
 
 type Customer = {
   id: number; name: string; email: string; phone: string | null; address: string | null;
-  city: string | null; province: string | null; zip: string | null; cuit: string | null; created_at: string;
+  city: string | null; province: string | null; zip: string | null; cuit: string | null; iva_cond: number | null; created_at: string;
 };
 type Order = { id: number; status: string; total: number; items_count: number; payment_method: string | null; delivery_method: string | null; created_at: string; first_item: string | null; paid: number };
 type Note = { id: number; body: string; created_at: string };
 type Credit = { id: number; order_id: number | null; number: string; amount: number; reason: string | null; created_at: string };
 type Delivery = { id: number; order_id: number | null; number: string; description: string | null; status: string; created_at: string; amount: number | null; invoice_id: number | null };
-type Invoice = { id: number; number: string; total: number; created_at: string; items: { remito_number: string | null; description: string | null; amount: number }[] };
+type Invoice = {
+  id: number; number: string; total: number; created_at: string;
+  items: { remito_number: string | null; description: string | null; amount: number }[];
+  estado: string; cae: string | null; cae_vto: string | null; cbte_tipo: number | null; cbte_nro: number | null; pto_vta: number | null;
+};
 
-type EditData = { name: string; email: string; phone: string; cuit: string; address: string; city: string; province: string; zip: string };
+type EditData = { name: string; email: string; phone: string; cuit: string; address: string; city: string; province: string; zip: string; ivaCond: string };
+
+const LETRA: Record<number, string> = { 1: "A", 6: "B", 11: "C" };
 
 function waDigits(phone: string | null) {
   if (!phone) return null;
@@ -77,7 +85,8 @@ export default function CustomerView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
-  const [editData, setEditData] = useState<EditData>({ name: "", email: "", phone: "", cuit: "", address: "", city: "", province: "", zip: "" });
+  const [editData, setEditData] = useState<EditData>({ name: "", email: "", phone: "", cuit: "", address: "", city: "", province: "", zip: "", ivaCond: "5" });
+  const [emitBusy, setEmitBusy] = useState<number | null>(null);
   const [arcaBusy, setArcaBusy] = useState(false);
   const [arcaMsg, setArcaMsg] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [err, setErr] = useState("");
@@ -130,16 +139,32 @@ export default function CustomerView({
       name: customer.name, email: customer.email, phone: customer.phone ?? "",
       cuit: customer.cuit ?? "", address: customer.address ?? "", city: customer.city ?? "",
       province: customer.province ?? "", zip: customer.zip ?? "",
+      ivaCond: String(customer.iva_cond ?? 5),
     });
     setArcaMsg(null);
     setEditing(true);
   }
   function saveEdit() {
     run(
-      () => saveCustomerAction({ id: customer.id, ...editData }),
+      () => saveCustomerAction({ id: customer.id, ...editData, ivaCond: Number(editData.ivaCond) }),
       () => setEditing(false),
       "Datos guardados ✓"
     );
+  }
+  function emitir(inv: Invoice) {
+    setErr("");
+    setEmitBusy(inv.id);
+    startTransition(async () => {
+      const res = await emitInvoiceAction(customer.id, inv.id);
+      setEmitBusy(null);
+      if (!res.ok) {
+        setErr(`${res.error}${res.detalle && res.detalle.length ? " — " + res.detalle.join(" · ") : ""}`);
+        return;
+      }
+      flash(`Factura emitida ✓ CAE ${res.cae}`);
+      router.push(`/admin/clientes/${customer.id}/facturas/${inv.id}`);
+      router.refresh();
+    });
   }
   async function lookupArca() {
     setArcaMsg(null);
@@ -157,6 +182,7 @@ export default function CustomerView({
         city: p.city ?? d.city,
         province: p.province ?? d.province,
         zip: p.zip ?? d.zip,
+        ivaCond: p.condicionIva && [1, 4, 5, 6, 7].includes(p.condicionIva) ? String(p.condicionIva) : d.ivaCond,
       }));
       setArcaMsg({
         tone: "ok",
@@ -308,6 +334,7 @@ export default function CustomerView({
             <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Correo</dt><dd className="font-semibold text-gray-800">{customer.email}</dd></div>
             <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Teléfono / WhatsApp</dt><dd className="font-semibold text-gray-800">{customer.phone || "—"}</dd></div>
             <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">CUIT / CUIL</dt><dd className="font-semibold text-gray-800">{customer.cuit || "—"}</dd></div>
+            <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Condición frente al IVA</dt><dd className="font-semibold text-gray-800">{CONDICION_IVA_OPTIONS.find((o) => o.value === (customer.iva_cond ?? 5))?.label ?? "Consumidor Final"}</dd></div>
             <div className="sm:col-span-2">
               <dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Dirección</dt>
               <dd className="flex items-start gap-1.5 font-semibold text-gray-800">
@@ -362,6 +389,12 @@ export default function CustomerView({
             <div className="grid grid-cols-2 gap-3">
               <div><label className="label">Provincia</label><input value={editData.province} onChange={(e) => setEditData((d) => ({ ...d, province: e.target.value }))} className="input" /></div>
               <div><label className="label">Cód. postal</label><input value={editData.zip} onChange={(e) => setEditData((d) => ({ ...d, zip: e.target.value }))} className="input" /></div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Condición frente al IVA (para facturar en ARCA)</label>
+              <select value={editData.ivaCond} onChange={(e) => setEditData((d) => ({ ...d, ivaCond: e.target.value }))} className="input">
+                {CONDICION_IVA_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
             </div>
           </form>
         )}
@@ -569,35 +602,68 @@ export default function CustomerView({
           </p>
         ) : (
           <div className="divide-y divide-gray-100">
-            {invoices.map((inv) => (
-              <div key={inv.id} className="flex flex-wrap items-center gap-3 px-5 py-3 sm:flex-nowrap">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-yellow/30"><ReceiptText className="h-4 w-4 text-amber" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-gray-800">
-                    {inv.number} <span className="ml-1 text-amber">{fmtARS(inv.total)}</span>
+            {invoices.map((inv) => {
+              const emitida = inv.estado === "emitida";
+              const letra = inv.cbte_tipo ? LETRA[inv.cbte_tipo] ?? "" : "";
+              return (
+                <div key={inv.id} className="flex flex-wrap items-center gap-3 px-5 py-3 sm:flex-nowrap">
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${emitida ? "bg-brand-light" : "bg-yellow/30"}`}>
+                    {emitida ? <Check className="h-4 w-4 text-brand-dark" /> : <ReceiptText className="h-4 w-4 text-amber" />}
                   </span>
-                  <span className="block truncate text-xs text-gray-500">
-                    {fmtDate(inv.created_at)} · {inv.items.length} remito{inv.items.length > 1 ? "s" : ""}: {inv.items.map((it) => it.remito_number).filter(Boolean).join(", ")}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-gray-800">
+                      {inv.number}
+                      {emitida && letra && (
+                        <span className="ml-2 rounded bg-brand-light px-1.5 py-0.5 text-[10px] font-black text-brand-dark">
+                          Factura {letra} · {String(inv.pto_vta ?? 0).padStart(4, "0")}-{String(inv.cbte_nro ?? 0).padStart(8, "0")}
+                        </span>
+                      )}
+                      <span className="ml-1 text-amber">{fmtARS(inv.total)}</span>
+                    </span>
+                    <span className="block truncate text-xs text-gray-500">
+                      {fmtDate(inv.created_at)} · {inv.items.length} remito{inv.items.length > 1 ? "s" : ""}: {inv.items.map((it) => it.remito_number).filter(Boolean).join(", ")}
+                    </span>
+                    {emitida && (
+                      <span className="mt-0.5 block truncate text-xs font-semibold text-brand-dark">
+                        CAE {inv.cae}{inv.cae_vto ? ` · vence ${fmtDate(inv.cae_vto)}` : ""}
+                      </span>
+                    )}
                   </span>
-                </span>
-                <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} className="btn gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
-                  <Printer className="h-3.5 w-3.5" /> Ver / Imprimir
-                </Link>
-                {confirmInv === inv.id ? (
-                  <span className="flex items-center gap-1 text-[11px] font-bold text-rose-700">
-                    ¿Eliminar?
-                    <button onClick={() => { setConfirmInv(null); run(() => deleteInvoiceAction(customer.id, inv.id)); }} className="rounded bg-rose-600 px-2 py-1 text-white hover:bg-rose-700">Sí</button>
-                    <button onClick={() => setConfirmInv(null)} className="rounded border border-gray-300 px-2 py-1 text-gray-600">No</button>
-                  </span>
-                ) : (
-                  <button onClick={() => setConfirmInv(inv.id)} title="Eliminar factura (los remitos se liberan)" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            ))}
+                  {!emitida && (
+                    <button
+                      onClick={() => emitir(inv)}
+                      disabled={emitBusy === inv.id || pending}
+                      title="Emitir la factura electrónica en ARCA (CAE + QR)"
+                      className="btn-primary shrink-0 gap-1.5 px-3 py-1.5 text-xs"
+                    >
+                      {emitBusy === inv.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ReceiptText className="h-3.5 w-3.5" />}
+                      Emitir en ARCA
+                    </button>
+                  )}
+                  <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} className="btn shrink-0 gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
+                    <Printer className="h-3.5 w-3.5" /> Ver / Imprimir
+                  </Link>
+                  {!emitida && (
+                    confirmInv === inv.id ? (
+                      <span className="flex items-center gap-1 text-[11px] font-bold text-rose-700">
+                        ¿Eliminar?
+                        <button onClick={() => { setConfirmInv(null); run(() => deleteInvoiceAction(customer.id, inv.id)); }} className="rounded bg-rose-600 px-2 py-1 text-white hover:bg-rose-700">Sí</button>
+                        <button onClick={() => setConfirmInv(null)} className="rounded border border-gray-300 px-2 py-1 text-gray-600">No</button>
+                      </span>
+                    ) : (
+                      <button onClick={() => setConfirmInv(inv.id)} title="Eliminar factura (los remitos se liberan)" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
+        <p className="border-t border-gray-100 bg-bone/50 px-5 py-2 text-[11px] text-gray-400">
+          «Emitir en ARCA» pide el CAE a ARCA (factura electrónica real con QR). Una factura emitida no se puede eliminar.
+        </p>
       </section>
 
       {/* ============ NOTAS DE CRÉDITO ============ */}

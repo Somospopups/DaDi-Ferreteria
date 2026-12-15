@@ -420,6 +420,11 @@ export function seed(db: Database.Database) {
   updCustomer.run("Av. Rafael Núñez 4250", "Córdoba", "Córdoba", "5147", null, uBuyer);
   updCustomer.run("Belgrano 1120, Piso 3", "Córdoba", "Córdoba", "5000", "20-28456789-8", uBuyer2);
   updCustomer.run("Ruta 20 Km 12, Lote 44", "Villa Allende", "Córdoba", "5105", "30-71234567-1", uBuyer3);
+  // Condición frente al IVA: 5 = Consumidor Final, 1 = Responsable Inscripto
+  const updIva = db.prepare("UPDATE users SET iva_cond = ? WHERE id = ?");
+  updIva.run(5, uBuyer);
+  updIva.run(1, uBuyer2);
+  updIva.run(1, uBuyer3);
 
   // ---- Stores ----
   const insStore = db.prepare(
