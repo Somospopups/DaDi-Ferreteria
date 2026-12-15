@@ -71,7 +71,7 @@ export default function VenderPage() {
             <Link href="/tiendas" className="btn-outline px-6 py-3">Ver tiendas del ecosistema</Link>
           </div>
           <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-gray-500">
-            <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Demo: vendedor@xcons.com.ar / vendedor123
+            <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Demo: vendedor@dadiferreteria.com.ar / vendedor123
           </p>
         </div>
       </section>

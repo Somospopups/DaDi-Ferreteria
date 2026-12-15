@@ -10,11 +10,11 @@ Tenés dos caminos según lo que quieras:
 Ideal para revisar código / trabajar en equipo. La app **no se ve** en github.com, se ve
 cuando cada uno la corre en su máquina. Igual de simple:
 
-1. Creá un repo vacío en GitHub → https://github.com/new (nombre ej.: `xcons-marketplace`, sin README ni licencia).
-2. En el sandbox / tu terminal (dentro de la carpeta `xcons/`):
+1. Creá un repo vacío en GitHub → https://github.com/new (nombre ej.: `DaDi-Ferreteria`, sin README ni licencia).
+2. En el sandbox / tu terminal (dentro de la carpeta del proyecto):
 
 ```bash
-git remote add origin https://github.com/TU-USUARIO/xcons-marketplace.git
+git remote add origin https://github.com/Somospopups/DaDi-Ferreteria.git
 git branch -M main
 git push -u origin main
 ```
@@ -22,14 +22,14 @@ git push -u origin main
 3. Tus compañeros lo bajan y corren:
 
 ```bash
-git clone https://github.com/TU-USUARIO/xcons-marketplace.git
-cd xcons-marketplace
+git clone https://github.com/Somospopups/DaDi-Ferreteria.git
+cd DaDi-Ferreteria
 npm install
 npm run dev          # http://localhost:3000
 ```
 
-> Si no tenés el sandbox a mano: en el workspace está **`xcons-repo.bundle`** (2,2 MB con todo
-> el historial). Se restaura con `git clone xcons-repo.bundle xcons-marketplace`.
+> Si no tenés el sandbox a mano: en el workspace está **`DaDi-Ferreteria.bundle`** (con todo
+> el historial). Se restaura con `git clone DaDi-Ferreteria.bundle DaDi-Ferreteria`.
 
 **Importante (privacidad):** si no querés que el código sea público, GitHub → Settings →
 Danger Zone → **Change visibility → Private** y agregás a tus compañeros como colaboradores.
@@ -43,7 +43,7 @@ Cualquiera entra por internet con un link fijo, sin túneles.
 1. Subí el repo como en el Camino 1.
 2. Entrá a https://vercel.com/new → **Import Git Repository** → elegí tu repo.
 3. Antes de Deploy, abrí **Settings → Functions → Node.js Version → 20.x** (el proyecto lo pide por `better-sqlite3`).
-4. **Deploy**. En ~2 minutos tenés algo como `https://xcons-marketplace.vercel.app`.
+4. **Deploy**. En ~2 minutos tenés algo como `https://dadi-ferreteria.vercel.app`.
 5. En **Settings → Environment Variables** agregá `AUTH_SECRET` con cualquier frase larga (firma de sesiones).
 6. Listo: compartí el link. La base de datos demo se crea sola con el seed en cada arranque en frío
    (vive en `/tmp` del serverless: perfecto para demo; para producción real hay que pasar a Postgres).
@@ -57,7 +57,7 @@ Recomendación: en Vercel → Settings → Git, **Production Branch = main**.
   Agregá un volumen montado en `/app/data` y la variable `AUTH_SECRET`.
 - **Render**: https://dashboard.render.com → *New → Blueprint* → elegí el repo
   (usa `render.yaml` incluido).
-- **Fly.io / VPS**: `docker build -t xcons . && docker run -p 3000:3000 -v xcons-data:/app/data xcons`
+- **Fly.io / VPS**: `docker build -t dadi . && docker run -p 3000:3000 -v dadi-data:/app/data dadi`
 
 ---
 
@@ -73,8 +73,8 @@ sea la misma). Es demo pública: no cargues datos sensibles. Si el sandbox se ap
 
 | Rol | Correo | Contraseña |
 |---|---|---|
-| Administrador | admin@xcons.com.ar | admin123 |
-| Vendedor | vendedor@xcons.com.ar | vendedor123 |
-| Comprador | comprador@xcons.com.ar | comprador123 |
+| Administrador | admin@dadiferreteria.com.ar | admin123 |
+| Vendedor | vendedor@dadiferreteria.com.ar | vendedor123 |
+| Comprador | comprador@dadiferreteria.com.ar | comprador123 |
 
 Panel: `/login` · Tienda: `/`

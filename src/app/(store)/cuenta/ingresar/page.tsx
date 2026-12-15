@@ -31,9 +31,9 @@ export default async function IngresarPage({ searchParams }: { searchParams: Pro
           </p>
           <div className="mt-5 rounded-lg bg-gray-50 p-3 text-xs text-gray-500">
             <p className="font-semibold text-gray-700">Cuentas de prueba</p>
-            <p>Comprador: comprador@xcons.com.ar / comprador123</p>
-            <p>Vendedor: vendedor@xcons.com.ar / vendedor123</p>
-            <p>Administrador: admin@xcons.com.ar / admin123</p>
+            <p>Comprador: comprador@dadiferreteria.com.ar / comprador123</p>
+            <p>Vendedor: vendedor@dadiferreteria.com.ar / vendedor123</p>
+            <p>Administrador: admin@dadiferreteria.com.ar / admin123</p>
           </div>
         </div>
       </div>

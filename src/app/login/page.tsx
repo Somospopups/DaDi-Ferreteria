@@ -32,8 +32,8 @@ export default async function AdminLoginPage() {
           </div>
           <div className="mt-4 rounded-xl border border-dashed border-gray-300 bg-white/60 p-4 text-xs text-gray-500">
             <p className="mb-1 font-bold text-gray-700">Cuentas de demostración</p>
-            <p><b>Administrador:</b> admin@xcons.com.ar / admin123</p>
-            <p><b>Vendedor:</b> vendedor@xcons.com.ar / vendedor123</p>
+            <p><b>Administrador:</b> admin@dadiferreteria.com.ar / admin123</p>
+            <p><b>Vendedor:</b> vendedor@dadiferreteria.com.ar / vendedor123</p>
             <p className="mt-2"><Link href="/" className="font-semibold text-orange-dark hover:underline">← Volver a la tienda</Link></p>
           </div>
         </div>

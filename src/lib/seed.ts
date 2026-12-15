@@ -147,7 +147,7 @@ const STORES: {
     color: "#1d4e71",
     description:
       "Distribuidor mayorista de materiales para la construcción con más de 30 años en el mercado. Entrega en obra en AMBA y envíos a todo el país.",
-    owner: "vendedor@xcons.com.ar",
+    owner: "vendedor@dadiferreteria.com.ar",
   },
   {
     slug: "centrosec",
@@ -160,7 +160,7 @@ const STORES: {
     color: "#15814b",
     description:
       "Centro de distribución de cemento, áridos, membranas y cañerías. Retiro en sucursales de San Miguel y CABA con pedido previo.",
-    owner: "centrosec@xcons.com.ar",
+    owner: "centrosec@dadiferreteria.com.ar",
   },
   {
     slug: "aceros-del-norte",
@@ -173,7 +173,7 @@ const STORES: {
     color: "#b45309",
     description:
       "Fabricante de hierros nervados, mallas sima y armaduras para hormigón armado. Planta y despacho en Córdoba capital.",
-    owner: "aceros@xcons.com.ar",
+    owner: "aceros@dadiferreteria.com.ar",
   },
   {
     slug: "ceramicos-mediterraneo",
@@ -407,13 +407,13 @@ export function seed(db: Database.Database) {
   const insUser = db.prepare(
     "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?,?,?,?,?,?)"
   );
-  const uAdmin = insUser.run("Administrador DA-DI", "admin@xcons.com.ar", hash("admin123"), "admin", "5491100000001", "2025-11-01 10:00:00").lastInsertRowid as number;
-  const uVendor = insUser.run("Gonzalo Pérez", "vendedor@xcons.com.ar", hash("vendedor123"), "vendor", "5491140819660", "2025-12-10 09:30:00").lastInsertRowid as number;
-  const uCentrosec = insUser.run("Marina Suárez", "centrosec@xcons.com.ar", hash("vendedor123"), "vendor", "5491145678901", "2026-01-15 11:00:00").lastInsertRowid as number;
-  const uAceros = insUser.run("Hernán Quiroga", "aceros@xcons.com.ar", hash("vendedor123"), "vendor", "5493514567890", "2026-02-03 12:15:00").lastInsertRowid as number;
-  const uBuyer = insUser.run("Lucía Fernández", "comprador@xcons.com.ar", hash("comprador123"), "buyer", "5493514001122", "2026-03-05 15:20:00").lastInsertRowid as number;
-  const uBuyer2 = insUser.run("Estudio Arq. Ríos", "estudio@xcons.com.ar", hash("comprador123"), "buyer", "5493514003344", "2026-04-12 10:05:00").lastInsertRowid as number;
-  const uBuyer3 = insUser.run("Constructora Llanos SRL", "constructora@xcons.com.ar", hash("comprador123"), "buyer", "5493514005566", "2026-05-20 16:45:00").lastInsertRowid as number;
+  const uAdmin = insUser.run("Administrador DA-DI", "admin@dadiferreteria.com.ar", hash("admin123"), "admin", "5491100000001", "2025-11-01 10:00:00").lastInsertRowid as number;
+  const uVendor = insUser.run("Gonzalo Pérez", "vendedor@dadiferreteria.com.ar", hash("vendedor123"), "vendor", "5491140819660", "2025-12-10 09:30:00").lastInsertRowid as number;
+  const uCentrosec = insUser.run("Marina Suárez", "centrosec@dadiferreteria.com.ar", hash("vendedor123"), "vendor", "5491145678901", "2026-01-15 11:00:00").lastInsertRowid as number;
+  const uAceros = insUser.run("Hernán Quiroga", "aceros@dadiferreteria.com.ar", hash("vendedor123"), "vendor", "5493514567890", "2026-02-03 12:15:00").lastInsertRowid as number;
+  const uBuyer = insUser.run("Lucía Fernández", "comprador@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514001122", "2026-03-05 15:20:00").lastInsertRowid as number;
+  const uBuyer2 = insUser.run("Estudio Arq. Ríos", "estudio@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514003344", "2026-04-12 10:05:00").lastInsertRowid as number;
+  const uBuyer3 = insUser.run("Constructora Llanos SRL", "constructora@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514005566", "2026-05-20 16:45:00").lastInsertRowid as number;
 
   // ---- Stores ----
   const insStore = db.prepare(
@@ -421,9 +421,9 @@ export function seed(db: Database.Database) {
   );
   const storeIdBySlug: Record<string, number> = {};
   const ownerByEmail: Record<string, number> = {
-    "vendedor@xcons.com.ar": uVendor,
-    "centrosec@xcons.com.ar": uCentrosec,
-    "aceros@xcons.com.ar": uAceros,
+    "vendedor@dadiferreteria.com.ar": uVendor,
+    "centrosec@dadiferreteria.com.ar": uCentrosec,
+    "aceros@dadiferreteria.com.ar": uAceros,
   };
   STORES.forEach((s, i) => {
     const created = `2026-0${(i % 6) + 1}-1${i % 9} 10:00:00`;

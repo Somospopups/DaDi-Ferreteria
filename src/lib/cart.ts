@@ -11,8 +11,8 @@ export type CartItem = {
   storeName: string;
 };
 
-const KEY = "xcons_cart_v1";
-export const CART_EVENT = "xcons:cart";
+const KEY = "dadi_cart_v1";
+export const CART_EVENT = "dadi:cart";
 
 export function readCart(): CartItem[] {
   if (typeof window === "undefined") return [];

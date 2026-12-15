@@ -1,8 +1,6 @@
-# XCONS — Marketplace de materiales para la construcción
+# DA-DI Ferretería — Tienda online de materiales para la construcción
 
-Réplica funcional del ecosistema **XCONS** (`xcons.com.ar` + `admin.xcons.com.ar`): un marketplace multi-vendedor donde **fabricantes y distribuidores** tienen su tienda propia, los **compradores** cotizan y compran con una cuenta única, y un **panel de administración** gestiona todo.
-
-> Demo educativa. No está afiliada a XCONS ni a Ecosistema Digital SAS.
+Tienda online y marketplace de **DA-DI Ferretería** (San Juan 441, Mattaldi, Córdoba): ferretería, materiales de construcción e implementos agrícolas. Los **fabricantes y distribuidores** tienen su tienda propia, los **compradores** cotizan y compran con una cuenta única, y un **panel de administración** gestiona todo.
 
 ![Next.js 15](https://img.shields.io/badge/Next.js-15-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-green) ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38bdf8)
 
@@ -10,7 +8,7 @@ Réplica funcional del ecosistema **XCONS** (`xcons.com.ar` + `admin.xcons.com.a
 
 ### Opción A — Vercel (recomendado, gratis)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/TU-USUARIO/xcons-marketplace)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Somospopups/DaDi-Ferreteria)
 
 > El repo incluye `vercel.json` con un **install command custom** que compila `better-sqlite3` para el runtime de Vercel (Node 20.x), así funciona sin tocar código. La base SQLite vive en `/tmp` (el seed se regenera solo en cada instancia en frío): perfecto para una demo; para producción real, migrar a Postgres.
 >
@@ -31,16 +29,16 @@ npm run build && npm start
 
 > En Windows, si `npm install` falla en `better-sqlite3`, usá **Node 20 LTS** (o instalá *Visual Studio Build Tools*). También podés usar `npx --yes create-next-app`… no, simplemente asegurate de tener Node 20.
 
-La base de datos (SQLite en `data/xcons.db`) se crea y puebla sola en el primer arranque: **10 tiendas, 40 categorías, 74 productos, 16 pedidos históricos** y un presupuesto de ejemplo. Para volver al estado inicial: `npm run db:reset`.
+La base de datos (SQLite en `data/dadi.db`) se crea y puebla sola en el primer arranque: **10 tiendas, 40 categorías, 74 productos, 16 pedidos históricos** y un presupuesto de ejemplo. Para volver al estado inicial: `npm run db:reset`.
 
 ## 👤 Cuentas de demostración
 
 | Rol | Correo | Contraseña | Acceso |
 |---|---|---|---|
-| Administrador | `admin@xcons.com.ar` | `admin123` | `/login` → `/admin` |
-| Vendedor (Comercial CMP) | `vendedor@xcons.com.ar` | `vendedor123` | `/login` → `/admin` |
-| Vendedor (Centrosec) | `centrosec@xcons.com.ar` | `vendedor123` | `/login` → `/admin` |
-| Comprador | `comprador@xcons.com.ar` | `comprador123` | `/cuenta/ingresar` |
+| Administrador | `admin@dadiferreteria.com.ar` | `admin123` | `/login` → `/admin` |
+| Vendedor (Comercial CMP) | `vendedor@dadiferreteria.com.ar` | `vendedor123` | `/login` → `/admin` |
+| Vendedor (Centrosec) | `centrosec@dadiferreteria.com.ar` | `vendedor123` | `/login` → `/admin` |
+| Comprador | `comprador@dadiferreteria.com.ar` | `comprador123` | `/cuenta/ingresar` |
 
 También podés registrar compradores nuevos desde `/cuenta/registro` y crear vendedores desde **Admin → Usuarios**.
 
@@ -48,16 +46,16 @@ También podés registrar compradores nuevos desde `/cuenta/registro` y crear ve
 
 ### Tienda pública (`/`)
 - Home con hero, rubros, destacados, tiendas oficiales y últimos ingresos.
-- **Catálogo** (`/productos`) con búsqueda, filtro por categoría (9 rubros / 31 subcategorías reales de XCONS) y por tienda, orden y paginación.
+- **Catálogo** (`/productos`) con búsqueda, filtro por categoría (9 rubros / 31 subcategorías) y por tienda, orden y paginación.
 - **Ficha de producto** (`/productos/[slug]`): stock, precio por unidad de venta, agregar al carrito, agregar a presupuesto y relacionados.
 - **Tiendas oficiales** (`/tiendas`, `/tiendas/[slug]`) con branding propio por vendedor y WhatsApp.
 - **Carrito** (`/carrito`) persistente en el navegador, con envío gratis desde $800.000.
 - **Checkout** (`/checkout`): entrega (envío/retiro), dirección, medio de pago (Mercado Pago, transferencia, tarjeta, efectivo), notas y creación real del pedido con descuento de stock.
 - **Mis compras** (`/cuenta`, `/cuenta/pedidos`, `/cuenta/pedidos/[id]`) con línea de tiempo del pedido.
-- **Mis presupuestos** (`/presupuestos`, `/presupuestos/[id]`): armá presupuestos por producto (como en XCONS), ajustá cantidades, pasalos al carrito o **solicitalos a los vendedores**.
-- Página **Vendé en XCONS** (`/vender`).
+- **Mis presupuestos** (`/presupuestos`, `/presupuestos/[id]`): armá presupuestos por producto, ajustá cantidades, pasalos al carrito o **solicitalos a los vendedores**.
+- Página **Vendé en DA-DI** (`/vender`).
 
-### Panel de administración (`/admin`, estilo `admin.xcons.com.ar`)
+### Panel de administración (`/admin`)
 - **Dashboard**: ventas totales y del mes, pedidos, productos y compradores; gráfica de ventas por mes, top productos, pedidos recientes y alertas.
 - **Productos**: búsqueda, filtros por tienda/estado/stock bajo, alta, edición, activar/pausar y baja lógica.
 - **Pedidos**: tabs por estado, detalle con cliente, entrega, pago y cambio de estado con un clic.
@@ -75,7 +73,7 @@ También podés registrar compradores nuevos desde `/cuenta/registro` y crear ve
 |---|---|
 | Framework | Next.js 15 (App Router, Server Components, Server Actions) |
 | Lenguaje | TypeScript |
-| Estilos | Tailwind CSS v4 (paleta basada en el sitio real: verde `#15814b` y azul `#1d4e71`) |
+| Estilos | Tailwind CSS v4 (paleta DA-DI: verde `#23a915`, naranja `#fd8f0c`, amarillo `#fdd613`, negro `#131313`, hueso `#faf7f2`) |
 | Base de datos | SQLite (`better-sqlite3`) con seed automático |
 | Auth | Sesión JWT (`jose`) en cookie httpOnly + contraseñas con `bcryptjs` |
 | Iconos | lucide-react |
@@ -116,6 +114,6 @@ src/
 
 ## 🩺 Notas
 
-- En Vercel la base SQLite se guarda en `/tmp/xcons.db` (escritura efímera): ideal para demo, no para producción.
+- En Vercel la base SQLite se guarda en `/tmp/dadi.db` (escritura efímera): ideal para demo, no para producción.
 - El túnel temporal (`tunnel.sh`, srv.us) sirve para compartir una instancia corriendo en una máquina local/sandbox sin deploy.
 EOF

@@ -10,10 +10,10 @@ export type SessionPayload = {
   storeId: number | null;
 };
 
-export const SESSION_COOKIE = "xcons_session";
+export const SESSION_COOKIE = "dadi_session";
 
 const secret = new TextEncoder().encode(
-  process.env.AUTH_SECRET ?? "xcons-marketplace-demo-secret-2026-change-me-in-prod"
+  process.env.AUTH_SECRET ?? "dadi-ferreteria-demo-secret-2026-change-me-in-prod"
 );
 
 export async function signSession(payload: SessionPayload, days = 1): Promise<string> {

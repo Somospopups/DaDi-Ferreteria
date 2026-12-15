@@ -1,5 +1,5 @@
 {
-  "name": "xcons",
+  "name": "dadi-ferreteria",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:reset": "node -e \"const fs=require('fs'); for (const f of ['data/xcons.db','data/xcons.db-wal','data/xcons.db-shm']) { try { fs.unlinkSync(f) } catch {} } console.log('DB eliminada. Se regenera con el seed al iniciar la app.')\""
+    "db:reset": "node -e \"const fs=require('fs'); for (const f of ['data/dadi.db','data/dadi.db-wal','data/dadi.db-shm']) { try { fs.unlinkSync(f) } catch {} } console.log('DB eliminada. Se regenera con el seed al iniciar la app.')\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
