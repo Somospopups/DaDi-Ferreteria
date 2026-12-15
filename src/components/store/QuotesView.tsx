@@ -103,7 +103,7 @@ export default function QuotesView({
                       <span className="block truncate text-sm font-bold text-gray-900">{q.name}</span>
                       <span className="block text-xs text-gray-500">{countStmtResult[i]?.c ?? 0} productos · {fmtARS(countStmtResult[i]?.total ?? 0)}</span>
                     </span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${q.status === "solicitado" ? "bg-sky-100 text-sky-800" : "bg-gray-100 text-gray-600"}`}>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${q.status === "solicitado" ? "bg-brand-light text-brand-dark" : "bg-gray-100 text-gray-600"}`}>
                       {q.status}
                     </span>
                   </button>

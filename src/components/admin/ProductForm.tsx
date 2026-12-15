@@ -97,7 +97,7 @@ export default function ProductForm({
           </p>
         )}
         {ok && (
-          <p className="flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">
+          <p className="flex items-start gap-2 rounded-lg bg-brand-light p-3 text-sm font-semibold text-brand-dark">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Cambios guardados correctamente.
           </p>
         )}

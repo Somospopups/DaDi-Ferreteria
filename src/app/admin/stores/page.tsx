@@ -52,7 +52,7 @@ export default async function AdminStoresPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate font-bold text-gray-900">{s.name}</p>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${s.active ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-500"}`}>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${s.active ? "bg-brand-light text-brand-dark" : "bg-gray-100 text-gray-500"}`}>
                     {s.active ? "Activa" : "Pausada"}
                   </span>
                 </div>

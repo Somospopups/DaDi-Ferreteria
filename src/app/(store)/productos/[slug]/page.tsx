@@ -61,7 +61,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             <p className="text-sm text-gray-500">Precio por {p.unit} · IVA incluido</p>
             <div className="mt-3">
               {inStock ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark">
                   <PackageCheck className="h-4 w-4" /> Stock disponible ({p.stock.toLocaleString("es-AR")} {p.unit})
                 </span>
               ) : (

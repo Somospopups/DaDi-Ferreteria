@@ -31,11 +31,11 @@ export default async function OrderDetailPage({
   return (
     <div className="container-x py-8">
       {sp.nuevo === "1" && (
-        <div className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-brand/30 bg-brand-light p-4">
+          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-brand-dark" />
           <div>
-            <p className="font-bold text-emerald-900">¡Pedido confirmado!</p>
-            <p className="text-sm text-emerald-800">
+            <p className="font-bold text-brand-dark">¡Pedido confirmado!</p>
+            <p className="text-sm text-brand-dark">
               Registramos tu pedido <b>#{order.id}</b>. El vendedor va a contactarte para coordinar el pago y la entrega.
             </p>
           </div>

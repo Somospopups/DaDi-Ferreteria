@@ -54,7 +54,7 @@ export default function QuoteDetailView({ quote, items: initialItems }: { quote:
           price: it.p_price,
           unit: it.p_unit,
           image: it.p_image,
-          storeName: it.store_name ?? "XCONS",
+          storeName: it.store_name ?? "DA-DI",
         },
         it.quantity
       );
@@ -70,7 +70,7 @@ export default function QuoteDetailView({ quote, items: initialItems }: { quote:
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gray-900">{quote.name}</h1>
           <p className="mt-1 text-sm text-gray-500">
             Creado el {fmtDate(quote.created_at)} · {items.length} productos ·{" "}
-            {requested ? <span className="font-bold text-sky-700">Solicitado a los vendedores</span> : "Borrador en edición"}
+            {requested ? <span className="font-bold text-orange-dark">Solicitado a los vendedores</span> : "Borrador en edición"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -1,13 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand: #15814b;
-  --color-brand-dark: #0f6238;
-  --color-brand-light: #e8f5e9;
-  --color-brand-soft: #f1f8f4;
-  --color-navy: #1d4e71;
-  --color-navy-dark: #163c57;
+  /* DA-DI Ferretería — paleta extraída del logo */
+  --color-brand: #23a915;        /* verde DA-DI (arcos inferiores) */
+  --color-brand-dark: #1b7d0f;   /* verde profundo */
+  --color-brand-light: #e4f6df;  /* verde muy claro (fondos) */
+  --color-brand-soft: #f2faef;   /* verde casi blanco */
+  --color-navy: #131313;         /* negro tinta (letras del logo) */
+  --color-navy-dark: #000000;
+  --color-orange: #fd8f0c;       /* naranja DA-DI (arcos superiores) */
+  --color-orange-dark: #e06e00;  /* naranja profundo */
+  --color-yellow: #fdd613;       /* amarillo DA-DI */
+  --color-ink: #131313;          /* texto principal */
+  --color-bone: #faf7f2;         /* fondo hueso */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* Banda degradé DA-DI (arcos del óvalo: naranja → amarillo → verde) */
+.banda-dadi {
+  background: linear-gradient(90deg, var(--color-orange), var(--color-yellow) 45%, var(--color-brand));
 }
 
 :root {
@@ -37,7 +48,7 @@ html {
 
 @utility card {
   border-radius: 0.75rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #eae5da;
   background: #ffffff;
 }
 
@@ -55,8 +66,8 @@ html {
     color: #9ca3af;
   }
   &:focus {
-    border-color: var(--color-brand);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 20%, transparent);
+    border-color: var(--color-orange);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-orange) 25%, transparent);
   }
 }
 
@@ -96,16 +107,17 @@ html {
   border-radius: 0.5rem;
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 700;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-  background: var(--color-brand);
-  color: #ffffff;
+  background: var(--color-orange);
+  color: #131313;
   &:hover {
-    background: var(--color-brand-dark);
+    background: var(--color-orange-dark);
+    color: #ffffff;
   }
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand) 40%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-orange) 45%, transparent);
   }
   &:disabled {
     cursor: not-allowed;
@@ -148,8 +160,8 @@ html {
   background: #ffffff;
   color: #374151;
   &:hover {
-    border-color: var(--color-brand);
-    color: var(--color-brand);
+    border-color: var(--color-orange);
+    color: var(--color-orange-dark);
   }
   &:disabled {
     cursor: not-allowed;

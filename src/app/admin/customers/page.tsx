@@ -33,7 +33,7 @@ export default async function AdminCustomersPage() {
   const admins = rows.filter((r) => r.role === "admin");
 
   const roleBadge = (role: string) =>
-    role === "admin" ? "bg-navy/10 text-navy" : role === "vendor" ? "bg-brand-light text-brand" : "bg-amber-100 text-amber-800";
+    role === "admin" ? "bg-navy/10 text-navy" : role === "vendor" ? "bg-brand-light text-brand" : "bg-yellow/30 text-ink";
 
   return (
     <div className="space-y-6">
@@ -47,7 +47,7 @@ export default async function AdminCustomersPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="card flex items-center gap-4 p-5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><ShoppingBag className="h-5 w-5" /></span>
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-yellow/30 text-ink"><ShoppingBag className="h-5 w-5" /></span>
           <div><p className="text-2xl font-extrabold text-gray-900">{buyers.length}</p><p className="text-xs font-semibold text-gray-500">Compradores</p></div>
         </div>
         <div className="card flex items-center gap-4 p-5">

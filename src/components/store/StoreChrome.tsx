@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, Landmark, Banknote, Truck, ShieldCheck } from "lucide-react";
+import { CreditCard, Landmark, Banknote, Truck, ShieldCheck, Phone, MapPin, Clock } from "lucide-react";
 import Header from "./Header";
 import { getDb } from "@/lib/db";
 import { getSession } from "@/lib/auth";
@@ -25,19 +25,19 @@ export default async function StoreChrome({ children }: { children: React.ReactN
       <main className="flex-1">{children}</main>
 
       {/* Payment strip */}
-      <section className="border-t border-gray-100 bg-brand-soft">
+      <section className="border-t border-gray-100 bg-bone">
         <div className="container-x grid grid-cols-2 gap-4 py-6 text-center text-xs font-semibold text-gray-600 sm:grid-cols-4">
           <div className="flex flex-col items-center gap-1.5">
-            <CreditCard className="h-6 w-6 text-brand" /> Tarjetas de crédito y débito
+            <CreditCard className="h-6 w-6 text-orange-dark" /> Tarjetas de crédito y débito
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Landmark className="h-6 w-6 text-brand" /> Transferencia o depósito bancario
+            <Landmark className="h-6 w-6 text-orange-dark" /> Transferencia o depósito bancario
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Banknote className="h-6 w-6 text-brand" /> Efectivo
+            <Banknote className="h-6 w-6 text-orange-dark" /> Efectivo
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <Truck className="h-6 w-6 text-brand" /> Envíos a todo el país
+            <Truck className="h-6 w-6 text-orange-dark" /> Envíos a Mattaldi y la zona
           </div>
         </div>
       </section>
@@ -45,29 +45,28 @@ export default async function StoreChrome({ children }: { children: React.ReactN
       <footer className="bg-navy text-white">
         <div className="container-x grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <p className="text-2xl font-black tracking-tight">
-              X<span className="text-emerald-300">CONS</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/img/brand/dadi-logo.png" alt="DA-DI Ferretería" className="h-14 w-auto" />
+            <p className="mt-3 max-w-xs text-sm text-gray-300">
+              Ferretería y materiales para la construcción e implementos agrícolas. Mattaldi, Córdoba.
             </p>
-            <p className="mt-2 max-w-xs text-sm text-blue-100">
-              Ecosistema de comercio electrónico de fabricantes y distribuidores de materiales para la construcción.
-            </p>
-            <p className="mt-4 flex items-center gap-2 text-xs text-blue-200">
-              <ShieldCheck className="h-4 w-4" /> Compra protegida · Ley 24.240
+            <p className="mt-4 flex items-center gap-2 text-xs text-gray-400">
+              <ShieldCheck className="h-4 w-4 text-brand" /> Compra protegida · Ley 24.240
             </p>
           </div>
           <div>
-            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-blue-200">Ecosistema</p>
-            <ul className="space-y-2 text-sm text-blue-100">
+            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-yellow">Secciones</p>
+            <ul className="space-y-2 text-sm text-gray-300">
               <li><Link href="/productos" className="hover:text-white">Productos</Link></li>
               <li><Link href="/tiendas" className="hover:text-white">Tiendas oficiales</Link></li>
               <li><Link href="/presupuestos" className="hover:text-white">Mis presupuestos</Link></li>
-              <li><Link href="/vender" className="hover:text-white">Vendé en XCONS</Link></li>
+              <li><Link href="/vender" className="hover:text-white">Vendé en DA-DI</Link></li>
               <li><Link href="/login" className="hover:text-white">Acceso vendedores</Link></li>
             </ul>
           </div>
           <div>
-            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-blue-200">Ayuda</p>
-            <ul className="space-y-2 text-sm text-blue-100">
+            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-yellow">Ayuda</p>
+            <ul className="space-y-2 text-sm text-gray-300">
               <li><span className="cursor-default">¿Cómo comprar?</span></li>
               <li><span className="cursor-default">Envíos y entregas</span></li>
               <li><span className="cursor-default">Cambios y devoluciones</span></li>
@@ -75,17 +74,17 @@ export default async function StoreChrome({ children }: { children: React.ReactN
             </ul>
           </div>
           <div>
-            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-blue-200">Contacto</p>
-            <ul className="space-y-2 text-sm text-blue-100">
-              <li>Av. Colón 1250, Córdoba, Argentina</li>
-              <li>hola@xcons.com.ar</li>
-              <li>Lun a Vie 8 a 17 h · Sáb 8 a 12 h</li>
+            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-yellow">Contacto</p>
+            <ul className="space-y-2 text-sm text-gray-300">
+              <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> San Juan 441, Mattaldi, Córdoba</li>
+              <li className="flex items-start gap-2"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> (03583) 481-603 · WhatsApp 3583 404-907</li>
+              <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> Lun a Vie 8 a 12:30 y 15 a 19:30 · Sáb 8 a 12:30 h</li>
             </ul>
           </div>
         </div>
         <div className="border-t border-white/10">
-          <div className="container-x flex flex-col items-center justify-between gap-2 py-4 text-xs text-blue-200 sm:flex-row">
-            <span>© {new Date().getFullYear()} Ecosistema Digital SAS · Demo educativa inspirada en xcons.com.ar</span>
+          <div className="container-x flex flex-col items-center justify-between gap-2 py-4 text-xs text-gray-400 sm:flex-row">
+            <span>© {new Date().getFullYear()} DA-DI Ferretería S.A. · Mattaldi, Córdoba</span>
             <span className="flex gap-4">
               <span>Términos y condiciones</span>
               <span>Tu privacidad</span>

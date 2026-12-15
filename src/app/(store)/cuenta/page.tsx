@@ -101,7 +101,7 @@ export default async function CuentaPage() {
             <div><dt className="text-xs text-gray-400">Cliente desde</dt><dd className="font-semibold text-gray-800">{fmtDate(userRow.created_at)}</dd></div>
           </dl>
           <div className="mt-4 rounded-lg bg-brand-soft p-3 text-xs text-gray-600">
-            Tu cuenta es única para todo el ecosistema XCONS: fabricantes, distribuidores y compradores.
+            Tu cuenta es única para todo DA-DI: compras, presupuestos y seguimiento de pedidos en un solo lugar.
           </div>
         </aside>
       </div>

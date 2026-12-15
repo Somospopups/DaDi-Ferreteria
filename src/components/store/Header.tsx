@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Store,
   Phone,
+  MapPin,
 } from "lucide-react";
 import { CategoryIcon } from "@/components/icons";
 import { readCart, cartCount, CART_EVENT, type CartItem } from "@/lib/cart";
@@ -78,16 +79,23 @@ export default function Header({
     <header className="sticky top-0 z-50 bg-white shadow-sm">
       {/* Top strip */}
       <div className="bg-navy text-white">
-        <div className="container-x flex h-9 items-center justify-between text-xs">
-          <span className="hidden items-center gap-1.5 sm:flex">
-            <Phone className="h-3.5 w-3.5" /> Vendé en XCONS: sumá tu tienda al ecosistema
-          </span>
-          <span className="flex items-center gap-1.5 sm:hidden">Materiales para la construcción</span>
+        <div className="container-x flex h-9 items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-4">
-            <Link href="/vender" className="hover:underline">
-              ¿Vendés materiales?
+            <span className="hidden items-center gap-1.5 sm:flex">
+              <Phone className="h-3.5 w-3.5 text-orange" /> (03583) 481-603 · WhatsApp 3583 404-907
+            </span>
+            <span className="flex items-center gap-1.5 sm:hidden">
+              <Phone className="h-3.5 w-3.5 text-orange" /> 3583 404-907
+            </span>
+            <span className="hidden items-center gap-1.5 md:flex">
+              <MapPin className="h-3.5 w-3.5 text-orange" /> San Juan 441, Mattaldi, Córdoba
+            </span>
+          </div>
+          <div className="flex items-center gap-4">
+            <Link href="/vender" className="hover:text-yellow">
+              Vendé en DA-DI
             </Link>
-            <Link href="/login" className="hidden hover:underline sm:inline">
+            <Link href="/login" className="hidden hover:text-yellow sm:inline">
               Acceso vendedores
             </Link>
           </div>
@@ -95,7 +103,7 @@ export default function Header({
       </div>
 
       {/* Main bar */}
-      <div className="container-x flex h-[72px] items-center gap-4">
+      <div className="container-x flex h-[76px] items-center gap-4">
         <button
           className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
           onClick={() => setOpenMobile((v) => !v)}
@@ -104,13 +112,9 @@ export default function Header({
           {openMobile ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
         </button>
 
-        <Link href="/" className="flex shrink-0 items-baseline gap-1">
-          <span className="text-[28px] font-black leading-none tracking-tight text-brand">
-            X<span className="text-navy">CONS</span>
-          </span>
-          <span className="hidden text-[10px] font-semibold uppercase tracking-widest text-gray-400 xl:inline">
-            materiales
-          </span>
+        <Link href="/" className="flex shrink-0 items-center gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/img/brand/dadi-logo.png" alt="DA-DI Ferretería" className="h-[46px] w-auto" />
         </Link>
 
         <form onSubmit={submitSearch} className="relative hidden flex-1 md:block">
@@ -118,12 +122,12 @@ export default function Header({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar cemento, ladrillos, hierro, pintura…"
-            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-5 pr-12 text-sm outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-5 pr-12 text-sm outline-none transition focus:border-orange focus:bg-white focus:ring-2 focus:ring-orange/25"
           />
           <button
             type="submit"
             aria-label="Buscar"
-            className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-brand text-white hover:bg-brand-dark"
+            className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-orange text-ink hover:bg-orange-dark hover:text-white"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -132,12 +136,12 @@ export default function Header({
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <Link
             href="/presupuestos"
-            className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-brand-soft hover:text-brand sm:flex"
+            className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-orange/10 hover:text-orange-dark sm:flex"
           >
             <ClipboardList className="h-5 w-5" />
             <span className="hidden lg:inline">Presupuestos</span>
             {quoteCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-bold text-white">
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange px-1 text-[10px] font-bold text-ink">
                 {quoteCount}
               </span>
             )}
@@ -162,20 +166,20 @@ export default function Header({
                       <p className="truncate text-xs text-gray-500">{session.email}</p>
                     </div>
                     {isPanel && (
-                      <Link href="/admin" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-brand-soft">
-                        <LayoutDashboard className="h-4 w-4 text-brand" /> Panel de administración
+                      <Link href="/admin" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
+                        <LayoutDashboard className="h-4 w-4 text-orange-dark" /> Panel de administración
                       </Link>
                     )}
                     {session.role === "buyer" && (
                       <>
-                        <Link href="/cuenta" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-brand-soft">
-                          <User className="h-4 w-4 text-brand" /> Mi cuenta
+                        <Link href="/cuenta" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
+                          <User className="h-4 w-4 text-orange-dark" /> Mi cuenta
                         </Link>
-                        <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-brand-soft">
-                          <Package className="h-4 w-4 text-brand" /> Mis compras
+                        <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
+                          <Package className="h-4 w-4 text-orange-dark" /> Mis compras
                         </Link>
-                        <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-brand-soft">
-                          <ClipboardList className="h-4 w-4 text-brand" /> Mis presupuestos
+                        <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-orange/10">
+                          <ClipboardList className="h-4 w-4 text-orange-dark" /> Mis presupuestos
                         </Link>
                       </>
                     )}
@@ -197,12 +201,12 @@ export default function Header({
 
           <Link
             href="/carrito"
-            className="relative flex items-center gap-2 rounded-lg bg-brand px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+            className="relative flex items-center gap-2 rounded-full bg-navy px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-black"
           >
             <ShoppingCart className="h-5 w-5" />
             <span className="hidden lg:inline">Carrito</span>
             {count > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-navy px-1 text-[11px] font-bold text-white ring-2 ring-white">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange px-1 text-[11px] font-bold text-ink ring-2 ring-white">
                 {count}
               </span>
             )}
@@ -217,9 +221,9 @@ export default function Header({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar productos…"
-            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2 pl-4 pr-10 text-sm outline-none focus:border-brand"
+            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2 pl-4 pr-10 text-sm outline-none focus:border-orange"
           />
-          <button type="submit" aria-label="Buscar" className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-brand text-white">
+          <button type="submit" aria-label="Buscar" className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-orange text-ink">
             <Search className="h-4 w-4" />
           </button>
         </form>
@@ -228,22 +232,22 @@ export default function Header({
       {/* Category nav (desktop) */}
       <nav className="hidden border-t border-gray-100 bg-white lg:block">
         <div className="container-x flex h-12 items-center gap-1 text-[13.5px] font-medium text-gray-700">
-          <Link href="/" className="rounded-md px-3 py-2 hover:bg-brand-soft hover:text-brand">
+          <Link href="/" className="rounded-md px-3 py-2 hover:bg-orange/10 hover:text-orange-dark">
             Inicio
           </Link>
-          <Link href="/productos" className="rounded-md px-3 py-2 hover:bg-brand-soft hover:text-brand">
+          <Link href="/productos" className="rounded-md px-3 py-2 hover:bg-orange/10 hover:text-orange-dark">
             Productos
           </Link>
           <div className="relative" onMouseEnter={() => setOpenCat(true)} onMouseLeave={() => setOpenCat(false)}>
-            <button className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-2 text-white hover:bg-brand-dark">
+            <button className="flex items-center gap-1.5 rounded-md bg-orange px-3 py-2 font-bold text-ink hover:bg-orange-dark hover:text-white">
               <Menu className="h-4 w-4" /> Categorías <ChevronDown className="h-3.5 w-3.5" />
             </button>
             {openCat && (
               <div className="absolute left-0 top-full z-50 grid w-[900px] grid-cols-3 gap-0 rounded-b-xl border border-t-0 border-gray-200 bg-white p-2 shadow-xl">
                 {categories.map((c) => (
                   <div key={c.id} className="p-2">
-                    <Link href={`/productos?cat=${c.slug}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-navy hover:bg-brand-soft hover:text-brand">
-                      <CategoryIcon name={c.icon} className="h-4 w-4 text-brand" />
+                    <Link href={`/productos?cat=${c.slug}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-navy hover:bg-orange/10 hover:text-orange-dark">
+                      <CategoryIcon name={c.icon} className="h-4 w-4 text-orange-dark" />
                       {c.name}
                     </Link>
                     <div className="mt-1 space-y-0.5 border-l border-gray-100 pl-4">
@@ -251,7 +255,7 @@ export default function Header({
                         <Link
                           key={s.id}
                           href={`/productos?cat=${s.slug}`}
-                          className="block truncate rounded px-2 py-1 text-[12.5px] font-normal text-gray-600 hover:bg-brand-soft hover:text-brand"
+                          className="block truncate rounded px-2 py-1 text-[12.5px] font-normal text-gray-600 hover:bg-orange/10 hover:text-orange-dark"
                         >
                           {s.name}
                         </Link>
@@ -266,16 +270,18 @@ export default function Header({
             <Link
               key={c.id}
               href={`/productos?cat=${c.slug}`}
-              className="hidden rounded-md px-3 py-2 hover:bg-brand-soft hover:text-brand xl:block"
+              className="hidden rounded-md px-3 py-2 hover:bg-orange/10 hover:text-orange-dark xl:block"
             >
               {c.name.split(",")[0]}
             </Link>
           ))}
-          <Link href="/tiendas" className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-2 text-brand hover:bg-brand-soft">
+          <Link href="/tiendas" className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-2 text-orange-dark hover:bg-orange/10">
             <Store className="h-4 w-4" /> Tiendas oficiales
           </Link>
         </div>
       </nav>
+      {/* Banda degradé DA-DI */}
+      <div className="banda-dadi h-1 w-full" />
 
       {/* Mobile menu */}
       {openMobile && (
@@ -292,12 +298,12 @@ export default function Header({
             {categories.map((c) => (
               <details key={c.id} className="rounded-lg border border-gray-100">
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-navy">
-                  <CategoryIcon name={c.icon} className="h-4 w-4 text-brand" />
+                  <CategoryIcon name={c.icon} className="h-4 w-4 text-orange-dark" />
                   {c.name}
                 </summary>
                 <div className="pb-2 pl-9 pr-3">
                   {c.children.map((s) => (
-                    <Link key={s.id} href={`/productos?cat=${s.slug}`} className="block rounded px-2 py-1.5 text-[13px] text-gray-600 hover:bg-brand-soft">
+                    <Link key={s.id} href={`/productos?cat=${s.slug}`} className="block rounded px-2 py-1.5 text-[13px] text-gray-600 hover:bg-orange/10">
                       {s.name}
                     </Link>
                   ))}

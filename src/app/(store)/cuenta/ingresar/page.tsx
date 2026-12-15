@@ -17,7 +17,8 @@ export default async function IngresarPage({ searchParams }: { searchParams: Pro
       <div className="w-full max-w-md">
         <div className="card p-7">
           <div className="mb-6 text-center">
-            <p className="text-2xl font-black tracking-tight text-brand">X<span className="text-navy">CONS</span></p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/img/brand/dadi-logo.png" alt="DA-DI Ferretería" className="mx-auto h-16 w-auto" />
             <h1 className="mt-3 text-xl font-extrabold text-gray-900">Iniciá sesión en tu cuenta</h1>
             <p className="mt-1 text-sm text-gray-500">Una sola cuenta para todo el ecosistema.</p>
           </div>

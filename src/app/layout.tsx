@@ -10,11 +10,11 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "XCONS — Materiales para la construcción",
-    template: "%s · XCONS",
+    default: "DA-DI Ferretería — Materiales para la construcción",
+    template: "%s · DA-DI Ferretería",
   },
   description:
-    "Ecosistema de comercio electrónico de fabricantes y distribuidores de materiales para la construcción. Cotizá y comprá tus materiales en un solo lugar.",
+    "DA-DI Ferretería — Materiales para la construcción e implementos agrícolas en Mattaldi, Córdoba. Cemento, ladrillos, hierro, pinturas, herramientas y más. Hacé tu pedido online o pedí tu presupuesto.",
 };
 
 export default function RootLayout({

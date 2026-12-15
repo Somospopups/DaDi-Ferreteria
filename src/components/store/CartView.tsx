@@ -120,7 +120,7 @@ export default function CartView({ loggedIn }: { loggedIn: boolean }) {
                 </span>
               </p>
             ) : (
-              <p className="mt-4 flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">
+              <p className="mt-4 flex items-start gap-2 rounded-lg bg-brand-light p-3 text-xs text-brand-dark">
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" /> ¡Tenés envío gratis en tu pedido!
               </p>
             )}

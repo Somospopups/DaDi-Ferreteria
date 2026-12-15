@@ -12,7 +12,7 @@ export default function TiendasPage() {
       <div className="mb-6">
         <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Tiendas oficiales</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Fabricantes y distribuidores que venden a través del ecosistema XCONS con stock y respaldo.
+          Fabricantes y distribuidores que venden a través de DA-DI con stock y respaldo.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

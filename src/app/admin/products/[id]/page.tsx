@@ -45,7 +45,7 @@ export default async function EditProductPage({
   return (
     <div>
       {sp.creado === "1" && (
-        <div className="mx-auto mb-4 flex max-w-4xl items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">
+        <div className="mx-auto mb-4 flex max-w-4xl items-start gap-2 rounded-lg bg-brand-light p-3 text-sm font-semibold text-brand-dark">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Producto publicado. Ya está visible en la tienda pública.
         </div>
       )}

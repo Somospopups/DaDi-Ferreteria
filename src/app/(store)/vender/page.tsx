@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Store, Rocket, BarChart3, Truck, CheckCircle2, ArrowRight } from "lucide-react";
 
-export const metadata = { title: "Vendé en XCONS" };
+export const metadata = { title: "Vendé en DA-DI" };
 
 const STEPS = [
   { n: 1, title: "Creá tu cuenta", desc: "Registrate como vendedor y contanos qué vendés." },
@@ -16,18 +16,18 @@ export default function VenderPage() {
       <section className="bg-navy text-white">
         <div className="container-x grid gap-10 py-16 lg:grid-cols-2 lg:py-20">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-emerald-200">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-yellow">
               <Store className="h-3.5 w-3.5" /> Para fabricantes y distribuidores
             </span>
             <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-5xl">
-              Tené tu e-commerce de materiales <span className="text-emerald-300">en 60 días</span>
+              Tené tu e-commerce de materiales <span className="text-yellow">en 60 días</span>
             </h1>
-            <p className="mt-4 max-w-lg text-blue-100">
-              Sumate a las empresas que ya venden en el ecosistema XCONS: tu tienda propia, integrada al catálogo general
+            <p className="mt-4 max-w-lg text-gray-300">
+              Sumate a las empresas que ya venden en DA-DI: tu tienda propia, integrada al catálogo general
               y con compradores de todo el país.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/cuenta/registro" className="btn bg-emerald-400 px-6 py-3 text-base text-navy-dark hover:bg-emerald-300">
+              <Link href="/cuenta/registro" className="btn bg-orange px-6 py-3 text-base font-extrabold text-ink hover:bg-orange-dark hover:text-white">
                 Construí tu e-commerce <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/login" className="btn border border-white/30 bg-white/10 px-6 py-3 text-base text-white hover:bg-white/20">
@@ -43,9 +43,9 @@ export default function VenderPage() {
               { icon: Store, title: "Marca propia", desc: "Tu tienda con tu nombre, color y reputación dentro del ecosistema." },
             ].map((b) => (
               <div key={b.title} className="rounded-xl border border-white/15 bg-white/10 p-5 backdrop-blur">
-                <b.icon className="h-6 w-6 text-emerald-300" />
+                <b.icon className="h-6 w-6 text-yellow" />
                 <p className="mt-2 font-bold">{b.title}</p>
-                <p className="mt-1 text-sm text-blue-100">{b.desc}</p>
+                <p className="mt-1 text-sm text-gray-300">{b.desc}</p>
               </div>
             ))}
           </div>

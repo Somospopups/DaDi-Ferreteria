@@ -111,7 +111,7 @@ export default async function AdminProductsPage({
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <Link href={qs({ state: "activos", low: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.state === "activos" ? "bg-brand text-white" : "bg-gray-100 text-gray-600"}`}>Activos</Link>
           <Link href={qs({ state: "inactivos", low: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.state === "inactivos" ? "bg-brand text-white" : "bg-gray-100 text-gray-600"}`}>Inactivos</Link>
-          <Link href={qs({ low: "1", state: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.low === "1" ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-700"}`}>⚠ Stock bajo (&lt;30)</Link>
+          <Link href={qs({ low: "1", state: undefined })} className={`rounded-full px-3 py-1 font-semibold ${sp.low === "1" ? "bg-orange text-ink" : "bg-yellow/20 text-ink"}`}>⚠ Stock bajo (&lt;30)</Link>
         </div>
       </div>
 
@@ -150,7 +150,7 @@ export default async function AdminProductsPage({
                   <td className={`whitespace-nowrap px-4 py-2.5 text-right font-bold ${p.stock < 30 ? "text-amber-600" : "text-gray-800"}`}>{p.stock.toLocaleString("es-AR")}</td>
                   <td className="px-4 py-2.5 text-center">
                     {p.active ? (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">Activo</span>
+                      <span className="rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">Activo</span>
                     ) : (
                       <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-500">Inactivo</span>
                     )}

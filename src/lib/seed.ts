@@ -407,7 +407,7 @@ export function seed(db: Database.Database) {
   const insUser = db.prepare(
     "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?,?,?,?,?,?)"
   );
-  const uAdmin = insUser.run("Administrador XCONS", "admin@xcons.com.ar", hash("admin123"), "admin", "5491100000001", "2025-11-01 10:00:00").lastInsertRowid as number;
+  const uAdmin = insUser.run("Administrador DA-DI", "admin@xcons.com.ar", hash("admin123"), "admin", "5491100000001", "2025-11-01 10:00:00").lastInsertRowid as number;
   const uVendor = insUser.run("Gonzalo Pérez", "vendedor@xcons.com.ar", hash("vendedor123"), "vendor", "5491140819660", "2025-12-10 09:30:00").lastInsertRowid as number;
   const uCentrosec = insUser.run("Marina Suárez", "centrosec@xcons.com.ar", hash("vendedor123"), "vendor", "5491145678901", "2026-01-15 11:00:00").lastInsertRowid as number;
   const uAceros = insUser.run("Hernán Quiroga", "aceros@xcons.com.ar", hash("vendedor123"), "vendor", "5493514567890", "2026-02-03 12:15:00").lastInsertRowid as number;

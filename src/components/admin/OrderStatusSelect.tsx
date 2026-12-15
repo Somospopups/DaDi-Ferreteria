@@ -45,7 +45,7 @@ export default function OrderStatusSelect({ orderId, current }: { orderId: numbe
         </select>
         {pending && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
       </div>
-      {msg && <p className={`mt-1 text-xs font-semibold ${msg.includes("✓") ? "text-emerald-600" : "text-rose-600"}`}>{msg}</p>}
+      {msg && <p className={`mt-1 text-xs font-semibold ${msg.includes("✓") ? "text-brand-dark" : "text-rose-600"}`}>{msg}</p>}
     </div>
   );
 }
