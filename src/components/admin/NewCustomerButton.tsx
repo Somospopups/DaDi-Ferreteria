@@ -86,7 +86,7 @@ export default function NewCustomerButton() {
       }
       setOpen(false);
       reset();
-      if (res.id) router.push(`/admin/clientes/${res.id}`);
+      if (res.id) router.push(`/admin/clientes?ficha=${res.id}`);
       router.refresh();
     });
   }

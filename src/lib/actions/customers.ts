@@ -4,6 +4,15 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "../db";
 import { getSession } from "../auth";
 import { lookupCuit } from "../arca";
+import type {
+  CustomerFichaData,
+  FichaCustomer,
+  FichaOrder,
+  FichaNote,
+  FichaCredit,
+  FichaDelivery,
+  FichaInvoice,
+} from "../customer-types";
 
 export type CrmResult = { ok: boolean; error?: string; id?: number };
 
@@ -388,4 +397,60 @@ export async function shareCreditNoteAction(userId: number, creditId: number): P
     db.prepare("UPDATE credit_notes SET share_token = ? WHERE id = ?").run(token, creditId);
   }
   return { ok: true, token };
+}
+
+
+/** Ficha completa de un cliente (ventana con dock). Solo admin. */
+export async function getCustomerFichaAction(
+  userId: number
+): Promise<{ ok: true; data: CustomerFichaData } | { ok: false; error: string }> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+  const uid = Number(userId);
+  if (!Number.isInteger(uid) || uid <= 0) return { ok: false, error: "Cliente inválido." };
+
+  const customer = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'buyer'").get(uid) as FichaCustomer | undefined;
+  if (!customer) return { ok: false, error: "El cliente no existe." };
+
+  const orders = db
+    .prepare(
+      `SELECT o.id, o.status, o.total, o.payment_method, o.delivery_method, o.created_at, o.paid,
+              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count,
+              (SELECT oi.product_name FROM order_items oi WHERE oi.order_id = o.id LIMIT 1) AS first_item
+       FROM orders o WHERE o.user_id = ? ORDER BY o.created_at DESC, o.id DESC`
+    )
+    .all(uid) as FichaOrder[];
+
+  const notes = db.prepare("SELECT id, body, created_at FROM customer_notes WHERE user_id = ? ORDER BY id DESC").all(uid) as FichaNote[];
+  const credits = db
+    .prepare("SELECT id, order_id, number, amount, reason, created_at, cae FROM credit_notes WHERE user_id = ? ORDER BY id DESC")
+    .all(uid) as FichaCredit[];
+  const deliveries = db
+    .prepare("SELECT id, order_id, number, description, status, created_at, amount, invoice_id FROM delivery_notes WHERE user_id = ? ORDER BY id DESC")
+    .all(uid) as FichaDelivery[];
+  const invoices = db
+    .prepare("SELECT id, number, total, created_at, estado, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta, anulada_por FROM invoices WHERE user_id = ? ORDER BY id DESC")
+    .all(uid) as Omit<FichaInvoice, "items">[];
+  const invItems = db
+    .prepare(
+      `SELECT ii.invoice_id, ii.remito_number, ii.description, ii.amount
+       FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+       WHERE i.user_id = ? ORDER BY ii.id`
+    )
+    .all(uid) as { invoice_id: number; remito_number: string | null; description: string | null; amount: number }[];
+
+  const data: CustomerFichaData = {
+    customer,
+    orders,
+    notes,
+    credits,
+    deliveries,
+    invoices: invoices.map((inv) => ({
+      ...inv,
+      items: invItems
+        .filter((it) => it.invoice_id === inv.id)
+        .map(({ remito_number, description, amount }) => ({ remito_number, description, amount })),
+    })),
+  };
+  return { ok: true, data };
 }

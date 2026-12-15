@@ -76,7 +76,7 @@ export default async function FacturaPage({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="no-print space-y-3">
-        <Link href={`/admin/clientes/${uid}`} className="inline-flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-brand">
+        <Link href={`/admin/clientes?ficha=${uid}`} className="inline-flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-brand">
           <ArrowLeft className="h-4 w-4" /> Volver a la ficha del cliente
         </Link>
         <InvoiceActions
