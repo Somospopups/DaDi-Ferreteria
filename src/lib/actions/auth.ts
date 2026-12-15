@@ -8,7 +8,7 @@ import type { Role } from "../session";
 
 type UserRow = { id: number; name: string; email: string; password_hash: string; role: Role };
 
-export type AuthState = { error?: string } | undefined;
+export type AuthState = { error?: string; email?: string } | undefined;
 
 export async function loginAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -17,12 +17,12 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   const next = String(formData.get("next") ?? "");
   const audience = String(formData.get("audience") ?? "panel"); // 'panel' (admin login) or 'tienda'
 
-  if (!email || !password) return { error: "Ingresá tu correo y contraseña." };
+  if (!email || !password) return { error: "Ingresá tu correo y contraseña.", email };
 
   const db = getDb();
   const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
-    return { error: "Credenciales inválidas. Verificá tu correo y contraseña." };
+    return { error: "Credenciales inválidas. Verificá tu correo y contraseña.", email };
   }
 
   let storeId: number | null = null;

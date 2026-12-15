@@ -18,7 +18,7 @@ export function LoginForm({ next, audience = "tienda" }: { next?: string; audien
       )}
       <div>
         <label className="label" htmlFor="email">Correo electrónico</label>
-        <input id="email" name="email" type="email" required className="input py-2.5" placeholder="tu@correo.com" autoComplete="email" />
+        <input id="email" name="email" type="email" required defaultValue={state?.email ?? ""} className="input py-2.5" placeholder="tu@correo.com" autoComplete="email" />
       </div>
       <div>
         <label className="label" htmlFor="password">Contraseña</label>
