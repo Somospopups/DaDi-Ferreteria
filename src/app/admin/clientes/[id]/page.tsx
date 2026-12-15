@@ -40,6 +40,7 @@ export type CustomerCredit = {
   amount: number;
   reason: string | null;
   created_at: string;
+  cae: string | null;
 };
 export type CustomerDelivery = {
   id: number;
@@ -87,7 +88,7 @@ export default async function AdminClienteDetalle({ params }: { params: Promise<
 
   const notes = db.prepare("SELECT id, body, created_at FROM customer_notes WHERE user_id = ? ORDER BY id DESC").all(uid) as CustomerNote[];
   const credits = db
-    .prepare("SELECT id, order_id, number, amount, reason, created_at FROM credit_notes WHERE user_id = ? ORDER BY id DESC")
+    .prepare("SELECT id, order_id, number, amount, reason, created_at, cae FROM credit_notes WHERE user_id = ? ORDER BY id DESC")
     .all(uid) as CustomerCredit[];
   const deliveries = db
     .prepare("SELECT id, order_id, number, description, status, created_at, amount, invoice_id FROM delivery_notes WHERE user_id = ? ORDER BY id DESC")

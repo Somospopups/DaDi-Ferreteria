@@ -231,3 +231,110 @@ export async function feStatus(): Promise<{ ok: boolean; wsfe?: string; wsfex?: 
 export function nextInvoiceNumber(count: number): string {
   return "F-0001-" + String(count + 1).padStart(4, "0");
 }
+
+export type FeCreditReq = {
+  items: { descripcion: string; total: number }[];
+  receptor: { cuit: string; condicionIva: number; razonSocial?: string };
+  /** Comprobante original que se anula */
+  original: { cbteTipo: number; ptoVta: number; nro: number };
+};
+
+export type FeCreditResult = FeEmitResult;
+
+/**
+ * Emite una Nota de Crédito electrónica que anula (totalmente) una factura
+ * ya emitida en ARCA. El SDK infiere el tipo de NC de la clase del original
+ * (A → NC A, B → NC B, C → NC C).
+ */
+export async function emitirNotaCreditoElectronica(req: FeCreditReq): Promise<FeCreditResult> {
+  const check = feConfigCheck();
+  if (!check.ready) {
+    return { ok: false, error: `Falta configurar la facturación electrónica (${check.missing.join(", ")}). Cargala en Super Admin → Facturación ARCA.` };
+  }
+  const cfg = getArcaConfig();
+  const recCuit = cuitDigits(req.receptor.cuit);
+  if (!isValidCuit(recCuit)) {
+    return { ok: false, error: "El cliente no tiene un CUIT / CUIL válido cargado en su ficha." };
+  }
+  const items = req.items.filter((i) => i.total > 0);
+  if (items.length === 0) return { ok: false, error: "No hay montos para acreditar." };
+
+  let mod: typeof import("@ramiidv/arca-facturacion");
+  try {
+    mod = await import("@ramiidv/arca-facturacion");
+  } catch (e) {
+    return { ok: false, error: "No se pudo cargar el módulo de facturación ARCA.", detalle: [String((e as Error)?.message ?? e)] };
+  }
+  const { ArcaFacturacion } = mod;
+
+  let arca: InstanceType<typeof ArcaFacturacion>;
+  try {
+    arca = new ArcaFacturacion({ cuit: check.cuit, cert: cfg.cert, key: cfg.key, production: check.production, timeout: 20000 });
+  } catch (e) {
+    return { ok: false, error: `El certificado o la clave de ARCA no son válidos: ${String((e as Error)?.message ?? e)}` };
+  }
+
+  const lineItems = items.map((i) => ({ total: Math.round(i.total * 100) / 100, iva: mod.IvaTipo.IVA_21 }));
+
+  try {
+    const r = await arca.notaCredito({
+      ptoVta: check.ptoVta,
+      docTipo: mod.DocTipo.CUIT,
+      docNro: Number(recCuit),
+      condicionIva: req.receptor.condicionIva,
+      items: lineItems,
+      comprobanteOriginal: { tipo: req.original.cbteTipo, ptoVta: req.original.ptoVta, nro: req.original.nro },
+    });
+    const qrUrl = arca.urlQR(r);
+    const imp = r.importes;
+    const tf = imp.transparenciaFiscal;
+    return {
+      ok: true,
+      cae: r.cae,
+      caeVencimiento: r.caeVencimiento ?? null,
+      cbteTipo: r.cbteTipo,
+      cbteNro: r.cbteNro,
+      ptoVta: r.ptoVta,
+      qrUrl,
+      neto: imp.neto,
+      iva: imp.iva,
+      total: imp.total,
+      transpIva: tf?.ivaContenido ?? null,
+      transpOtros: tf?.otrosImpuestosNacionalesIndirectos ?? null,
+    };
+  } catch (e) {
+    const err = e as {
+      name?: string; code?: string; message?: string;
+      observaciones?: { code?: number | string; msg?: string; message?: string }[];
+      errors?: { code?: number | string; msg?: string }[];
+    };
+    if (err.code === "ARCA_RECHAZO" || err.name === "ArcaRechazoError") {
+      const obs = (err.observaciones ?? []).map((o) => `${o.code ?? ""} ${o.msg ?? o.message ?? ""}`.trim()).filter(Boolean);
+      return { ok: false, error: "ARCA rechazó la nota de crédito. Verificá que la factura original siga vigente y volvé a intentar.", detalle: obs };
+    }
+    if (err.code === "ARCA_WSFE_ERROR" || err.name === "ArcaWSFEError") {
+      const es = (err.errors ?? []).map((o) => `${o.code ?? ""} ${o.msg ?? ""}`.trim()).filter(Boolean);
+      return { ok: false, error: "ARCA devolvió un error al procesar la nota de crédito.", detalle: es };
+    }
+    if (err.code === "ARCA_AUTH_ERROR" || err.name === "ArcaAuthError") {
+      return {
+        ok: false,
+        error: "No se pudo autenticar con ARCA (WSAA). Revisá que el certificado esté asociado al servicio wsfe y que la CUIT sea la correcta.",
+        detalle: [String(err.message ?? "")],
+      };
+    }
+    if (err.code === "ARCA_VALIDATION_ERROR" || err.name === "ArcaValidationError") {
+      return { ok: false, error: `Datos inválidos para ARCA: ${err.message ?? ""}` };
+    }
+    if (err.code === "ARCA_RESULTADO_INCIERTO") {
+      return { ok: false, error: "ARCA no respondió a tiempo y el resultado es incierto. Verificá en el portal de ARCA antes de reintentar." };
+    }
+    return { ok: false, error: `Error inesperado al emitir la nota de crédito: ${err.message ?? String(e)}` };
+  }
+}
+
+/** ¿Está configurada la facturación electrónica? (para la UI) */
+export function feReadyInfo(): { ready: boolean; missing: string[] } {
+  const c = feConfigCheck();
+  return { ready: c.ready, missing: c.missing };
+}

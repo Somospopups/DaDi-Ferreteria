@@ -54,7 +54,7 @@ type Customer = {
 };
 type Order = { id: number; status: string; total: number; items_count: number; payment_method: string | null; delivery_method: string | null; created_at: string; first_item: string | null; paid: number };
 type Note = { id: number; body: string; created_at: string };
-type Credit = { id: number; order_id: number | null; number: string; amount: number; reason: string | null; created_at: string };
+type Credit = { id: number; order_id: number | null; number: string; amount: number; reason: string | null; created_at: string; cae: string | null };
 type Delivery = { id: number; order_id: number | null; number: string; description: string | null; status: string; created_at: string; amount: number | null; invoice_id: number | null };
 type Invoice = {
   id: number; number: string; total: number; created_at: string;
@@ -710,13 +710,26 @@ export default function CustomerView({
               <div key={c.id} className="flex items-center gap-3 px-5 py-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bone"><BadgeDollarSign className="h-4 w-4 text-amber" /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-gray-800">{c.number} {c.order_id ? `· Pedido #${c.order_id}` : ""}</span>
+                  <span className="block text-sm font-bold text-gray-800">
+                    {c.number} {c.order_id ? `· Pedido #${c.order_id}` : ""}
+                    {c.cae && (
+                      <Link href={`/admin/clientes/${customer.id}/notas-credito/${c.id}`} className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:underline">
+                        NC electrónica · ver comprobante
+                      </Link>
+                    )}
+                  </span>
                   <span className="block truncate text-xs text-gray-500">{c.reason ?? "—"} · {fmtDate(c.created_at)}</span>
                 </span>
                 <span className="text-sm font-extrabold text-amber">−{fmtARS(c.amount)}</span>
-                <button onClick={() => run(() => deleteCreditNoteAction(customer.id, c.id))} title="Eliminar nota" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {c.cae ? (
+                  <Link href={`/admin/clientes/${customer.id}/notas-credito/${c.id}`} title="Ver nota de crédito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
+                    <FileText className="h-4 w-4" />
+                  </Link>
+                ) : (
+                  <button onClick={() => run(() => deleteCreditNoteAction(customer.id, c.id))} title="Eliminar nota" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             ))}
           </div>

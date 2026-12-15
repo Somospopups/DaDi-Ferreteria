@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { requirePanel } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { fmtARS, fmtDate } from "@/lib/format";
-import PrintButton from "@/components/admin/PrintButton";
+import InvoiceActions from "@/components/admin/InvoiceActions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Factura — Admin" };
@@ -13,10 +13,10 @@ export const metadata = { title: "Factura — Admin" };
 type Invoice = {
   id: number; user_id: number; number: string; total: number; created_at: string;
   estado: string; cae: string | null; cae_vto: string | null; cbte_tipo: number | null; cbte_nro: number | null; pto_vta: number | null; qr_url: string | null;
-  neto: number | null; iva: number | null; transp_iva: number | null; transp_otros: number | null;
+  neto: number | null; iva: number | null; transp_iva: number | null; transp_otros: number | null; anulada_por: number | null;
 };
 type Item = { remito_number: string | null; description: string | null; amount: number };
-type Buyer = { name: string; email: string; cuit: string | null; address: string | null; city: string | null; province: string | null; zip: string | null; iva_cond: number | null };
+type Buyer = { name: string; email: string; phone: string | null; cuit: string | null; address: string | null; city: string | null; province: string | null; zip: string | null; iva_cond: number | null };
 
 export default async function FacturaPage({
   params,
@@ -31,14 +31,18 @@ export default async function FacturaPage({
 
   const inv = db
     .prepare(
-      "SELECT id, user_id, number, total, created_at, estado, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta, qr_url, neto, iva, transp_iva, transp_otros FROM invoices WHERE id = ? AND user_id = ?"
+      "SELECT id, user_id, number, total, created_at, estado, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta, qr_url, neto, iva, transp_iva, transp_otros, anulada_por FROM invoices WHERE id = ? AND user_id = ?"
     )
     .get(Number(invoiceId), uid) as Invoice | undefined;
   if (!inv) notFound();
   const buyer = db
-    .prepare("SELECT name, email, cuit, address, city, province, zip, iva_cond FROM users WHERE id = ?")
+    .prepare("SELECT name, email, phone, cuit, address, city, province, zip, iva_cond FROM users WHERE id = ?")
     .get(uid) as Buyer | undefined;
   if (!buyer) notFound();
+  const phone = buyer.phone ?? null;
+  const anuladaPor = inv.anulada_por
+    ? (db.prepare("SELECT number FROM credit_notes WHERE id = ?").get(inv.anulada_por) as { number: string } | undefined)?.number ?? null
+    : null;
 
   const items = db
     .prepare("SELECT remito_number, description, amount FROM invoice_items WHERE invoice_id = ? ORDER BY id")
@@ -71,11 +75,21 @@ export default async function FacturaPage({
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print space-y-3">
         <Link href={`/admin/clientes/${uid}`} className="inline-flex items-center gap-1 text-sm font-semibold text-gray-500 hover:text-brand">
           <ArrowLeft className="h-4 w-4" /> Volver a la ficha del cliente
         </Link>
-        <PrintButton />
+        <InvoiceActions
+          invoiceId={inv.id}
+          userId={uid}
+          codigo={inv.number}
+          pdfUrl={`/api/admin/facturas/${inv.id}/pdf`}
+          phone={phone}
+          email={buyer.email}
+          mensaje={`Hola ${buyer.name.split(" ")[0]}! Te paso la ${emitida ? "factura " + letra + " " + inv.number : "factura " + inv.number} de DA-DI Ferretería.`}
+          emitida={emitida}
+          anuladaPor={anuladaPor}
+        />
       </div>
 
       {/* Hoja de factura */}
@@ -106,6 +120,12 @@ export default async function FacturaPage({
               <p className="mt-1 text-xs text-gray-500">Fecha: {fmtDate(inv.created_at)}</p>
             </div>
           </header>
+
+          {anuladaPor && (
+            <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700">
+              ANULADA por la nota de crédito {anuladaPor}.
+            </p>
+          )}
 
           {/* Datos del cliente */}
           <section className="grid gap-3 border-b border-gray-200 py-5 text-sm sm:grid-cols-2">

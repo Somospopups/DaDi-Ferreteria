@@ -158,6 +158,20 @@ export function migrate(db: Database.Database) {
       amount REAL NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
+
+    CREATE TABLE IF NOT EXISTS credit_note_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id) ON DELETE CASCADE,
+      remito_number TEXT,
+      description TEXT,
+      amount REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_credit_note_items_cn ON credit_note_items(credit_note_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_counters (
+      key TEXT PRIMARY KEY,
+      value INTEGER NOT NULL DEFAULT 0
+    );
   `);
 
   // Columnas agregadas después (migración suave para bases ya creadas)
@@ -196,4 +210,22 @@ export function migrate(db: Database.Database) {
   ensureColumn("invoices", "iva", "REAL");
   ensureColumn("invoices", "transp_iva", "REAL");
   ensureColumn("invoices", "transp_otros", "REAL");
+
+  // v11: anulación con NC electrónica + link público para compartir
+  ensureColumn("invoices", "anulada_por", "INTEGER");
+  ensureColumn("invoices", "share_token", "TEXT");
+
+  // v11: campos de nota de crédito electrónica
+  ensureColumn("credit_notes", "cae", "TEXT");
+  ensureColumn("credit_notes", "cae_vto", "TEXT");
+  ensureColumn("credit_notes", "cbte_tipo", "INTEGER");
+  ensureColumn("credit_notes", "cbte_nro", "INTEGER");
+  ensureColumn("credit_notes", "pto_vta", "INTEGER");
+  ensureColumn("credit_notes", "qr_url", "TEXT");
+  ensureColumn("credit_notes", "factura_id", "INTEGER");
+  ensureColumn("credit_notes", "neto", "REAL");
+  ensureColumn("credit_notes", "iva", "REAL");
+  ensureColumn("credit_notes", "transp_iva", "REAL");
+  ensureColumn("credit_notes", "transp_otros", "REAL");
+  ensureColumn("credit_notes", "share_token", "TEXT");
 }

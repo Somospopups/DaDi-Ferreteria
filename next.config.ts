@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
       allowedOrigins: ["localhost:3000", "*.e2b.app"],
     },
   },
+  // pdfkit y qrcode leen archivos propios (fuentes, AFM): que webpack no los empaquete
+  serverExternalPackages: ["pdfkit", "qrcode"],
 };
 
 export default nextConfig;

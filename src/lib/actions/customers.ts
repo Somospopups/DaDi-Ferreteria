@@ -126,6 +126,8 @@ export async function addCreditNoteAction(input: {
 
 export async function deleteCreditNoteAction(userId: number, id: number): Promise<CrmResult> {
   if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const nc = getDb().prepare("SELECT cae FROM credit_notes WHERE id = ? AND user_id = ?").get(id, userId) as { cae: string | null } | undefined;
+  if (nc?.cae) return { ok: false, error: "Esta nota de crédito ya fue emitida en ARCA (tiene CAE) y no se puede eliminar." };
   getDb().prepare("DELETE FROM credit_notes WHERE id = ? AND user_id = ?").run(id, userId);
   refresh(userId);
   return { ok: true };
@@ -255,7 +257,7 @@ export async function deleteInvoiceAction(userId: number, invoiceId: number): Pr
 
 /** Factura electrónica: emitir en ARCA una factura interna (agrupación de remitos) */
 export type EmitInvoiceResult =
-  | { ok: true; cae: string; cbteTipo: number; cbteNro: number; ptoVta: number; letra: string }
+  | { ok: true; cae: string; cbteTipo: number; cbteNro: number; ptoVta: number; letra: string; id?: number }
   | { ok: false; error: string; detalle?: string[] };
 
 export async function emitInvoiceAction(userId: number, invoiceId: number): Promise<EmitInvoiceResult> {
@@ -297,4 +299,93 @@ export async function emitInvoiceAction(userId: number, invoiceId: number): Prom
     ptoVta: res.ptoVta,
     letra: CBTE_TIPO_LABEL[res.cbteTipo] ?? "Factura",
   };
+}
+
+/** Nota de crédito ELECTRÓNICA: anula en ARCA una factura emitida (emite NC con CAE) */
+export async function emitCreditNoteAction(userId: number, invoiceId: number): Promise<EmitInvoiceResult> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+
+  const inv = db
+    .prepare("SELECT id, user_id, number, total, estado, cae, cbte_tipo, cbte_nro, pto_vta FROM invoices WHERE id = ? AND user_id = ?")
+    .get(invoiceId, userId) as
+    | { id: number; user_id: number; number: string; total: number; estado: string; cae: string | null; cbte_tipo: number | null; cbte_nro: number | null; pto_vta: number | null }
+    | undefined;
+  if (!inv) return { ok: false, error: "La factura no existe." };
+  if (inv.estado !== "emitida" || !inv.cae || !inv.cbte_tipo || !inv.cbte_nro || !inv.pto_vta) {
+    return { ok: false, error: "Solo se puede anular con nota de crédito una factura ya emitida en ARCA." };
+  }
+  const ya = db.prepare("SELECT id FROM credit_notes WHERE factura_id = ? AND cae IS NOT NULL").get(invoiceId);
+  if (ya) return { ok: false, error: "Esta factura ya tiene una nota de crédito electrónica." };
+
+  const buyer = db.prepare("SELECT name, cuit, iva_cond FROM users WHERE id = ?").get(userId) as
+    | { name: string; cuit: string | null; iva_cond: number | null }
+    | undefined;
+  if (!buyer) return { ok: false, error: "El cliente no existe." };
+
+  const items = db.prepare("SELECT remito_number, description, amount FROM invoice_items WHERE invoice_id = ? ORDER BY id").all(invoiceId) as
+    { remito_number: string | null; description: string | null; amount: number }[];
+
+  const { emitirNotaCreditoElectronica, CBTE_TIPO_LABEL } = await import("../arca-fe");
+  const res = await emitirNotaCreditoElectronica({
+    items: items.map((it) => ({ descripcion: `${it.remito_number ?? "Remito"} — ${it.description ?? "mercadería"}`, total: it.amount ?? 0 })),
+    receptor: { cuit: buyer.cuit ?? "", condicionIva: buyer.iva_cond ?? 5, razonSocial: buyer.name },
+    original: { cbteTipo: inv.cbte_tipo, ptoVta: inv.pto_vta, nro: inv.cbte_nro },
+  });
+  if (!res.ok) return { ok: false, error: res.error, detalle: res.detalle };
+
+  const count = (db.prepare("SELECT COUNT(*) AS c FROM credit_notes").get() as { c: number }).c;
+  const number = "NC-0001-" + String(count + 1).padStart(4, "0");
+
+  let cnId = 0;
+  const tx = db.transaction(() => {
+    cnId = db
+      .prepare(
+        `INSERT INTO credit_notes (user_id, order_id, number, amount, reason, factura_id, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta, qr_url, neto, iva, transp_iva, transp_otros)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      )
+      .run(
+        userId, null, number, res.total, `Anula factura ${inv.number} (${CBTE_TIPO_LABEL[res.cbteTipo] ?? "NC"} ${res.ptoVta}-${String(res.cbteNro).padStart(8, "0")})`,
+        invoiceId, res.cae, res.caeVencimiento, res.cbteTipo, res.cbteNro, res.ptoVta, res.qrUrl, res.neto, res.iva, res.transpIva, res.transpOtros
+      ).lastInsertRowid as number;
+    const insItem = db.prepare("INSERT INTO credit_note_items (credit_note_id, remito_number, description, amount) VALUES (?,?,?,?)");
+    for (const it of items) insItem.run(cnId, it.remito_number, it.description, it.amount ?? 0);
+    db.prepare("UPDATE invoices SET anulada_por = ? WHERE id = ?").run(cnId, invoiceId);
+  });
+  tx();
+
+  refresh(userId);
+  return { ok: true, cae: res.cae, cbteTipo: res.cbteTipo, cbteNro: res.cbteNro, ptoVta: res.ptoVta, letra: CBTE_TIPO_LABEL[res.cbteTipo] ?? "Nota de Crédito", id: cnId };
+}
+
+/** Generar (o devolver) el link público para compartir una factura */
+export async function shareInvoiceAction(userId: number, invoiceId: number): Promise<{ ok: boolean; token?: string; error?: string }> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+  const inv = db.prepare("SELECT id, share_token FROM invoices WHERE id = ? AND user_id = ?").get(invoiceId, userId) as
+    | { id: number; share_token: string | null }
+    | undefined;
+  if (!inv) return { ok: false, error: "La factura no existe." };
+  let token = inv.share_token;
+  if (!token) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, "0")).join("");
+    db.prepare("UPDATE invoices SET share_token = ? WHERE id = ?").run(token, invoiceId);
+  }
+  return { ok: true, token };
+}
+
+/** Generar (o devolver) el link público para compartir una nota de crédito */
+export async function shareCreditNoteAction(userId: number, creditId: number): Promise<{ ok: boolean; token?: string; error?: string }> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+  const cn = db.prepare("SELECT id, share_token FROM credit_notes WHERE id = ? AND user_id = ?").get(creditId, userId) as
+    | { id: number; share_token: string | null }
+    | undefined;
+  if (!cn) return { ok: false, error: "La nota de crédito no existe." };
+  let token = cn.share_token;
+  if (!token) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, "0")).join("");
+    db.prepare("UPDATE credit_notes SET share_token = ? WHERE id = ?").run(token, creditId);
+  }
+  return { ok: true, token };
 }
