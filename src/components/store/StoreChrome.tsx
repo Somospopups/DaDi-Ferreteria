@@ -78,7 +78,7 @@ export default async function StoreChrome({ children }: { children: React.ReactN
             <ul className="space-y-2 text-sm text-gray-300">
               <li className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> San Juan 441, Mattaldi, Córdoba</li>
               <li className="flex items-start gap-2"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> (03583) 481-603 · WhatsApp 3583 404-907</li>
-              <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> Lun a Vie 8 a 12:30 y 15 a 19:30 · Sáb 8 a 12:30 h</li>
+              <li className="flex items-start gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-orange" /> Lun a Vie 8 a 12 y 15 a 19 h</li>
             </ul>
           </div>
         </div>

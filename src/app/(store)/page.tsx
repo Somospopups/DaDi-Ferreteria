@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Calculator, Store, ShieldCheck, TrendingUp, Star, Package, Truck, MapPin, Phone, BadgeCheck, Sprout } from "lucide-react";
+import { ArrowRight, Calculator, Store, ShieldCheck, TrendingUp, Star, Package, Truck, MapPin } from "lucide-react";
 import { listCategories, listProducts, listStores } from "@/lib/queries";
 import { CategoryIcon } from "@/components/icons";
 import ProductCard from "@/components/store/ProductCard";
@@ -44,9 +44,6 @@ export default async function HomePage() {
     <>
       {/* Hero */}
       <section className="relative overflow-hidden bg-navy text-white">
-        <div className="pointer-events-none absolute -right-40 -top-56 h-[560px] w-[560px] rounded-full bg-orange/40 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-72 -left-32 h-[560px] w-[560px] rounded-full bg-brand/30 blur-3xl" />
-        <div className="pointer-events-none absolute right-1/4 top-1/3 h-[260px] w-[260px] rounded-full bg-yellow/20 blur-3xl" />
         <div className="container-x relative grid gap-10 py-16 lg:grid-cols-[1.15fr_0.85fr] lg:py-20">
           <div className="max-w-xl">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-yellow">
@@ -83,32 +80,24 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="hidden items-center lg:flex">
-            <div className="grid w-full grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
-                <MapPin className="h-5 w-5 text-orange" />
-                <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Estamos en</p>
-                <p className="mt-0.5 leading-tight font-extrabold">San Juan 441<br />Mattaldi, Córdoba</p>
+          <div className="flex items-center justify-center">
+            <figure className="w-full">
+              <div className="overflow-hidden rounded-2xl border-4 border-white/90 shadow-2xl">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/img/brand/local-interior.jpg"
+                  alt="Interior de DA-DI Ferretería en Mattaldi, Córdoba"
+                  className="aspect-[710/450] w-full object-cover"
+                />
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
-                <Phone className="h-5 w-5 text-yellow" />
-                <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Pedidos por WhatsApp</p>
-                <p className="mt-0.5 text-lg font-extrabold leading-tight">3583 404-907</p>
-                <p className="text-xs text-gray-400">(03583) 481-603</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
-                <BadgeCheck className="h-5 w-5 text-brand" />
-                <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Tiendas oficiales</p>
-                <p className="mt-0.5 text-2xl font-black">{stores.length}+</p>
-                <p className="text-xs text-gray-400">fabricantes y distribuidores</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
-                <Sprout className="h-5 w-5 text-brand" />
-                <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">Además</p>
-                <p className="mt-0.5 leading-tight font-extrabold">Implementos agrícolas</p>
-                <p className="text-xs text-gray-400">para el campo</p>
-              </div>
-            </div>
+              <figcaption className="mt-3 flex items-center gap-2 text-sm text-gray-300">
+                <MapPin className="h-4 w-4 shrink-0 text-orange" />
+                Nuestro local en San Juan 441, Mattaldi — atención personalizada
+                <span className="ml-auto hidden whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-yellow sm:inline">
+                  Mattaldi · Córdoba
+                </span>
+              </figcaption>
+            </figure>
           </div>
         </div>
         <div className="banda-dadi h-1.5 w-full" />
@@ -187,13 +176,11 @@ export default async function HomePage() {
 
       {/* Info trio */}
       <section className="relative overflow-hidden bg-navy py-14 text-white">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-[320px] w-[320px] rounded-full bg-orange/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 left-1/4 h-[320px] w-[320px] rounded-full bg-brand/20 blur-3xl" />
-        <div className="container-x relative grid gap-8 md:grid-cols-3">
+        <div className="container-x grid gap-8 md:grid-cols-3">
           <div>
             <Store className="h-8 w-8 text-orange" />
-            <h3 className="mt-3 text-lg font-bold">Ferretería de pueblo, con onda de ciudad</h3>
-            <p className="mt-1 text-sm text-gray-300">Más de 30 años junto a los vecinos de Mattaldi y la zona. Ahora también con tienda online.</p>
+            <h3 className="mt-3 text-lg font-bold">Ferretería de Mattaldi, con tienda online</h3>
+            <p className="mt-1 text-sm text-gray-300">4,6 ★ en Google Maps. Materiales para la construcción e implementos agrícolas, ahora también a un clic.</p>
             <Link href="/tiendas" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-yellow hover:underline">
               Conocé las tiendas <ArrowRight className="h-4 w-4" />
             </Link>
@@ -213,6 +200,34 @@ export default async function HomePage() {
             <Link href="/vender" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-yellow hover:underline">
               Vendé en DA-DI <ArrowRight className="h-4 w-4" />
             </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Foto del local */}
+      <section className="container-x py-12">
+        <div className="grid items-center gap-6 rounded-2xl border border-gray-200 bg-bone p-4 sm:p-6 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="overflow-hidden rounded-xl border border-gray-200 shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/img/brand/local-mostrador.jpg"
+              alt="Mostrador y estanterías de DA-DI Ferretería"
+              className="aspect-[707/305] w-full object-cover"
+            />
+          </div>
+          <div className="px-1 sm:px-3">
+            <span className="text-xs font-bold uppercase tracking-widest text-orange-dark">Vení al local</span>
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900">Te esperamos en San Juan 441, Mattaldi</h2>
+            <p className="mt-2 text-sm leading-relaxed text-gray-600">
+              Pinturas, herramientas, electricidad, plomería, construcción y todo para el campo. Atendemos de lunes a
+              viernes de 8 a 12 y de 15 a 19 h.
+            </p>
+            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-gray-800">
+              <MapPin className="h-4 w-4 text-orange-dark" /> San Juan 441, X6272 Mattaldi, Córdoba
+            </p>
+            <p className="mt-1 flex items-center gap-2 text-sm font-semibold text-gray-800">
+              <Truck className="h-4 w-4 text-orange-dark" /> Envíos a Mattaldi y la zona
+            </p>
           </div>
         </div>
       </section>
