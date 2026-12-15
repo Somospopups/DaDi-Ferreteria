@@ -415,6 +415,12 @@ export function seed(db: Database.Database) {
   const uBuyer2 = insUser.run("Estudio Arq. Ríos", "estudio@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514003344", "2026-04-12 10:05:00").lastInsertRowid as number;
   const uBuyer3 = insUser.run("Constructora Llanos SRL", "constructora@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514005566", "2026-05-20 16:45:00").lastInsertRowid as number;
 
+  // Datos de ficha para la sección Clientes (direcciones y CUIT de ejemplo)
+  const updCustomer = db.prepare("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?");
+  updCustomer.run("Av. Rafael Núñez 4250", "Córdoba", "Córdoba", "5147", null, uBuyer);
+  updCustomer.run("Belgrano 1120, Piso 3", "Córdoba", "Córdoba", "5000", "20-28456789-3", uBuyer2);
+  updCustomer.run("Ruta 20 Km 12, Lote 44", "Villa Allende", "Córdoba", "5105", "30-71234567-8", uBuyer3);
+
   // ---- Stores ----
   const insStore = db.prepare(
     "INSERT INTO stores (owner_user_id, name, slug, type, description, city, province, phone, rating, color, active, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?)"
@@ -560,6 +566,20 @@ export function seed(db: Database.Database) {
   if (q1) insQuoteItem.run(quoteId, q1, 40);
   if (q2) insQuoteItem.run(quoteId, q2, 1500);
   if (q3) insQuoteItem.run(quoteId, q3, 60);
+
+  // ---- CRM de clientes: anotaciones, remitos y notas de crédito de ejemplo ----
+  const insCNote = db.prepare("INSERT INTO customer_notes (user_id, body, created_at) VALUES (?,?,?)");
+  insCNote.run(uBuyer, "Cliente de confianza. Prefiere que le avisemos por WhatsApp antes de despachar.", "2026-06-02 11:00:00");
+  insCNote.run(uBuyer, "Pagó siempre en término. Consultó por precio de tejas para el techo (pendiente).", "2026-07-18 16:20:00");
+  insCNote.run(uBuyer2, "Estudio de arquitectura: pide siempre factura A y presupuesto formal.", "2026-05-30 10:10:00");
+  insCNote.run(uBuyer3, "Obra en Villa Allende: entregar en portón lateral, avisar 1 día antes.", "2026-06-14 09:40:00");
+
+  const insDNote = db.prepare("INSERT INTO delivery_notes (user_id, order_id, number, description, status, created_at) VALUES (?,?,?,?,?,?)");
+  insDNote.run(uBuyer, 1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", "entregado", "2026-12-01 10:30:00");
+  insDNote.run(uBuyer2, 2, "R-0001-0002", "Hierro nervado 8 mm x 20 unidades", "entregado", "2026-12-02 12:00:00");
+
+  const insCredit = db.prepare("INSERT INTO credit_notes (user_id, order_id, number, amount, reason, created_at) VALUES (?,?,?,?,?,?)");
+  insCredit.run(uBuyer, 1, "NC-0001-0001", 12900, "Devolución de 1 bolsa de cemento (bolsa rota)", "2026-12-03 15:45:00");
 
   void uAdmin;
 }
