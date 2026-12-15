@@ -418,8 +418,8 @@ export function seed(db: Database.Database) {
   // Datos de ficha para la sección Clientes (direcciones y CUIT de ejemplo)
   const updCustomer = db.prepare("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?");
   updCustomer.run("Av. Rafael Núñez 4250", "Córdoba", "Córdoba", "5147", null, uBuyer);
-  updCustomer.run("Belgrano 1120, Piso 3", "Córdoba", "Córdoba", "5000", "20-28456789-3", uBuyer2);
-  updCustomer.run("Ruta 20 Km 12, Lote 44", "Villa Allende", "Córdoba", "5105", "30-71234567-8", uBuyer3);
+  updCustomer.run("Belgrano 1120, Piso 3", "Córdoba", "Córdoba", "5000", "20-28456789-8", uBuyer2);
+  updCustomer.run("Ruta 20 Km 12, Lote 44", "Villa Allende", "Córdoba", "5105", "30-71234567-1", uBuyer3);
 
   // ---- Stores ----
   const insStore = db.prepare(
@@ -490,7 +490,7 @@ export function seed(db: Database.Database) {
   // ---- Orders ----
   const rng = mulberry32(20261215);
   const insOrder = db.prepare(
-    "INSERT INTO orders (user_id, status, subtotal, shipping, total, payment_method, delivery_method, address, city, province, zip, phone, notes, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    "INSERT INTO orders (user_id, status, subtotal, shipping, total, payment_method, delivery_method, address, city, province, zip, phone, notes, paid, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
   );
   const insItem = db.prepare(
     "INSERT INTO order_items (order_id, product_id, store_id, product_name, unit, image, unit_price, quantity, line_total) VALUES (?,?,?,?,?,?,?,?,?)"
@@ -533,6 +533,14 @@ export function seed(db: Database.Database) {
     const shipping = shippingFor(subtotal, delivery);
     const total = subtotal + shipping;
 
+    // Cobrado: los pedidos ya entregados/enviados/en preparación y los del estudio se dan por cobrados.
+    // Quedan impagos (para probar el filtro "Con deuda"): un confirmado de Lucía y un pendiente de la Constructora.
+    const paid =
+      ["entregado", "enviado", "en_preparacion"].includes(status as string) ||
+      ((status as string) === "confirmado" && buyer === uBuyer2)
+        ? 1
+        : 0;
+
     const orderId = insOrder.run(
       buyer,
       status,
@@ -547,6 +555,7 @@ export function seed(db: Database.Database) {
       info.zip,
       info.phone,
       notesPool[i % notesPool.length],
+      paid,
       created
     ).lastInsertRowid as number;
     for (const { p, qty } of items) {
@@ -574,9 +583,19 @@ export function seed(db: Database.Database) {
   insCNote.run(uBuyer2, "Estudio de arquitectura: pide siempre factura A y presupuesto formal.", "2026-05-30 10:10:00");
   insCNote.run(uBuyer3, "Obra en Villa Allende: entregar en portón lateral, avisar 1 día antes.", "2026-06-14 09:40:00");
 
-  const insDNote = db.prepare("INSERT INTO delivery_notes (user_id, order_id, number, description, status, created_at) VALUES (?,?,?,?,?,?)");
-  insDNote.run(uBuyer, 1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", "entregado", "2026-12-01 10:30:00");
-  insDNote.run(uBuyer2, 2, "R-0001-0002", "Hierro nervado 8 mm x 20 unidades", "entregado", "2026-12-02 12:00:00");
+  const insDNote = db.prepare("INSERT INTO delivery_notes (user_id, order_id, number, description, status, amount, created_at) VALUES (?,?,?,?,?,?,?)");
+  const dn1 = insDNote.run(uBuyer, 1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", "entregado", 201000, "2026-12-01 10:30:00").lastInsertRowid as number;
+  const dn2 = insDNote.run(uBuyer2, 2, "R-0001-0002", "Hierro nervado 8 mm x 20 unidades", "entregado", 198000, "2026-12-02 12:00:00").lastInsertRowid as number;
+
+  // Factura de ejemplo: agrupa el remito R-0001-0001 de Lucía
+  const inv1 = db
+    .prepare("INSERT INTO invoices (user_id, number, total, created_at) VALUES (?,?,?,?)")
+    .run(uBuyer, "F-0001-0001", 201000, "2026-12-04 09:00:00").lastInsertRowid as number;
+  db.prepare("INSERT INTO invoice_items (invoice_id, delivery_note_id, remito_number, description, amount) VALUES (?,?,?,?,?)").run(
+    inv1, dn1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", 201000
+  );
+  db.prepare("UPDATE delivery_notes SET invoice_id = ? WHERE id = ?").run(inv1, dn1);
+  void dn2;
 
   const insCredit = db.prepare("INSERT INTO credit_notes (user_id, order_id, number, amount, reason, created_at) VALUES (?,?,?,?,?,?)");
   insCredit.run(uBuyer, 1, "NC-0001-0001", 12900, "Devolución de 1 bolsa de cemento (bolsa rota)", "2026-12-03 15:45:00");

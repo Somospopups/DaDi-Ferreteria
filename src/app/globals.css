@@ -198,3 +198,22 @@ html {
   background: #d1d5db;
   border-radius: 9999px;
 }
+
+/* ---------- Impresión (facturas) ---------- */
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  .lg\:pl-60 {
+    padding-left: 0 !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  @page {
+    margin: 12mm;
+  }
+}

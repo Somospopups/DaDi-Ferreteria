@@ -139,18 +139,47 @@ export function migrate(db: Database.Database) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_delivery_notes_user ON delivery_notes(user_id);
+
+    CREATE TABLE IF NOT EXISTS invoices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      number TEXT NOT NULL,
+      total REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id);
+
+    CREATE TABLE IF NOT EXISTS invoice_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      delivery_note_id INTEGER,
+      remito_number TEXT,
+      description TEXT,
+      amount REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
   `);
 
   // Columnas agregadas después (migración suave para bases ya creadas)
-  const ensureColumn = (table: string, column: string, ddl: string) => {
+  const ensureColumn = (table: string, column: string, ddl: string): boolean => {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
     if (!cols.some((c) => c.name === column)) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+      return true;
     }
+    return false;
   };
   ensureColumn("users", "address", "TEXT");
   ensureColumn("users", "city", "TEXT");
   ensureColumn("users", "province", "TEXT");
   ensureColumn("users", "zip", "TEXT");
   ensureColumn("users", "cuit", "TEXT");
+
+  // v9: cobros, monto de remitos y facturas agrupadas
+  if (ensureColumn("orders", "paid", "INTEGER NOT NULL DEFAULT 0")) {
+    // Bases anteriores a la v9: los pedidos ya cargados se toman como cobrados
+    db.exec("UPDATE orders SET paid = 1");
+  }
+  ensureColumn("delivery_notes", "amount", "REAL");
+  ensureColumn("delivery_notes", "invoice_id", "INTEGER REFERENCES invoices(id) ON DELETE SET NULL");
 }

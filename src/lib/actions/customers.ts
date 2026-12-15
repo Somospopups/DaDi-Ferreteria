@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "../db";
 import { getSession } from "../auth";
+import { lookupCuit } from "../arca";
 
 export type CrmResult = { ok: boolean; error?: string; id?: number };
 
@@ -132,18 +133,32 @@ export async function addDeliveryNoteAction(input: {
   userId: number;
   orderId: number | null;
   description: string;
+  amount?: number | null;
 }): Promise<CrmResult> {
   if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
   const db = getDb();
   const desc = (input.description ?? "").trim();
   if (desc.length < 2) return { ok: false, error: "Escribí qué lleva el remito." };
+  const amount = input.amount === null || input.amount === undefined || Number(input.amount) === 0 || Number.isNaN(Number(input.amount)) ? null : Math.round(Number(input.amount) * 100) / 100;
+  if (amount !== null && amount < 0) return { ok: false, error: "El monto no puede ser negativo." };
   const count = (db.prepare("SELECT COUNT(*) AS c FROM delivery_notes").get() as { c: number }).c;
   const number = "R-0001-" + String(count + 1).padStart(4, "0");
   const id = db
-    .prepare("INSERT INTO delivery_notes (user_id, order_id, number, description) VALUES (?,?,?,?)")
-    .run(input.userId, input.orderId ?? null, number, desc).lastInsertRowid as number;
+    .prepare("INSERT INTO delivery_notes (user_id, order_id, number, description, amount) VALUES (?,?,?,?,?)")
+    .run(input.userId, input.orderId ?? null, number, desc, amount).lastInsertRowid as number;
   refresh(input.userId);
   return { ok: true, id };
+}
+
+/** Marcar / desmarcar un pedido como cobrado (para el filtro "Con deuda") */
+export async function setOrderPaidAction(userId: number, orderId: number, paid: boolean): Promise<CrmResult> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+  const o = db.prepare("SELECT id, user_id FROM orders WHERE id = ?").get(orderId) as { id: number; user_id: number } | undefined;
+  if (!o || o.user_id !== userId) return { ok: false, error: "El pedido no existe para este cliente." };
+  db.prepare("UPDATE orders SET paid = ? WHERE id = ?").run(paid ? 1 : 0, orderId);
+  refresh(userId);
+  return { ok: true };
 }
 
 export async function toggleDeliveryNoteAction(userId: number, id: number, status: string): Promise<CrmResult> {
@@ -157,6 +172,72 @@ export async function toggleDeliveryNoteAction(userId: number, id: number, statu
 export async function deleteDeliveryNoteAction(userId: number, id: number): Promise<CrmResult> {
   if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
   getDb().prepare("DELETE FROM delivery_notes WHERE id = ? AND user_id = ?").run(id, userId);
+  refresh(userId);
+  return { ok: true };
+}
+
+/** Conexión ARCA: buscar datos de un CUIT / CUIL para autocompletar la ficha */
+export type CuitLookupResult =
+  | { ok: true; found: true; person: { cuit: string; name: string; address?: string; city?: string; province?: string; zip?: string; condicion?: string; tipoPersona?: string }; source: "proveedor" | "padron" }
+  | { ok: true; found: false; error: string }
+  | { ok: false; error: string };
+
+export async function lookupCuitAction(raw: string): Promise<CuitLookupResult> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  return lookupCuit(raw);
+}
+
+/** Facturas: agrupar varios remitos en una sola factura (sin CAE; para imprimir / presentar) */
+export async function createInvoiceAction(input: { userId: number; deliveryIds: number[] }): Promise<CrmResult> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+  const ids = Array.from(new Set((input.deliveryIds ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)));
+  if (ids.length === 0) return { ok: false, error: "Elegí al menos un remito para facturar." };
+
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = db
+    .prepare(
+      `SELECT id, number, description, amount, invoice_id FROM delivery_notes
+       WHERE user_id = ? AND id IN (${placeholders}) ORDER BY id`
+    )
+    .all(input.userId, ...ids) as { id: number; number: string; description: string | null; amount: number | null; invoice_id: number | null }[];
+
+  if (rows.length !== ids.length) return { ok: false, error: "Alguno de los remitos no existe o no es de este cliente." };
+  const yaFacturado = rows.find((r) => r.invoice_id);
+  if (yaFacturado) return { ok: false, error: `El remito ${yaFacturado.number} ya está incluido en otra factura.` };
+
+  const total = rows.reduce((a, r) => a + (r.amount ?? 0), 0);
+  const count = (db.prepare("SELECT COUNT(*) AS c FROM invoices").get() as { c: number }).c;
+  const number = "F-0001-" + String(count + 1).padStart(4, "0");
+
+  let invoiceId = 0;
+  const tx = db.transaction(() => {
+    invoiceId = db.prepare("INSERT INTO invoices (user_id, number, total) VALUES (?,?,?)").run(input.userId, number, total).lastInsertRowid as number;
+    const insItem = db.prepare("INSERT INTO invoice_items (invoice_id, delivery_note_id, remito_number, description, amount) VALUES (?,?,?,?,?)");
+    const mark = db.prepare("UPDATE delivery_notes SET invoice_id = ? WHERE id = ?");
+    for (const r of rows) {
+      insItem.run(invoiceId, r.id, r.number, r.description, r.amount ?? 0);
+      mark.run(invoiceId, r.id);
+    }
+  });
+  tx();
+
+  refresh(input.userId);
+  return { ok: true, id: invoiceId };
+}
+
+/** Eliminar una factura: los remitos vuelven a quedar disponibles para facturar */
+export async function deleteInvoiceAction(userId: number, invoiceId: number): Promise<CrmResult> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const db = getDb();
+  const inv = db.prepare("SELECT id FROM invoices WHERE id = ? AND user_id = ?").get(invoiceId, userId);
+  if (!inv) return { ok: false, error: "La factura no existe." };
+  const tx = db.transaction(() => {
+    db.prepare("UPDATE delivery_notes SET invoice_id = NULL WHERE invoice_id = ?").run(invoiceId);
+    db.prepare("DELETE FROM invoice_items WHERE invoice_id = ?").run(invoiceId);
+    db.prepare("DELETE FROM invoices WHERE id = ?").run(invoiceId);
+  });
+  tx();
   refresh(userId);
   return { ok: true };
 }

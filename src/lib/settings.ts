@@ -130,6 +130,33 @@ export function setFeature(key: FeatureKey, on: boolean) {
     .run(key, on ? "1" : "0");
 }
 
+/** Conexión con ARCA (autocompletado de clientes por CUIT) */
+export type ArcaConfig = { apiKey: string; representada: string; env: "produccion" | "homologacion" };
+
+export function getArcaConfig(): ArcaConfig {
+  const out: ArcaConfig = { apiKey: "", representada: "", env: "produccion" };
+  try {
+    const rows = getDb().prepare("SELECT key, value FROM settings WHERE key LIKE 'arca_%'").all() as { key: string; value: string }[];
+    for (const r of rows) {
+      if (r.key === "arca_api_key") out.apiKey = r.value;
+      if (r.key === "arca_representada") out.representada = r.value;
+      if (r.key === "arca_env") out.env = r.value === "homologacion" ? "homologacion" : "produccion";
+    }
+  } catch {
+    // tabla settings aún no creada
+  }
+  return out;
+}
+
+export function setSetting(key: string, value: string) {
+  getDb()
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+    )
+    .run(key, value);
+}
+
 /** Medios de pago habilitados (para el checkout) */
 export function enabledPayments(): string[] {
   const f = getAllFeatures();

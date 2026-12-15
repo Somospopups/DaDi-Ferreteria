@@ -23,8 +23,13 @@ import {
   ChevronRight,
   AlertCircle,
   IdCard,
+  Sparkles,
+  Wallet,
+  ReceiptText,
+  Printer,
 } from "lucide-react";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
+import { formatCuit, cuitDigits } from "@/lib/cuit";
 import {
   saveCustomerAction,
   deleteCustomerAction,
@@ -35,32 +40,46 @@ import {
   addDeliveryNoteAction,
   toggleDeliveryNoteAction,
   deleteDeliveryNoteAction,
+  setOrderPaidAction,
+  lookupCuitAction,
+  createInvoiceAction,
+  deleteInvoiceAction,
 } from "@/lib/actions/customers";
 
 type Customer = {
   id: number; name: string; email: string; phone: string | null; address: string | null;
   city: string | null; province: string | null; zip: string | null; cuit: string | null; created_at: string;
 };
-type Order = { id: number; status: string; total: number; items_count: number; payment_method: string | null; delivery_method: string | null; created_at: string; first_item: string | null };
+type Order = { id: number; status: string; total: number; items_count: number; payment_method: string | null; delivery_method: string | null; created_at: string; first_item: string | null; paid: number };
 type Note = { id: number; body: string; created_at: string };
 type Credit = { id: number; order_id: number | null; number: string; amount: number; reason: string | null; created_at: string };
-type Delivery = { id: number; order_id: number | null; number: string; description: string | null; status: string; created_at: string };
+type Delivery = { id: number; order_id: number | null; number: string; description: string | null; status: string; created_at: string; amount: number | null; invoice_id: number | null };
+type Invoice = { id: number; number: string; total: number; created_at: string; items: { remito_number: string | null; description: string | null; amount: number }[] };
 
-function waLink(phone: string | null) {
+type EditData = { name: string; email: string; phone: string; cuit: string; address: string; city: string; province: string; zip: string };
+
+function waDigits(phone: string | null) {
   if (!phone) return null;
   const d = phone.replace(/\D/g, "");
   if (d.length < 8) return null;
-  return `https://wa.me/${d.startsWith("54") ? d : "54" + d}`;
+  return d.startsWith("54") ? d : "54" + d;
+}
+function waLink(phone: string | null) {
+  const d = waDigits(phone);
+  return d ? `https://wa.me/${d}` : null;
 }
 
 export default function CustomerView({
-  customer, orders, notes, credits, deliveries,
+  customer, orders, notes, credits, deliveries, invoices,
 }: {
-  customer: Customer; orders: Order[]; notes: Note[]; credits: Credit[]; deliveries: Delivery[];
+  customer: Customer; orders: Order[]; notes: Note[]; credits: Credit[]; deliveries: Delivery[]; invoices: Invoice[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
+  const [editData, setEditData] = useState<EditData>({ name: "", email: "", phone: "", cuit: "", address: "", city: "", province: "", zip: "" });
+  const [arcaBusy, setArcaBusy] = useState(false);
+  const [arcaMsg, setArcaMsg] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [err, setErr] = useState("");
   const [okMsg, setOkMsg] = useState("");
 
@@ -72,12 +91,22 @@ export default function CustomerView({
   const [creditOrder, setCreditOrder] = useState<string>("");
   const [delivOpen, setDelivOpen] = useState(false);
   const [delivDesc, setDelivDesc] = useState("");
+  const [delivAmount, setDelivAmount] = useState("");
   const [delivOrder, setDelivOrder] = useState<string>("");
   const [confirmDel, setConfirmDel] = useState(false);
+  const [sel, setSel] = useState<number[]>([]);
+  const [confirmInv, setConfirmInv] = useState<number | null>(null);
 
   const wa = waLink(customer.phone);
   const totalComprado = orders.filter((o) => o.status !== "cancelado").reduce((a, o) => a + o.total, 0);
   const totalNC = credits.reduce((a, c) => a + c.amount, 0);
+  const unpaid = orders.filter((o) => o.status !== "cancelado" && !o.paid);
+  const debt = unpaid.reduce((a, o) => a + o.total, 0);
+
+  const invoiceById = new Map(invoices.map((i) => [i.id, i]));
+  const selectable = deliveries.filter((d) => !d.invoice_id && d.amount !== null && d.amount > 0);
+  const selDeliveries = deliveries.filter((d) => sel.includes(d.id));
+  const selTotal = selDeliveries.reduce((a, d) => a + (d.amount ?? 0), 0);
 
   function flash(msg: string) {
     setOkMsg(msg);
@@ -95,23 +124,82 @@ export default function CustomerView({
     });
   }
 
-  function saveEdit(formData: FormData) {
+  // ---- datos del cliente ----
+  function startEdit() {
+    setEditData({
+      name: customer.name, email: customer.email, phone: customer.phone ?? "",
+      cuit: customer.cuit ?? "", address: customer.address ?? "", city: customer.city ?? "",
+      province: customer.province ?? "", zip: customer.zip ?? "",
+    });
+    setArcaMsg(null);
+    setEditing(true);
+  }
+  function saveEdit() {
     run(
-      () =>
-        saveCustomerAction({
-          id: customer.id,
-          name: String(formData.get("name") ?? ""),
-          email: String(formData.get("email") ?? ""),
-          phone: String(formData.get("phone") ?? ""),
-          address: String(formData.get("address") ?? ""),
-          city: String(formData.get("city") ?? ""),
-          province: String(formData.get("province") ?? ""),
-          zip: String(formData.get("zip") ?? ""),
-          cuit: String(formData.get("cuit") ?? ""),
-        }),
+      () => saveCustomerAction({ id: customer.id, ...editData }),
       () => setEditing(false),
       "Datos guardados ✓"
     );
+  }
+  async function lookupArca() {
+    setArcaMsg(null);
+    setArcaBusy(true);
+    try {
+      const res = await lookupCuitAction(editData.cuit);
+      if (!res.ok) { setArcaMsg({ tone: "err", text: res.error }); return; }
+      if (!res.found) { setArcaMsg({ tone: "warn", text: res.error }); return; }
+      const p = res.person;
+      setEditData((d) => ({
+        ...d,
+        cuit: formatCuit(p.cuit),
+        name: p.name || d.name,
+        address: p.address ?? d.address,
+        city: p.city ?? d.city,
+        province: p.province ?? d.province,
+        zip: p.zip ?? d.zip,
+      }));
+      setArcaMsg({
+        tone: "ok",
+        text: `✓ Datos traídos de ARCA: ${p.name}${p.condicion ? " · " + p.condicion : ""}. Revisá y tocá Guardar.`,
+      });
+    } catch {
+      setArcaMsg({ tone: "err", text: "No se pudo consultar ARCA. Probá de nuevo." });
+    } finally {
+      setArcaBusy(false);
+    }
+  }
+
+  // ---- remitos ----
+  function toggleSel(id: number) {
+    setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  }
+  function crearFactura() {
+    if (sel.length === 0) return;
+    setErr("");
+    startTransition(async () => {
+      const res = await createInvoiceAction({ userId: customer.id, deliveryIds: sel });
+      if (!res.ok) { setErr(res.error ?? "No se pudo crear la factura."); return; }
+      setSel([]);
+      flash("Factura creada ✓");
+      if (res.id) router.push(`/admin/clientes/${customer.id}/facturas/${res.id}`);
+      router.refresh();
+    });
+  }
+
+  function remitoWaLink(d: Delivery) {
+    const base = waLink(customer.phone);
+    if (!base) return null;
+    const first = customer.name.split(" ")[0];
+    const lines = [
+      `Hola ${first}! Te paso el remito ${d.number} de DA-DI Ferretería.`,
+      "",
+      d.description ?? "",
+      d.amount ? `Monto: ${fmtARS(d.amount)}` : "",
+      `Fecha: ${fmtDate(d.created_at)}`,
+      "",
+      "Cualquier duda, escribinos. — DA-DI Ferretería, San Juan 441, Mattaldi.",
+    ].filter((l) => l !== "");
+    return `${base}?text=${encodeURIComponent(lines.join("\n"))}`;
   }
 
   return (
@@ -139,7 +227,14 @@ export default function CustomerView({
             {customer.name.slice(0, 1).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">{customer.name}</h2>
+            <h2 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900">
+              {customer.name}
+              {debt > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-black text-rose-700">
+                  <Wallet className="h-3.5 w-3.5" /> Debe {fmtARS(debt)}
+                </span>
+              )}
+            </h2>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
               <span className="inline-flex items-center gap-1.5"><Mail className="h-4 w-4 text-amber" /> {customer.email}</span>
               {customer.phone && <span className="inline-flex items-center gap-1.5"><Phone className="h-4 w-4 text-amber" /> {customer.phone}</span>}
@@ -192,12 +287,12 @@ export default function CustomerView({
             <IdCard className="h-5 w-5 text-amber" /> Datos del cliente
           </h3>
           {!editing ? (
-            <button onClick={() => setEditing(true)} className="btn gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
+            <button onClick={startEdit} className="btn gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
               <Pencil className="h-3.5 w-3.5" /> Editar
             </button>
           ) : (
             <div className="flex gap-2">
-              <button onClick={() => setEditing(false)} className="btn gap-1 border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600">
+              <button onClick={() => { setEditing(false); setArcaMsg(null); }} className="btn gap-1 border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600">
                 <X className="h-3.5 w-3.5" /> Cancelar
               </button>
               <button form="editcustomer" type="submit" disabled={pending} className="btn-primary gap-1 px-3 py-1.5 text-xs">
@@ -222,16 +317,51 @@ export default function CustomerView({
             </div>
           </dl>
         ) : (
-          <form id="editcustomer" action={saveEdit} className="grid gap-3 sm:grid-cols-2">
-            <div><label className="label">Nombre *</label><input name="name" required defaultValue={customer.name} className="input" /></div>
-            <div><label className="label">Correo *</label><input name="email" type="email" required defaultValue={customer.email} className="input" /></div>
-            <div><label className="label">Teléfono / WhatsApp</label><input name="phone" type="tel" defaultValue={customer.phone ?? ""} className="input" placeholder="5493514000000" /></div>
-            <div><label className="label">CUIT / CUIL</label><input name="cuit" defaultValue={customer.cuit ?? ""} className="input" placeholder="20-12345678-9" /></div>
-            <div className="sm:col-span-2"><label className="label">Dirección</label><input name="address" defaultValue={customer.address ?? ""} className="input" placeholder="Calle, número, piso/depto" /></div>
-            <div><label className="label">Ciudad</label><input name="city" defaultValue={customer.city ?? ""} className="input" /></div>
+          <form
+            id="editcustomer"
+            onSubmit={(e) => { e.preventDefault(); saveEdit(); }}
+            className="grid gap-3 sm:grid-cols-2"
+          >
+            <div><label className="label">Nombre *</label><input value={editData.name} onChange={(e) => setEditData((d) => ({ ...d, name: e.target.value }))} required className="input" /></div>
+            <div><label className="label">Correo *</label><input value={editData.email} onChange={(e) => setEditData((d) => ({ ...d, email: e.target.value }))} type="email" required className="input" /></div>
+            <div><label className="label">Teléfono / WhatsApp</label><input value={editData.phone} onChange={(e) => setEditData((d) => ({ ...d, phone: e.target.value }))} type="tel" className="input" placeholder="5493514000000" /></div>
+            <div>
+              <label className="label">CUIT / CUIL</label>
+              <div className="flex gap-2">
+                <input
+                  value={editData.cuit}
+                  onChange={(e) => setEditData((d) => ({ ...d, cuit: e.target.value }))}
+                  className="input"
+                  placeholder="20-12345678-9"
+                  onBlur={(e) => {
+                    const digits = cuitDigits(e.target.value);
+                    if (digits.length === 11) setEditData((d) => ({ ...d, cuit: formatCuit(digits) }));
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={lookupArca}
+                  disabled={arcaBusy || cuitDigits(editData.cuit).length !== 11}
+                  title="Traer nombre y domicilio desde ARCA"
+                  className="btn shrink-0 gap-1.5 border border-amber/40 bg-yellow/20 px-3 py-2 text-xs font-bold text-ink hover:bg-yellow/40"
+                >
+                  {arcaBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-amber" />}
+                  Buscar en ARCA
+                </button>
+              </div>
+              {arcaMsg && (
+                <p className={`mt-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                  arcaMsg.tone === "ok" ? "bg-brand-light text-brand-dark" : arcaMsg.tone === "warn" ? "bg-yellow/25 text-ink" : "bg-rose-50 text-rose-700"
+                }`}>
+                  {arcaMsg.text}
+                </p>
+              )}
+            </div>
+            <div className="sm:col-span-2"><label className="label">Dirección</label><input value={editData.address} onChange={(e) => setEditData((d) => ({ ...d, address: e.target.value }))} className="input" placeholder="Calle, número, piso/depto" /></div>
+            <div><label className="label">Ciudad</label><input value={editData.city} onChange={(e) => setEditData((d) => ({ ...d, city: e.target.value }))} className="input" /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="label">Provincia</label><input name="province" defaultValue={customer.province ?? ""} className="input" /></div>
-              <div><label className="label">Cód. postal</label><input name="zip" defaultValue={customer.zip ?? ""} className="input" /></div>
+              <div><label className="label">Provincia</label><input value={editData.province} onChange={(e) => setEditData((d) => ({ ...d, province: e.target.value }))} className="input" /></div>
+              <div><label className="label">Cód. postal</label><input value={editData.zip} onChange={(e) => setEditData((d) => ({ ...d, zip: e.target.value }))} className="input" /></div>
             </div>
           </form>
         )}
@@ -258,27 +388,53 @@ export default function CustomerView({
         <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-3.5">
           <ShoppingBag className="h-5 w-5 text-brand" />
           <h3 className="text-base font-extrabold text-gray-900">Compras ({orders.length})</h3>
+          {debt > 0 && (
+            <span className="ml-auto rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+              {unpaid.length} sin cobrar · {fmtARS(debt)}
+            </span>
+          )}
         </div>
         {orders.length === 0 ? (
           <p className="px-5 py-6 text-center text-sm text-gray-400">Este cliente todavía no hizo compras.</p>
         ) : (
           <div className="divide-y divide-gray-100">
-            {orders.map((o) => (
-              <Link key={o.id} href={`/admin/orders/${o.id}`} className="flex items-center gap-3 px-5 py-3 transition hover:bg-gray-50/70">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bone text-xs font-black text-gray-700">#{o.id}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-gray-800">{o.first_item ?? "Pedido"}{o.items_count > 1 ? ` +${o.items_count - 1} más` : ""}</span>
-                  <span className="block text-xs text-gray-400">
-                    {fmtDate(o.created_at)} · {o.payment_method ?? "—"} · {o.delivery_method === "envio" ? "Envío" : "Retiro"}
-                  </span>
-                </span>
-                <span className={`hidden rounded-full px-2.5 py-0.5 text-[11px] font-bold sm:inline ${ORDER_STATUS_STYLE[o.status as OrderStatus] ?? "bg-gray-100 text-gray-600"}`}>
-                  {ORDER_STATUS_LABEL[o.status as OrderStatus] ?? o.status}
-                </span>
-                <span className="text-sm font-extrabold text-gray-900">{fmtARS(o.total)}</span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-gray-300" />
-              </Link>
-            ))}
+            {orders.map((o) => {
+              const cancelado = o.status === "cancelado";
+              return (
+                <div key={o.id} className="flex flex-wrap items-center gap-2 px-5 py-3 transition hover:bg-gray-50/70 sm:flex-nowrap">
+                  <Link href={`/admin/orders/${o.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bone text-xs font-black text-gray-700">#{o.id}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-gray-800">{o.first_item ?? "Pedido"}{o.items_count > 1 ? ` +${o.items_count - 1} más` : ""}</span>
+                      <span className="block text-xs text-gray-400">
+                        {fmtDate(o.created_at)} · {o.payment_method ?? "—"} · {o.delivery_method === "envio" ? "Envío" : "Retiro"}
+                      </span>
+                    </span>
+                    <span className={`hidden rounded-full px-2.5 py-0.5 text-[11px] font-bold md:inline ${ORDER_STATUS_STYLE[o.status as OrderStatus] ?? "bg-gray-100 text-gray-600"}`}>
+                      {ORDER_STATUS_LABEL[o.status as OrderStatus] ?? o.status}
+                    </span>
+                    <span className="text-sm font-extrabold text-gray-900">{fmtARS(o.total)}</span>
+                  </Link>
+                  {!cancelado && (
+                    <button
+                      onClick={() => run(() => setOrderPaidAction(customer.id, o.id, !o.paid))}
+                      title={o.paid ? "Marcar como sin cobrar" : "Marcar como cobrado"}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                        o.paid
+                          ? "bg-brand-light text-brand-dark hover:bg-rose-50 hover:text-rose-600"
+                          : "bg-rose-100 text-rose-700 hover:bg-brand-light hover:text-brand-dark"
+                      }`}
+                    >
+                      {o.paid ? <Check className="h-3 w-3" /> : <Wallet className="h-3 w-3" />}
+                      {o.paid ? "Cobrado" : "Sin cobrar"}
+                    </button>
+                  )}
+                  <Link href={`/admin/orders/${o.id}`} className="shrink-0 rounded p-1 text-gray-300 hover:text-amber" title="Ver pedido">
+                    <ChevronRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
@@ -296,8 +452,9 @@ export default function CustomerView({
         </div>
         {delivOpen && (
           <div className="space-y-2 border-b border-gray-100 bg-bone/60 px-5 py-3">
-            <div className="grid gap-2 sm:grid-cols-[1fr_180px]">
+            <div className="grid gap-2 sm:grid-cols-[1fr_130px_170px]">
               <input value={delivDesc} onChange={(e) => setDelivDesc(e.target.value)} className="input" placeholder="Qué lleva el remito (ej: cemento x 10 bolsas + ladrillos)" />
+              <input value={delivAmount} onChange={(e) => setDelivAmount(e.target.value)} type="number" min="0" className="input" placeholder="Monto $" />
               <select value={delivOrder} onChange={(e) => setDelivOrder(e.target.value)} className="input">
                 <option value="">Pedido (opcional)</option>
                 {orders.map((o) => <option key={o.id} value={o.id}>Pedido #{o.id}</option>)}
@@ -307,8 +464,13 @@ export default function CustomerView({
               disabled={pending}
               onClick={() =>
                 run(
-                  () => addDeliveryNoteAction({ userId: customer.id, orderId: delivOrder ? Number(delivOrder) : null, description: delivDesc }),
-                  () => { setDelivDesc(""); setDelivOrder(""); setDelivOpen(false); },
+                  () => addDeliveryNoteAction({
+                    userId: customer.id,
+                    orderId: delivOrder ? Number(delivOrder) : null,
+                    description: delivDesc,
+                    amount: delivAmount === "" ? null : Number(delivAmount),
+                  }),
+                  () => { setDelivDesc(""); setDelivAmount(""); setDelivOrder(""); setDelivOpen(false); },
                   "Remito creado ✓"
                 )
               }
@@ -318,27 +480,120 @@ export default function CustomerView({
             </button>
           </div>
         )}
+
+        {/* barra de facturación cuando hay remitos tildados */}
+        {sel.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-yellow/20 px-5 py-2.5">
+            <span className="text-sm font-bold text-ink">
+              {sel.length} remito{sel.length > 1 ? "s" : ""} elegido{sel.length > 1 ? "s" : ""} · {fmtARS(selTotal)}
+            </span>
+            <button onClick={crearFactura} disabled={pending} className="btn-primary ml-auto gap-1.5 px-4 py-2 text-sm">
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ReceiptText className="h-4 w-4" />} Crear factura con los seleccionados
+            </button>
+            <button onClick={() => setSel([])} className="text-xs font-bold text-gray-500 hover:text-gray-800">Cancelar</button>
+          </div>
+        )}
+
         {deliveries.length === 0 ? (
           <p className="px-5 py-6 text-center text-sm text-gray-400">Sin remitos por ahora.</p>
         ) : (
           <div className="divide-y divide-gray-100">
-            {deliveries.map((d) => (
-              <div key={d.id} className="flex items-center gap-3 px-5 py-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bone"><FileText className="h-4 w-4 text-amber" /></span>
+            {deliveries.map((d) => {
+              const canSelect = selectable.some((x) => x.id === d.id);
+              const inv = d.invoice_id ? invoiceById.get(d.invoice_id) : null;
+              const waR = remitoWaLink(d);
+              return (
+                <div key={d.id} className="flex flex-wrap items-center gap-2 px-5 py-3 sm:flex-nowrap">
+                  {canSelect ? (
+                    <input
+                      type="checkbox"
+                      checked={sel.includes(d.id)}
+                      onChange={() => toggleSel(d.id)}
+                      title="Elegir para facturar"
+                      className="h-5 w-5 shrink-0 cursor-pointer accent-amber"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bone"><FileText className="h-4 w-4 text-amber" /></span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-gray-800">
+                      {d.number} {d.order_id ? `· Pedido #${d.order_id}` : ""}
+                      {d.amount ? <span className="ml-2 text-amber">{fmtARS(d.amount)}</span> : <span className="ml-2 text-xs font-semibold text-gray-400">sin monto</span>}
+                    </span>
+                    <span className="block truncate text-xs text-gray-500">
+                      {d.description ?? "—"} · {fmtDate(d.created_at)}
+                      {inv && (
+                        <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} className="ml-2 inline-flex items-center gap-1 rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-bold text-brand-dark hover:underline">
+                          <ReceiptText className="h-3 w-3" /> en {inv.number}
+                        </Link>
+                      )}
+                    </span>
+                  </span>
+                  {waR && (
+                    <a href={waR} target="_blank" rel="noreferrer" title="Enviar el remito por WhatsApp"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25d366] text-white transition hover:brightness-95">
+                      <MessageCircle className="h-4 w-4" />
+                    </a>
+                  )}
+                  <button
+                    onClick={() => run(() => toggleDeliveryNoteAction(customer.id, d.id, d.status))}
+                    title="Cambiar estado"
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${d.status === "entregado" ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}
+                  >
+                    {d.status === "entregado" ? "✓ Entregado" : "Pendiente"}
+                  </button>
+                  <button onClick={() => { setSel((s) => s.filter((x) => x !== d.id)); run(() => deleteDeliveryNoteAction(customer.id, d.id)); }} title="Eliminar remito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {deliveries.length > 0 && (
+          <p className="border-t border-gray-100 bg-bone/50 px-5 py-2 text-[11px] text-gray-400">
+            Tildá los remitos con monto y tocá «Crear factura» para agruparlos en una sola factura (F-0001-000X).
+          </p>
+        )}
+      </section>
+
+      {/* ============ FACTURAS ============ */}
+      <section className="card overflow-hidden">
+        <div className="flex items-center gap-2 border-b border-gray-100 px-5 py-3.5">
+          <ReceiptText className="h-5 w-5 text-amber" />
+          <h3 className="text-base font-extrabold text-gray-900">Facturas ({invoices.length})</h3>
+        </div>
+        {invoices.length === 0 ? (
+          <p className="px-5 py-6 text-center text-sm text-gray-400">
+            Todavía no hay facturas. Tildá uno o más remitos arriba y creá una factura que los agrupe.
+          </p>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {invoices.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center gap-3 px-5 py-3 sm:flex-nowrap">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-yellow/30"><ReceiptText className="h-4 w-4 text-amber" /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-gray-800">{d.number} {d.order_id ? `· Pedido #${d.order_id}` : ""}</span>
-                  <span className="block truncate text-xs text-gray-500">{d.description ?? "—"} · {fmtDate(d.created_at)}</span>
+                  <span className="block text-sm font-bold text-gray-800">
+                    {inv.number} <span className="ml-1 text-amber">{fmtARS(inv.total)}</span>
+                  </span>
+                  <span className="block truncate text-xs text-gray-500">
+                    {fmtDate(inv.created_at)} · {inv.items.length} remito{inv.items.length > 1 ? "s" : ""}: {inv.items.map((it) => it.remito_number).filter(Boolean).join(", ")}
+                  </span>
                 </span>
-                <button
-                  onClick={() => run(() => toggleDeliveryNoteAction(customer.id, d.id, d.status))}
-                  title="Cambiar estado"
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${d.status === "entregado" ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}
-                >
-                  {d.status === "entregado" ? "✓ Entregado" : "Pendiente"}
-                </button>
-                <button onClick={() => run(() => deleteDeliveryNoteAction(customer.id, d.id))} title="Eliminar remito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} className="btn gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
+                  <Printer className="h-3.5 w-3.5" /> Ver / Imprimir
+                </Link>
+                {confirmInv === inv.id ? (
+                  <span className="flex items-center gap-1 text-[11px] font-bold text-rose-700">
+                    ¿Eliminar?
+                    <button onClick={() => { setConfirmInv(null); run(() => deleteInvoiceAction(customer.id, inv.id)); }} className="rounded bg-rose-600 px-2 py-1 text-white hover:bg-rose-700">Sí</button>
+                    <button onClick={() => setConfirmInv(null)} className="rounded border border-gray-300 px-2 py-1 text-gray-600">No</button>
+                  </span>
+                ) : (
+                  <button onClick={() => setConfirmInv(inv.id)} title="Eliminar factura (los remitos se liberan)" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             ))}
           </div>
