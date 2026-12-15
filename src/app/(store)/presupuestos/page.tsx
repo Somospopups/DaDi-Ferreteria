@@ -3,12 +3,27 @@ import { ClipboardList } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listQuotesByUser } from "@/lib/queries";
+import { isFeatureOn } from "@/lib/settings";
 import QuotesView from "@/components/store/QuotesView";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mis presupuestos" };
 
 export default async function PresupuestosPage() {
+  if (!isFeatureOn("presupuestos")) {
+    return (
+      <div className="container-x flex flex-col items-center py-20 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-yellow/25 text-ink">
+          <ClipboardList className="h-8 w-8" />
+        </span>
+        <h1 className="mt-4 text-2xl font-extrabold text-gray-900">Presupuestos pausados</h1>
+        <p className="mt-1 max-w-md text-sm text-gray-500">
+          La herramienta de presupuestos está desactivada por el momento. Podés comprar directo desde el catálogo.
+        </p>
+        <Link href="/productos" className="btn-primary mt-5 px-6 py-3">Ver productos</Link>
+      </div>
+    );
+  }
   const session = await getSession();
 
   if (!session) {

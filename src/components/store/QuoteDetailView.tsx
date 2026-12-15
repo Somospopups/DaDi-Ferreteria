@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Minus, Plus, Send, Loader2, CheckCircle2, ShoppingCart, Printer } from "lucide-react";
 import { fmtARS, fmtDate } from "@/lib/format";
 import { updateQuoteItemAction, requestQuoteAction } from "@/lib/actions/orders";
-import { ProductThumb } from "./ProductCard";
+import { ProductThumb } from "./ProductThumb";
 import { addToCart } from "@/lib/cart";
 
 type Quote = { id: number; user_id: number; name: string; status: string; created_at: string };

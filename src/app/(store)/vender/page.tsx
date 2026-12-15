@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Store, Rocket, BarChart3, Truck, CheckCircle2, ArrowRight } from "lucide-react";
+import { isFeatureOn } from "@/lib/settings";
 
 export const metadata = { title: "Vendé en DA-DI" };
 
@@ -11,6 +12,19 @@ const STEPS = [
 ];
 
 export default function VenderPage() {
+  if (!isFeatureOn("vender_en_dadi")) {
+    return (
+      <div className="container-x flex flex-col items-center py-24 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-yellow/25 text-ink">
+          <Store className="h-8 w-8" />
+        </span>
+        <h1 className="mt-4 text-2xl font-extrabold text-gray-900">Sección pausada</h1>
+        <p className="mt-1 max-w-md text-sm text-gray-500">
+          Por el momento no estamos sumando vendedores nuevos. Escribinos por WhatsApp al 3583 404-907 y lo vemos.
+        </p>
+      </div>
+    );
+  }
   return (
     <div>
       <section className="bg-navy text-white">

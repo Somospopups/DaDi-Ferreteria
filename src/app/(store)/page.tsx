@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Calculator, Store, ShieldCheck, TrendingUp, Star, Package, Truck, MapPin } from "lucide-react";
 import { listCategories, listProducts, listStores } from "@/lib/queries";
+import { getAllFeatures } from "@/lib/settings";
 import { CategoryIcon } from "@/components/icons";
 import ProductCard from "@/components/store/ProductCard";
 
@@ -35,6 +36,7 @@ const CALCULATORS = [
 
 export default async function HomePage() {
   const categories = listCategories();
+  const features = getAllFeatures();
   const featured = listProducts({ featured: true, limit: 8 }).items;
   const newest = listProducts({ sort: "nuevos", limit: 8 }).items;
   const stores = listStores().slice(0, 6);
@@ -56,8 +58,16 @@ export default async function HomePage() {
               </span>
             </h1>
             <p className="mt-4 max-w-lg text-base text-gray-300 sm:text-lg">
-              Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online y
-              elegí envío a domicilio o retiro en el local.
+              Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas.{" "}
+              {features.compras_online
+                ? features.envio_domicilio && features.retiro_local
+                  ? "Hacé tu pedido online y elegí envío a domicilio o retiro en el local."
+                  : features.envio_domicilio
+                    ? "Hacé tu pedido online con envío a domicilio."
+                    : features.retiro_local
+                      ? "Hacé tu pedido online y retiralo en el local."
+                      : "Hacé tu pedido online."
+                : "Consultanos por WhatsApp o vení al local: las compras online están pausadas por el momento."}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link
@@ -66,16 +76,27 @@ export default async function HomePage() {
               >
                 Ver productos <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link
-                href="/presupuestos"
-                className="btn border border-white/25 bg-white/10 px-6 py-3 text-base font-semibold text-white hover:bg-white/20"
-              >
-                <Calculator className="h-4 w-4" /> Pedí tu presupuesto
-              </Link>
+              {features.presupuestos && (
+                <Link
+                  href="/presupuestos"
+                  className="btn border border-white/25 bg-white/10 px-6 py-3 text-base font-semibold text-white hover:bg-white/20"
+                >
+                  <Calculator className="h-4 w-4" /> Pedí tu presupuesto
+                </Link>
+              )}
             </div>
             <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-300">
               <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-brand" /> Compra protegida</span>
-              <span className="flex items-center gap-1.5"><Truck className="h-4 w-4 text-brand" /> Envío a domicilio o retiro en local</span>
+              {(features.envio_domicilio || features.retiro_local) && (
+                <span className="flex items-center gap-1.5">
+                  <Truck className="h-4 w-4 text-brand" />{" "}
+                  {features.envio_domicilio && features.retiro_local
+                    ? "Envío a domicilio o retiro en local"
+                    : features.envio_domicilio
+                      ? "Envío a domicilio"
+                      : "Retiro en el local"}
+                </span>
+              )}
               <span className="flex items-center gap-1.5"><Package className="h-4 w-4 text-brand" /> +{totalProducts} productos</span>
             </div>
           </div>
@@ -102,6 +123,15 @@ export default async function HomePage() {
         </div>
         <div className="banda-dadi h-1.5 w-full" />
       </section>
+
+      {!features.compras_online && (
+        <div className="border-b border-yellow bg-yellow/25">
+          <div className="container-x flex flex-wrap items-center gap-2 py-3 text-sm font-semibold text-ink">
+            <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide text-yellow">Modo catálogo</span>
+            Las compras online están pausadas por el momento. Escribinos al WhatsApp 3583 404-907 y te tomamos el pedido.
+          </div>
+        </div>
+      )}
 
       {/* Categories */}
       <section className="container-x py-12">
@@ -132,6 +162,7 @@ export default async function HomePage() {
       </section>
 
       {/* Featured */}
+      {features.ofertas_destacados && (
       <section className="bg-bone py-12">
         <div className="container-x">
           <div className="mb-6 flex items-end justify-between">
@@ -151,6 +182,7 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Calculators */}
       <section className="container-x py-12">

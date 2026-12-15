@@ -9,6 +9,7 @@ import {
   ShoppingCart,
   Store,
   Users,
+  SlidersHorizontal,
   ExternalLink,
   LogOut,
   Menu,
@@ -24,13 +25,17 @@ const NAV = [
   { href: "/admin/orders", label: "Pedidos", icon: ShoppingCart },
   { href: "/admin/stores", label: "Tiendas", icon: Store },
   { href: "/admin/customers", label: "Usuarios", icon: Users },
+  { href: "/admin/control", label: "Super Admin", icon: SlidersHorizontal, adminOnly: true },
 ];
 
 export default function AdminShell({ session, children }: { session: SessionPayload; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
-  const nav = session.role === "admin" ? NAV : NAV.filter((n) => n.href !== "/admin/customers");
+  const nav =
+    session.role === "admin"
+      ? NAV
+      : NAV.filter((n) => n.href !== "/admin/customers" && !n.adminOnly);
 
   const title =
     [...nav].reverse().find((n) => (n.exact ? pathname === n.href : pathname.startsWith(n.href)))?.label ?? "Dashboard";

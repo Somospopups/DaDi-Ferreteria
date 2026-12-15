@@ -2,6 +2,9 @@ import Link from "next/link";
 import { Package } from "lucide-react";
 import { fmtARS } from "@/lib/format";
 import AddToCartButton from "./AddToCartButton";
+import { ProductThumb } from "./ProductThumb";
+export { ProductThumb };
+import { isFeatureOn } from "@/lib/settings";
 
 export type ProductCardData = {
   id: number;
@@ -17,21 +20,8 @@ export type ProductCardData = {
   store_color: string;
 };
 
-export function ProductThumb({ image, name, className = "" }: { image: string | null; name: string; className?: string }) {
-  if (!image) {
-    return (
-      <div className={`flex items-center justify-center bg-gray-100 ${className}`}>
-        <Package className="h-10 w-10 text-gray-300" />
-      </div>
-    );
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={image} alt={name} className={`object-cover ${className}`} loading="lazy" />
-  );
-}
-
 export default function ProductCard({ p }: { p: ProductCardData }) {
+  const canBuy = isFeatureOn("compras_online");
   return (
     <div className="group card flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-yellow/60 hover:shadow-md">
       <div className="banda-dadi h-1 w-full opacity-0 transition group-hover:opacity-100" />
@@ -56,18 +46,29 @@ export default function ProductCard({ p }: { p: ProductCardData }) {
             <p className="text-[17px] font-extrabold leading-none text-gray-900">{fmtARS(p.price)}</p>
             <p className="mt-0.5 text-[11px] text-gray-400">por {p.unit}</p>
           </div>
-          <AddToCartButton
-            compact
-            item={{
-              productId: p.id,
-              slug: p.slug,
-              name: p.name,
-              price: p.price,
-              unit: p.unit,
-              image: p.image,
-              storeName: p.store_name,
-            }}
-          />
+          {canBuy ? (
+            <AddToCartButton
+              compact
+              item={{
+                productId: p.id,
+                slug: p.slug,
+                name: p.name,
+                price: p.price,
+                unit: p.unit,
+                image: p.image,
+                storeName: p.store_name,
+              }}
+            />
+          ) : (
+            <Link
+              href={`/productos/${p.slug}`}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-400"
+              aria-label="Ver producto"
+              title="Compras online pausadas"
+            >
+              <Package className="h-4 w-4" />
+            </Link>
+          )}
         </div>
       </div>
     </div>

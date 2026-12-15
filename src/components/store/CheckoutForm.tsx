@@ -10,12 +10,24 @@ import { placeOrderAction } from "@/lib/actions/orders";
 
 const PROVINCES = ["Córdoba", "Buenos Aires", "CABA", "Santa Fe", "Mendoza", "Entre Ríos", "Tucumán", "Salta", "Neuquén", "Río Negro", "Chaco", "Corrientes", "Misiones", "San Juan", "San Luis", "La Pampa", "Chubut", "Santa Cruz", "Tierra del Fuego", "Catamarca", "La Rioja", "Santiago del Estero", "Formosa", "Jujuy"];
 
-export default function CheckoutForm({ userName, userEmail }: { userName: string; userEmail: string }) {
+export default function CheckoutForm({
+  userName,
+  userEmail,
+  payments = ["Mercado Pago", "Transferencia bancaria", "Tarjeta de crédito", "Efectivo"],
+  allowEnvio = true,
+  allowRetiro = true,
+}: {
+  userName: string;
+  userEmail: string;
+  payments?: string[];
+  allowEnvio?: boolean;
+  allowRetiro?: boolean;
+}) {
   const router = useRouter();
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [delivery, setDelivery] = useState<"envio" | "retiro">("envio");
-  const [payment, setPayment] = useState("Mercado Pago");
+  const [delivery, setDelivery] = useState<"envio" | "retiro">(allowEnvio ? "envio" : "retiro");
+  const [payment, setPayment] = useState(payments[0] ?? "Efectivo");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [province, setProvince] = useState("Córdoba");
@@ -75,12 +87,13 @@ export default function CheckoutForm({ userName, userEmail }: { userName: string
     });
   }
 
-  const payOptions = [
+  const ALL_PAY = [
     { v: "Mercado Pago", icon: CreditCard, desc: "Tarjetas, débito y cuotas según disponibilidad" },
     { v: "Transferencia bancaria", icon: Landmark, desc: "Te enviamos los datos al confirmar el pedido" },
     { v: "Tarjeta de crédito", icon: CreditCard, desc: "Hasta 3 cuotas sin interés con bancos seleccionados" },
     { v: "Efectivo", icon: Banknote, desc: "Al retirar en tienda o contra entrega" },
   ];
+  const payOptions = ALL_PAY.filter((o) => payments.includes(o.v));
 
   return (
     <div className="container-x py-8">
@@ -96,28 +109,37 @@ export default function CheckoutForm({ userName, userEmail }: { userName: string
           <section className="card p-5">
             <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-gray-500">1 · Modalidad de entrega</h2>
             <div className="grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setDelivery("envio")}
-                className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition ${delivery === "envio" ? "border-brand bg-brand-soft" : "border-gray-200 hover:border-gray-300"}`}
-              >
-                <Truck className={`mt-0.5 h-5 w-5 shrink-0 ${delivery === "envio" ? "text-brand" : "text-gray-400"}`} />
-                <span>
-                  <span className="block text-sm font-bold text-gray-900">Envío a obra o domicilio</span>
-                  <span className="block text-xs text-gray-500">Gratis desde {fmtARS(FREE_SHIPPING_FROM)} · si no, {fmtARS(SHIPPING_COST)}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDelivery("retiro")}
-                className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition ${delivery === "retiro" ? "border-brand bg-brand-soft" : "border-gray-200 hover:border-gray-300"}`}
-              >
-                <Store className={`mt-0.5 h-5 w-5 shrink-0 ${delivery === "retiro" ? "text-brand" : "text-gray-400"}`} />
-                <span>
-                  <span className="block text-sm font-bold text-gray-900">Retiro en tienda</span>
-                  <span className="block text-xs text-gray-500">Sin cargo · coordiná con el vendedor</span>
-                </span>
-              </button>
+              {allowEnvio && (
+                <button
+                  type="button"
+                  onClick={() => setDelivery("envio")}
+                  className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition ${delivery === "envio" ? "border-brand bg-brand-soft" : "border-gray-200 hover:border-gray-300"}`}
+                >
+                  <Truck className={`mt-0.5 h-5 w-5 shrink-0 ${delivery === "envio" ? "text-brand" : "text-gray-400"}`} />
+                  <span>
+                    <span className="block text-sm font-bold text-gray-900">Envío a obra o domicilio</span>
+                    <span className="block text-xs text-gray-500">Gratis desde {fmtARS(FREE_SHIPPING_FROM)} · si no, {fmtARS(SHIPPING_COST)}</span>
+                  </span>
+                </button>
+              )}
+              {allowRetiro && (
+                <button
+                  type="button"
+                  onClick={() => setDelivery("retiro")}
+                  className={`flex items-start gap-3 rounded-xl border-2 p-4 text-left transition ${delivery === "retiro" ? "border-brand bg-brand-soft" : "border-gray-200 hover:border-gray-300"}`}
+                >
+                  <Store className={`mt-0.5 h-5 w-5 shrink-0 ${delivery === "retiro" ? "text-brand" : "text-gray-400"}`} />
+                  <span>
+                    <span className="block text-sm font-bold text-gray-900">Retiro en tienda</span>
+                    <span className="block text-xs text-gray-500">Sin cargo · coordiná con el vendedor</span>
+                  </span>
+                </button>
+              )}
+              {!allowEnvio && !allowRetiro && (
+                <p className="rounded-xl border border-yellow bg-yellow/20 p-4 text-sm font-semibold text-ink">
+                  Las entregas están pausadas por el momento. Consultanos por WhatsApp.
+                </p>
+              )}
             </div>
 
             {delivery === "envio" && (

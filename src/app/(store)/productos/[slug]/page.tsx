@@ -7,6 +7,7 @@ import { ProductThumb } from "@/components/store/ProductCard";
 import ProductCard from "@/components/store/ProductCard";
 import AddToCartButton from "@/components/store/AddToCartButton";
 import AddToQuoteButton from "@/components/store/AddToQuoteButton";
+import { getAllFeatures } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   const related = relatedProducts(p, 4);
   const inStock = p.stock > 0;
+  const features = getAllFeatures();
 
   return (
     <div className="container-x py-8">
@@ -69,19 +71,25 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               )}
             </div>
             <div className="mt-4 flex flex-wrap gap-3">
-              <AddToCartButton
-                item={{
-                  productId: p.id,
-                  slug: p.slug,
-                  name: p.name,
-                  price: p.price,
-                  unit: p.unit,
-                  image: p.image,
-                  storeName: p.store_name,
-                }}
-                className="px-6 py-3 text-base"
-              />
-              <AddToQuoteButton productId={p.id} />
+              {features.compras_online ? (
+                <AddToCartButton
+                  item={{
+                    productId: p.id,
+                    slug: p.slug,
+                    name: p.name,
+                    price: p.price,
+                    unit: p.unit,
+                    image: p.image,
+                    storeName: p.store_name,
+                  }}
+                  className="px-6 py-3 text-base"
+                />
+              ) : (
+                <span className="rounded-lg bg-yellow/25 px-4 py-2.5 text-sm font-bold text-ink">
+                  Compras online pausadas · consultanos por WhatsApp
+                </span>
+              )}
+              {features.presupuestos && <AddToQuoteButton productId={p.id} />}
             </div>
             <p className="mt-3 text-xs text-gray-500">
               {inStock ? "Despacho estimado: 2 a 6 días hábiles desde la confirmación del pago." : "Consultá disponibilidad con la tienda."}

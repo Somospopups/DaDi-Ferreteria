@@ -103,5 +103,11 @@ export function migrate(db: Database.Database) {
       quantity INTEGER NOT NULL DEFAULT 1,
       UNIQUE (quote_id, product_id)
     );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 }

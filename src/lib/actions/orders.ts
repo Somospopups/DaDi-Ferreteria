@@ -3,6 +3,7 @@
 import { getDb } from "../db";
 import { getSession } from "../auth";
 import { shippingFor } from "../format";
+import { isFeatureOn } from "../settings";
 
 export type PlaceOrderPayload = {
   items: { productId: number; qty: number }[];
@@ -23,8 +24,24 @@ type P = { id: number; store_id: number; name: string; unit: string; image: stri
 export async function placeOrderAction(payload: PlaceOrderPayload): Promise<PlaceOrderResult> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Tenés que iniciar sesión para confirmar el pedido." };
+  if (!isFeatureOn("compras_online")) return { ok: false, error: "Las compras online están pausadas en este momento." };
   if (!payload.items.length) return { ok: false, error: "Tu carrito está vacío." };
   if (!payload.paymentMethod) return { ok: false, error: "Elegí un medio de pago." };
+  if (payload.deliveryMethod === "envio" && !isFeatureOn("envio_domicilio")) {
+    return { ok: false, error: "El envío a domicilio está pausado. Elegí retiro en el local." };
+  }
+  if (payload.deliveryMethod === "retiro" && !isFeatureOn("retiro_local")) {
+    return { ok: false, error: "El retiro en el local está pausado. Elegí envío a domicilio." };
+  }
+  const payAllowed: Record<string, boolean> = {
+    "Mercado Pago": isFeatureOn("pago_mercado_pago"),
+    "Transferencia bancaria": isFeatureOn("pago_transferencia"),
+    "Tarjeta de crédito": isFeatureOn("pago_tarjeta"),
+    "Efectivo": isFeatureOn("pago_efectivo"),
+  };
+  if (payAllowed[payload.paymentMethod] === false) {
+    return { ok: false, error: "Ese medio de pago no está disponible. Elegí otro." };
+  }
   if (payload.deliveryMethod === "envio" && (!payload.address.trim() || !payload.city.trim())) {
     return { ok: false, error: "Completá la dirección y la ciudad de entrega." };
   }
@@ -87,6 +104,7 @@ export type QuoteResult = { ok: true; quoteId: number } | { ok: false; error: st
 
 /** Add a product (or set qty) in the user's default presupuesto */
 export async function addToQuoteAction(productId: number, qty = 1): Promise<QuoteResult> {
+  if (!isFeatureOn("presupuestos")) return { ok: false, error: "Los presupuestos están desactivados por el momento." };
   const session = await getSession();
   if (!session) return { ok: false, error: "necesita_login" };
   const db = getDb();

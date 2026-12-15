@@ -28,11 +28,16 @@ export default function Header({
   categories,
   session,
   quoteCount,
+  features,
 }: {
   categories: Cat[];
   session: SessionPayload | null;
   quoteCount: number;
+  features?: Partial<Record<string, boolean>>;
 }) {
+  const showQuotes = features?.presupuestos !== false;
+  const showVender = features?.vender_en_dadi !== false;
+  const comprasOnline = features?.compras_online !== false;
   const router = useRouter();
   const pathname = usePathname();
   const [q, setQ] = useState("");
@@ -92,9 +97,11 @@ export default function Header({
             </span>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/vender" className="hover:text-yellow">
-              Vendé en DA-DI
-            </Link>
+            {showVender && (
+              <Link href="/vender" className="hover:text-yellow">
+                Vendé en DA-DI
+              </Link>
+            )}
             <Link href="/login" className="hidden hover:text-yellow sm:inline">
               Acceso vendedores
             </Link>
@@ -134,6 +141,7 @@ export default function Header({
         </form>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          {showQuotes && (
           <Link
             href="/presupuestos"
             className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-yellow/10 hover:text-amber sm:flex"
@@ -146,6 +154,7 @@ export default function Header({
               </span>
             )}
           </Link>
+          )}
 
           {/* User menu */}
           <div className="relative" ref={userRef}>
@@ -178,9 +187,11 @@ export default function Header({
                         <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
                           <Package className="h-4 w-4 text-amber" /> Mis compras
                         </Link>
-                        <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
-                          <ClipboardList className="h-4 w-4 text-amber" /> Mis presupuestos
-                        </Link>
+                        {showQuotes && (
+                          <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
+                            <ClipboardList className="h-4 w-4 text-amber" /> Mis presupuestos
+                          </Link>
+                        )}
                       </>
                     )}
                     <form action="/api/logout" method="post">

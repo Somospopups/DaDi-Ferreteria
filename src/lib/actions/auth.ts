@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "../db";
 import { createSessionCookie, destroySession } from "../auth";
 import type { Role } from "../session";
+import { isFeatureOn } from "../settings";
 
 type UserRow = { id: number; name: string; email: string; password_hash: string; role: Role };
 
@@ -46,6 +47,9 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
 }
 
 export async function registerAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  if (!isFeatureOn("registro_clientes")) {
+    return { error: "El registro de cuentas nuevas está pausado. Escribinos por WhatsApp y te creamos la cuenta." };
+  }
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const phone = String(formData.get("phone") ?? "").trim();

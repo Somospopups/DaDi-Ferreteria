@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { RegisterForm } from "@/components/AuthForm";
+import { isFeatureOn } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Crear cuenta" };
@@ -11,6 +12,18 @@ export default async function RegistroPage({ searchParams }: { searchParams: Pro
   const session = await getSession();
   const next = sp.next ?? "";
   if (session) redirect(next.startsWith("/") ? next : "/cuenta");
+
+  if (!isFeatureOn("registro_clientes")) {
+    return (
+      <div className="container-x flex flex-col items-center py-20 text-center">
+        <h1 className="text-2xl font-extrabold text-gray-900">Registro pausado</h1>
+        <p className="mt-1 max-w-md text-sm text-gray-500">
+          Por ahora no estamos creando cuentas nuevas online. Escribinos por WhatsApp al 3583 404-907.
+        </p>
+        <Link href="/cuenta/ingresar" className="btn-primary mt-5 px-6 py-3">Ya tengo cuenta · Ingresar</Link>
+      </div>
+    );
+  }
 
   return (
     <div className="container-x flex justify-center py-12">

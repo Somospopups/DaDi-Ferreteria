@@ -2,11 +2,13 @@ import Link from "next/link";
 import { CreditCard, Landmark, Banknote, Truck, ShieldCheck, Phone, MapPin, Clock } from "lucide-react";
 import Header from "./Header";
 import { getDb } from "@/lib/db";
+import { getAllFeatures } from "@/lib/settings";
 import { getSession } from "@/lib/auth";
 import { listCategories } from "@/lib/queries";
 
 export default async function StoreChrome({ children }: { children: React.ReactNode }) {
   const session = await getSession();
+  const features = getAllFeatures();
   const categories = listCategories();
   let quoteCount = 0;
   if (session) {
@@ -21,7 +23,7 @@ export default async function StoreChrome({ children }: { children: React.ReactN
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <Header categories={categories} session={session} quoteCount={quoteCount} />
+      <Header categories={categories} session={session} quoteCount={quoteCount} features={features} />
       <main className="flex-1">{children}</main>
 
       {/* Payment strip */}
@@ -59,8 +61,12 @@ export default async function StoreChrome({ children }: { children: React.ReactN
             <ul className="space-y-2 text-sm text-gray-300">
               <li><Link href="/productos" className="hover:text-white">Productos</Link></li>
               <li><Link href="/tiendas" className="hover:text-white">Tiendas oficiales</Link></li>
-              <li><Link href="/presupuestos" className="hover:text-white">Mis presupuestos</Link></li>
-              <li><Link href="/vender" className="hover:text-white">Vendé en DA-DI</Link></li>
+              {features.presupuestos && (
+                <li><Link href="/presupuestos" className="hover:text-white">Mis presupuestos</Link></li>
+              )}
+              {features.vender_en_dadi && (
+                <li><Link href="/vender" className="hover:text-white">Vendé en DA-DI</Link></li>
+              )}
               <li><Link href="/login" className="hover:text-white">Acceso vendedores</Link></li>
             </ul>
           </div>

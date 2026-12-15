@@ -5,9 +5,9 @@ import { useEffect, useState } from "react";
 import { Minus, Plus, Trash2, ShoppingCart, ArrowRight, Truck } from "lucide-react";
 import { readCart, updateQty, removeFromCart, CART_EVENT, cartSubtotal, type CartItem } from "@/lib/cart";
 import { fmtARS, FREE_SHIPPING_FROM, SHIPPING_COST } from "@/lib/format";
-import { ProductThumb } from "./ProductCard";
+import { ProductThumb } from "./ProductThumb";
 
-export default function CartView({ loggedIn }: { loggedIn: boolean }) {
+export default function CartView({ loggedIn, comprasOnline = true }: { loggedIn: boolean; comprasOnline?: boolean }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -125,9 +125,15 @@ export default function CartView({ loggedIn }: { loggedIn: boolean }) {
               </p>
             )}
 
-            <Link href={loggedIn ? "/checkout" : "/cuenta/ingresar?next=/checkout"} className="btn-primary mt-4 w-full py-3 text-base">
-              {loggedIn ? "Iniciar compra" : "Ingresá para comprar"} <ArrowRight className="h-4 w-4" />
-            </Link>
+            {comprasOnline ? (
+              <Link href={loggedIn ? "/checkout" : "/cuenta/ingresar?next=/checkout"} className="btn-primary mt-4 w-full py-3 text-base">
+                {loggedIn ? "Iniciar compra" : "Ingresá para comprar"} <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <p className="mt-4 rounded-lg bg-yellow/25 p-3 text-center text-sm font-bold text-ink">
+                Compras online pausadas · Escribinos al WhatsApp 3583 404-907
+              </p>
+            )}
             <Link href="/productos" className="btn-ghost mt-2 w-full">Seguir comprando</Link>
           </div>
           <p className="px-1 text-xs text-gray-400">

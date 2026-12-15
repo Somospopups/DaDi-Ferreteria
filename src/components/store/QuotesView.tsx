@@ -7,7 +7,7 @@ import { ClipboardList, Trash2, Send, Minus, Plus, ArrowLeft, Loader2, CheckCirc
 import { readCart, updateQty, removeFromCart, CART_EVENT, cartSubtotal, cartCount, type CartItem } from "@/lib/cart";
 import { fmtARS, fmtDate } from "@/lib/format";
 import { updateQuoteItemAction, requestQuoteAction } from "@/lib/actions/orders";
-import { ProductThumb } from "./ProductCard";
+import { ProductThumb } from "./ProductThumb";
 
 type Quote = { id: number; user_id: number; name: string; status: string; created_at: string };
 type QuoteItem = { id: number; quote_id: number; product_id: number; quantity: number; p_name: string; p_slug: string; p_price: number; p_unit: string; p_image: string | null; store_name: string | null; store_slug: string | null; store_color: string | null };
