@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  IdCard, MessageCircle, Phone, MapPin, ClipboardList, Truck, ReceiptText, FileText, Undo2, StickyNote,
+  IdCard, MessageCircle, Phone, MapPin, ClipboardList, Truck, ReceiptText, FileText, FileX, StickyNote,
   Check, X, Loader2, Trash2, Plus, Wallet, ChevronRight, Pencil, AlertCircle, ShoppingBag,
   FileMinus2, ArrowLeft,
 } from "lucide-react";
@@ -439,7 +439,7 @@ export default function CustomerFicha({
     { key: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, tile: "t-white", badge: pending.remitos },
     { key: "facturas", label: "Facturación ARCA", icon: <ReceiptText className="h-[17px] w-[17px]" />, tile: "t-yellow", badge: pending.facturas },
     { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.negro },
-    { key: "nc", label: "Notas de crédito", icon: <Undo2 className="h-[17px] w-[17px]" />, tile: "t-rose", badge: pending.nc },
+    { key: "nc", label: "Notas de crédito", icon: <FileX className="h-[17px] w-[17px]" />, tile: "t-rose", badge: pending.nc },
     { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[17px] w-[17px]" />, tile: "t-bone", badge: pending.notas, badgeTone: "info" },
   ];
   // v28: sin la función "facturación" se ocultan los paneles de factura (ARCA, en negro y NC)
@@ -1131,12 +1131,12 @@ export default function CustomerFicha({
                 </div>
               )}
               {credits.length === 0 ? (
-                <Empty icon={<Undo2 className="h-5 w-5" />} title="Sin notas de crédito" sub="Este cliente no tiene notas de crédito por ahora." />
+                <Empty icon={<FileX className="h-5 w-5" />} title="Sin notas de crédito" sub="Este cliente no tiene notas de crédito por ahora." />
               ) : (
                 <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100">
                   {credits.map((c: FichaCredit) => (
                     <div key={c.id} className="flex items-center gap-3 px-3.5 py-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50"><Undo2 className="h-4 w-4 text-rose-600" /></span>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50"><FileX className="h-4 w-4 text-rose-600" /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-bold text-gray-800">
                           {c.number} {c.order_id ? `· Pedido #${c.order_id}` : ""}

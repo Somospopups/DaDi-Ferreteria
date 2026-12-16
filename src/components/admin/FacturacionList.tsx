@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ReceiptText, Search, X, ShieldCheck, Clock, Ban, ChevronRight, BadgeDollarSign } from "lucide-react";
+import { ReceiptText, Search, X, ShieldCheck, Clock, Ban, ChevronRight, BadgeDollarSign, FileX } from "lucide-react";
 import { fmtARS } from "@/lib/format";
 
 export type FactDoc = {
@@ -163,7 +163,7 @@ export default function FacturacionList({ docs }: { docs: FactDoc[] }) {
                 <Link key={`${d.kind}-${d.id}`} href={href} className="flex flex-wrap items-center gap-2 px-4 py-3 transition hover:bg-gray-50/70 sm:flex-nowrap">
                   <span className="w-28 shrink-0">
                     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${badge}`}>
-                      {d.kind === "nota_credito" ? <BadgeDollarSign className="h-3 w-3" /> : d.estado === "emitida" ? <ShieldCheck className="h-3 w-3" /> : d.estado === "anulada" ? <Ban className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                      {d.kind === "nota_credito" ? <FileX className="h-3 w-3" /> : d.estado === "emitida" ? <ShieldCheck className="h-3 w-3" /> : d.estado === "anulada" ? <Ban className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
                       {d.titulo}
                     </span>
                   </span>
