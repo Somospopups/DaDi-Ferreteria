@@ -13,6 +13,10 @@ import type {
   FichaDelivery,
   FichaInvoice,
 } from "../customer-types";
+import { getComprobanteFactura, getComprobanteNotaCredito } from "../comprobante";
+import type { ComprobanteFull } from "../comprobante";
+import { getOrderWithItems } from "../queries";
+import type { OrderRow, OrderItemRow } from "../queries";
 
 export type CrmResult = { ok: boolean; error?: string; id?: number };
 
@@ -453,4 +457,30 @@ export async function getCustomerFichaAction(
     })),
   };
   return { ok: true, data };
+}
+
+
+/** Comprobante completo (factura o nota de crédito) para verlo dentro de la ficha */
+export async function getComprobanteAction(
+  kind: "factura" | "nota_credito",
+  id: number
+): Promise<{ ok: true; c: ComprobanteFull } | { ok: false; error: string }> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const num = Number(id);
+  if (!Number.isInteger(num) || num <= 0) return { ok: false, error: "Comprobante inválido." };
+  const c = kind === "nota_credito" ? await getComprobanteNotaCredito(num) : await getComprobanteFactura(num);
+  if (!c) return { ok: false, error: "El comprobante no existe." };
+  return { ok: true, c };
+}
+
+/** Pedido con sus ítems, para verlo dentro de la ficha del cliente */
+export async function getOrderDetailAction(
+  orderId: number
+): Promise<{ ok: true; order: OrderRow; items: OrderItemRow[] } | { ok: false; error: string }> {
+  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  const num = Number(orderId);
+  if (!Number.isInteger(num) || num <= 0) return { ok: false, error: "Pedido inválido." };
+  const data = getOrderWithItems(num);
+  if (!data) return { ok: false, error: "El pedido no existe." };
+  return { ok: true, order: data.order, items: data.items };
 }

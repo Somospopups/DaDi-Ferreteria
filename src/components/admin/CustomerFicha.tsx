@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   IdCard, MessageCircle, Phone, MapPin, ClipboardList, Truck, ReceiptText, FileText, Undo2, StickyNote,
   Check, X, Loader2, Trash2, Plus, Wallet, ChevronRight, Pencil, AlertCircle, ExternalLink, ShoppingBag,
-  FileMinus2,
+  FileMinus2, ArrowLeft,
 } from "lucide-react";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { formatCuit, cuitDigits } from "@/lib/cuit";
@@ -28,7 +27,9 @@ import {
   emitInvoiceAction,
 } from "@/lib/actions/customers";
 import { CONDICION_IVA_OPTIONS } from "@/lib/arca-fe-types";
-import type { CustomerFichaData, FichaCredit, FichaDelivery, FichaInvoice, FichaOrder } from "@/lib/customer-types";
+import type { CustomerFichaData, FichaCredit, FichaDelivery, FichaInvoice, FichaOrder, FichaSubView } from "@/lib/customer-types";
+import ComprobanteInline from "./ComprobanteInline";
+import PedidoInline from "./PedidoInline";
 
 type PanelKey = "datos" | "wa" | "tel" | "dir" | "pedidos" | "remitos" | "facturas" | "negro" | "nc" | "notas";
 
@@ -51,18 +52,25 @@ function fmtTel(phone: string) {
   return d.length >= 8 ? "+" + d : phone;
 }
 
-export default function CustomerFichaModal({
-  userId, anchorId, onClose,
+export default function CustomerFicha({
+  userId, initialSub, onClose,
 }: {
   userId: number;
-  anchorId: string;
+  initialSub: FichaSubView | null;
   onClose: () => void;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [data, setData] = useState<CustomerFichaData | null>(null);
   const [loadErr, setLoadErr] = useState("");
-  const [panel, setPanel] = useState<PanelKey>("datos");
+  const [panel, setPanel] = useState<PanelKey>(
+    initialSub ? (initialSub.kind === "pedido" ? "pedidos" : initialSub.kind === "nc" ? "nc" : "facturas") : "datos"
+  );
+  const [sub, setSub] = useState<(FichaSubView & { from: PanelKey }) | null>(
+    initialSub
+      ? { ...initialSub, from: initialSub.kind === "pedido" ? "pedidos" : initialSub.kind === "nc" ? "nc" : "facturas" }
+      : null
+  );
   const [err, setErr] = useState("");
   const [okMsg, setOkMsg] = useState("");
 
@@ -92,13 +100,6 @@ export default function CustomerFichaModal({
   const [creditOrder, setCreditOrder] = useState("");
   const [noteText, setNoteText] = useState("");
 
-  // ventana
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const animating = useRef(false);
-  const closing = useRef(false);
-  const loaded = useRef(false);
-
   function flash(msg: string) {
     setOkMsg(msg);
     window.setTimeout(() => setOkMsg(""), 2600);
@@ -115,85 +116,6 @@ export default function CustomerFichaModal({
   useEffect(() => {
     reload();
   }, [reload]);
-
-  // ---------- animación de apertura: crece desde el renglón ----------
-  useLayoutEffect(() => {
-    if (!data || loaded.current) return;
-    loaded.current = true;
-    const sheet = sheetRef.current, overlay = overlayRef.current;
-    if (!sheet || !overlay) return;
-    const row = document.getElementById(anchorId);
-    const r = row ? row.getBoundingClientRect() : null;
-
-    overlay.style.background = "rgba(20,17,12,0)";
-    sheet.style.transition = "none";
-    sheet.style.transform = "none";
-    sheet.style.opacity = "1";
-    const m = sheet.getBoundingClientRect();
-    if (r) {
-      const dx = (r.left + r.width / 2) - (m.left + m.width / 2);
-      const dy = (r.top + r.height / 2) - (m.top + m.height / 2);
-      const sx = Math.max(0.16, Math.min(1, r.width / m.width));
-      const sy = Math.max(0.05, Math.min(1, r.height / m.height));
-      sheet.style.transformOrigin = "50% 50%";
-      sheet.style.transform = `translate(${dx}px,${dy}px) scale(${sx},${sy})`;
-      sheet.style.opacity = "0";
-    } else {
-      sheet.style.transform = "scale(.92)";
-      sheet.style.opacity = "0";
-    }
-    animating.current = true;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        overlay.style.transition = "background .3s ease";
-        overlay.style.background = "rgba(20,17,12,.46)";
-        overlay.style.backdropFilter = "blur(7px) saturate(1.05)";
-        overlay.style.setProperty("-webkit-backdrop-filter", "blur(7px) saturate(1.05)");
-        sheet.style.transition = "transform .6s cubic-bezier(.2,1.14,.3,1), opacity .3s ease";
-        sheet.style.transform = "translate(0,0) scale(1)";
-        sheet.style.opacity = "1";
-        window.setTimeout(() => { animating.current = false; }, 620);
-      });
-    });
-  }, [data, anchorId]);
-
-  // ---------- cierre: vuelve al renglón ----------
-  const close = useCallback(() => {
-    if (closing.current) return;
-    closing.current = true;
-    const sheet = sheetRef.current, overlay = overlayRef.current;
-    const row = document.getElementById(anchorId);
-    if (!sheet || !overlay) { onClose(); return; }
-    overlay.style.transition = "background .36s ease";
-    overlay.style.background = "rgba(20,17,12,0)";
-    overlay.style.backdropFilter = "blur(0px)";
-    overlay.style.setProperty("-webkit-backdrop-filter", "blur(0px)");
-    const m = sheet.getBoundingClientRect();
-    const r = row ? row.getBoundingClientRect() : null;
-    if (r) {
-      const dx = (r.left + r.width / 2) - (m.left + m.width / 2);
-      const dy = (r.top + r.height / 2) - (m.top + m.height / 2);
-      const sx = Math.max(0.16, Math.min(1, r.width / m.width));
-      const sy = Math.max(0.05, Math.min(1, r.height / m.height));
-      sheet.style.transition = "transform .42s cubic-bezier(.5,0,.75,.4), opacity .36s ease";
-      sheet.style.transform = `translate(${dx}px,${dy}px) scale(${sx},${sy})`;
-    } else {
-      sheet.style.transition = "transform .36s ease, opacity .3s ease";
-      sheet.style.transform = "scale(.94)";
-    }
-    sheet.style.opacity = "0";
-    window.setTimeout(onClose, 430);
-  }, [anchorId, onClose]);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) { if (e.key === "Escape") close(); }
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [close]);
 
   // ---------- dock estilo macOS ----------
   const dockRef = useRef<HTMLDivElement>(null);
@@ -215,12 +137,37 @@ export default function CustomerFichaModal({
     for (const it of dockItems()) { it.style.transform = ""; it.style.setProperty("--k", "1"); }
   }
 
+  // ---------- navegación interna (todo dentro de la misma pantalla) ----------
+  const panelLabel = (k: PanelKey) => PANELS.find((p) => p.key === k)?.label ?? "la ficha";
+  function openSub(kind: FichaSubView["kind"], id: number, from: PanelKey) {
+    setErr("");
+    setFactChoice(false);
+    setToast(null);
+    setSub({ kind, id, from });
+    router.replace(`/admin/clientes?ficha=${userId}&ver=${kind}-${id}`, { scroll: false });
+  }
+  function backToPanel() {
+    const from = sub?.from ?? panel;
+    setSub(null);
+    setPanel(from);
+    router.replace(`/admin/clientes?ficha=${userId}`, { scroll: false });
+    void reload();
+    router.refresh();
+  }
+  function closeFicha() {
+    onClose();
+  }
+
   // ---------- acciones (server actions) ----------
   function go(key: PanelKey) {
     setErr("");
     setFactChoice(false);
     setToast(null);
     setPanel(key);
+    if (sub) {
+      setSub(null);
+      router.replace(`/admin/clientes?ficha=${userId}`, { scroll: false });
+    }
   }
 
   function run(fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void, msg?: string) {
@@ -237,16 +184,9 @@ export default function CustomerFichaModal({
 
   if (!data) {
     return (
-      <div
-        ref={overlayRef}
-        style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(20,17,12,.35)", backdropFilter: "blur(4px)" }}
-      >
-        <div className="flex items-center gap-2 rounded-xl bg-white px-5 py-4 text-sm font-bold text-gray-700 shadow-2xl">
-          {loadErr ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {loadErr}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando ficha…</>}
-          {loadErr && (
-            <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Cerrar</button>
-          )}
-        </div>
+      <div className="card flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700" data-testid="ficha-loading">
+        {loadErr ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {loadErr}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando ficha…</>}
+        <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Volver al listado</button>
       </div>
     );
   }
@@ -434,59 +374,96 @@ export default function CustomerFichaModal({
     return null;
   };
 
-  const title = `Ficha del cliente — ${customer.name}`;
-
   return (
-    <div
-      ref={overlayRef}
-      data-testid="ficha-overlay"
-      style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "rgba(20,17,12,0)" }}
-      onMouseDown={(e) => { if (e.target === overlayRef.current) close(); }}
-    >
-      <div
-        ref={sheetRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        data-testid="ficha-sheet"
-        className="flex max-h-[calc(100vh-40px)] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl bg-white will-change-transform"
-        style={{ boxShadow: "0 40px 90px -24px rgba(0,0,0,.5), 0 14px 32px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.06)" }}
-      >
-        {/* barra tipo macOS */}
-        <div className="relative flex h-[42px] shrink-0 items-center border-b border-[#e2ded5] bg-gradient-to-b from-[#f8f7f5] to-[#efece6] px-3.5">
-          <div className="relative z-10 flex gap-2">
-            <button type="button" onClick={close} aria-label="Cerrar" data-testid="ficha-close" title="Cerrar"
-              className="h-3 w-3 rounded-full bg-[#ff5f57] transition hover:bg-[#e0443c]" />
-            <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
-            <span className="h-3 w-3 rounded-full bg-[#28c840]" />
-          </div>
-          <div className="pointer-events-none absolute left-0 right-0 truncate px-[90px] text-center text-[12.5px] font-bold text-gray-500">
-            {title}
-          </div>
-        </div>
-
-        {/* DOCK con todo lo del cliente */}
-        <div className="shrink-0 overflow-x-auto bg-gradient-to-b from-[#fbfaf8] to-white px-4 pb-3 pt-[58px] sm:overflow-visible">
-          <div
-            ref={dockRef}
-            data-testid="ficha-dock"
-            onMouseMove={onDockMove}
-            onMouseLeave={onDockLeave}
-            className="mx-auto flex w-max max-w-full items-end gap-[9px] overflow-visible rounded-[22px] border border-black/10 bg-white/60 px-3 pb-[9px] pt-2 backdrop-blur-xl"
-            style={{ boxShadow: "0 12px 30px -14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.8)" }}
+    <div className="card overflow-visible" data-testid="ficha" id="ficha-cliente">
+      {/* cabecera de la ficha (en la misma pantalla) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={closeFicha}
+            data-testid="ficha-close"
+            title="Volver al listado de clientes"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 transition hover:border-amber hover:text-amber"
           >
-            {PANELS.slice(0, 4).map((p) => (
-              <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={panel === p.key} onPick={() => go(p.key)} />
-            ))}
-            <span className="mb-[5px] h-9 w-px shrink-0 bg-black/15" />
-            {PANELS.slice(4).map((p) => (
-              <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={panel === p.key} onPick={() => go(p.key)} />
-            ))}
+            <ArrowLeft className="h-3.5 w-3.5" /> Volver al listado
+          </button>
+          <div className="min-w-0">
+            <h3 className="truncate text-base font-extrabold leading-tight text-gray-900" data-testid="ficha-title">{customer.name}</h3>
+            <p className="truncate text-[11.5px] font-semibold text-gray-400">Ficha del cliente · todo lo suyo queda acá adentro</p>
           </div>
         </div>
+        <div className="hidden items-center gap-2 sm:flex">
+          {customer.cuit && (
+            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600">CUIT {customer.cuit}</span>
+          )}
+          {ivaLabel && (
+            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600">{ivaLabel}</span>
+          )}
+        </div>
+      </div>
 
-        {/* panel activo */}
-        <div className="min-h-[340px] grow overflow-y-auto px-[22px] pb-[22px] pt-1" data-testid="ficha-panel">
+      {/* DOCK con todo lo del cliente */}
+      <div className="shrink-0 overflow-x-auto bg-gradient-to-b from-[#fbfaf8] to-white px-4 pb-3 pt-[58px] sm:overflow-visible">
+        <div
+          ref={dockRef}
+          data-testid="ficha-dock"
+          onMouseMove={onDockMove}
+          onMouseLeave={onDockLeave}
+          className="mx-auto flex w-max max-w-full items-end gap-[9px] overflow-visible rounded-[22px] border border-black/10 bg-white/60 px-3 pb-[9px] pt-2 backdrop-blur-xl"
+          style={{ boxShadow: "0 12px 30px -14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.8)" }}
+        >
+          {PANELS.slice(0, 4).map((p) => (
+            <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={!sub && panel === p.key} onPick={() => go(p.key)} />
+          ))}
+          <span className="mb-[5px] h-9 w-px shrink-0 bg-black/15" />
+          {PANELS.slice(4).map((p) => (
+            <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={!sub && panel === p.key} onPick={() => go(p.key)} />
+          ))}
+        </div>
+      </div>
+
+        {/* panel activo (o el comprobante / pedido abierto adentro) */}
+        <div className="min-h-[340px] px-[16px] pb-[22px] pt-1 sm:px-[22px]">
+          {sub ? (
+            <>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={backToPanel}
+                  data-testid="ficha-back"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 transition hover:border-amber hover:text-amber"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" /> Volver a {panelLabel(sub.from)}
+                </button>
+                <span className="text-[11px] font-semibold text-gray-400">Viendo dentro de la ficha de {customer.name}</span>
+              </div>
+              {okMsg && (
+                <p className="mb-2 rounded-lg bg-brand-light px-3 py-1.5 text-xs font-bold text-brand-dark">{okMsg}</p>
+              )}
+              {err && (
+                <p className="mb-2 flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {err}
+                </p>
+              )}
+              <div data-testid="ficha-sub">
+                {sub.kind === "pedido" ? (
+                  <PedidoInline orderId={sub.id} />
+                ) : (
+                  <ComprobanteInline
+                    key={`${sub.kind}-${sub.id}`}
+                    kind={sub.kind === "nc" ? "nota_credito" : "factura"}
+                    id={sub.id}
+                    customer={{ id: customer.id, name: customer.name, email: customer.email, phone: customer.phone }}
+                    onOpenSub={(k, i) => openSub(k, i, sub.from)}
+                    onChanged={async () => { await reload(); router.refresh(); }}
+                    onAfterAnular={(ncId) => openSub("nc", ncId, sub.from)}
+                  />
+                )}
+              </div>
+            </>
+          ) : (
+          <div className="min-h-[300px]" data-testid="ficha-panel">
           {okMsg && (
             <p className="mb-2 rounded-lg bg-brand-light px-3 py-1.5 text-xs font-bold text-brand-dark">{okMsg}</p>
           )}
@@ -512,10 +489,10 @@ export default function CustomerFichaModal({
                   </a>
                 ) : null}
                 {toast.invId ? (
-                  <Link href={`/admin/clientes/${customer.id}/facturas/${toast.invId}`} onClick={close}
+                  <button type="button" onClick={() => { const inv = toast.invId ?? 0; setToast(null); if (inv) openSub("factura", inv, "remitos"); }}
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-extrabold transition ${toast.kind === "err" ? "border border-rose-300 bg-white text-rose-700 hover:border-rose-500" : "border border-white/20 text-white hover:bg-white/10"}`}>
                     <ReceiptText className="h-3.5 w-3.5" /> Ver factura
-                  </Link>
+                  </button>
                 ) : null}
                 <button onClick={() => setToast(null)} title="Cerrar aviso" className={`rounded p-1.5 ${toast.kind === "err" ? "text-rose-400 hover:text-rose-700" : "text-gray-500 hover:text-white"}`}>
                   <X className="h-3.5 w-3.5" />
@@ -621,7 +598,14 @@ export default function CustomerFichaModal({
                   <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-rose-700">
                     ¿Seguro? Solo se puede si no tiene pedidos.
                     <button
-                      onClick={() => run(() => deleteCustomerAction(customer.id), () => { close(); router.push("/admin/clientes"); })}
+                      onClick={() => {
+                        setErr("");
+                        startTransition(async () => {
+                          const res = await deleteCustomerAction(customer.id);
+                          if (!res.ok) { setErr(res.error ?? "No se pudo eliminar el cliente."); return; }
+                          onClose();
+                        });
+                      }}
                       className="rounded bg-rose-600 px-2.5 py-1 font-bold text-white hover:bg-rose-700"
                     >Sí, eliminar</button>
                     <button onClick={() => setConfirmDel(false)} className="rounded border border-gray-300 px-2.5 py-1 font-bold text-gray-600">No</button>
@@ -722,7 +706,7 @@ export default function CustomerFichaModal({
                     const cancelado = o.status === "cancelado";
                     return (
                       <div key={o.id} className="flex flex-wrap items-center gap-2 px-3.5 py-3 transition hover:bg-bone/40 sm:flex-nowrap">
-                        <Link href={`/admin/orders/${o.id}`} className="flex min-w-0 flex-1 items-center gap-3" onClick={close}>
+                        <button type="button" onClick={() => openSub("pedido", o.id, "pedidos")} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                           <span className="min-w-0 flex-1">
                             <span className="block text-sm font-extrabold text-gray-900">#{o.id} <span className="font-semibold text-gray-500">· {fmtDate(o.created_at)}</span></span>
                             <span className="block truncate text-xs text-gray-500">
@@ -734,7 +718,7 @@ export default function CustomerFichaModal({
                             {ORDER_STATUS_LABEL[o.status as OrderStatus] ?? o.status}
                           </span>
                           <span className="whitespace-nowrap text-sm font-extrabold text-gray-900">{fmtARS(o.total)}</span>
-                        </Link>
+                        </button>
                         {!cancelado && (
                           <button
                             onClick={() => run(() => setOrderPaidAction(customer.id, o.id, !o.paid))}
@@ -749,9 +733,9 @@ export default function CustomerFichaModal({
                             {o.paid ? "Cobrado" : "Sin cobrar"}
                           </button>
                         )}
-                        <Link href={`/admin/orders/${o.id}`} onClick={close} className="shrink-0 rounded p-1 text-gray-300 hover:text-amber" title="Ver pedido">
+                        <button type="button" onClick={() => openSub("pedido", o.id, "pedidos")} className="shrink-0 rounded p-1 text-gray-300 hover:text-amber" title="Ver pedido">
                           <ChevronRight className="h-4 w-4" />
-                        </Link>
+                        </button>
                       </div>
                     );
                   })}
@@ -830,9 +814,9 @@ export default function CustomerFichaModal({
                           <span className="block truncate text-xs text-gray-500">
                             {fmtDate(d.created_at)} · {d.description ?? "—"}
                             {inv && (
-                              <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} onClick={(e) => { e.stopPropagation(); close(); }} className="ml-2 inline-flex items-center gap-1 rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-bold text-brand-dark hover:underline">
+                              <button type="button" onClick={(e) => { e.stopPropagation(); openSub("factura", inv.id, "remitos"); }} className="ml-2 inline-flex items-center gap-1 rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-bold text-brand-dark hover:underline">
                                 <ReceiptText className="h-3 w-3" /> en {inv.number}
-                              </Link>
+                              </button>
                             )}
                           </span>
                         </span>
@@ -966,16 +950,16 @@ export default function CustomerFichaModal({
                           {anulada ? levelChip("anulada") : <span className="rounded-full bg-[#e8f0fe] px-2 py-0.5 text-[10px] font-extrabold text-[#1d4ed8]">ARCA · CAE ✓</span>}
                           <span className="text-[10px] font-semibold text-gray-400">CAE {inv.cae}</span>
                         </span>
-                        <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} onClick={close} className="btn shrink-0 gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
+                        <button type="button" onClick={() => openSub("factura", inv.id, "facturas")} className="btn shrink-0 gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
                           <ReceiptText className="h-3.5 w-3.5" /> Ver
-                        </Link>
+                        </button>
                       </div>
                     );
                   })}
                 </div>
               )}
               <p className="mt-2.5 text-[11px] text-gray-400">
-                Desde «Ver» podés bajar el PDF A4 o el ticket de 80 mm, compartir por WhatsApp y anular con nota de crédito.
+                «Ver» abre la factura acá mismo: podés bajar el PDF A4 o el ticket de 80 mm, compartir por WhatsApp y anular con nota de crédito.
               </p>
             </section>
           )}
@@ -1012,9 +996,9 @@ export default function CustomerFichaModal({
                         {emitBusy === inv.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ReceiptText className="h-3.5 w-3.5" />}
                         Pasar a ARCA
                       </button>
-                      <Link href={`/admin/clientes/${customer.id}/facturas/${inv.id}`} onClick={close} className="btn shrink-0 gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
+                      <button type="button" onClick={() => openSub("factura", inv.id, "negro")} className="btn shrink-0 gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
                         <ReceiptText className="h-3.5 w-3.5" /> Ver
-                      </Link>
+                      </button>
                       {confirmInv === inv.id ? (
                         <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-rose-700">
                           ¿Eliminar?
@@ -1031,7 +1015,7 @@ export default function CustomerFichaModal({
                 </div>
               )}
               <p className="mt-2.5 text-[11px] text-gray-400">
-                «Pasar a ARCA» emite esta factura interna como factura electrónica real (con CAE) y pasa al panel «Facturación ARCA». Una factura ya emitida no se puede eliminar.
+                «Pasar a ARCA» emite esta factura interna como factura electrónica real (con CAE) y pasa al panel «Facturación ARCA». «Ver» la abre acá mismo. Una factura ya emitida no se puede eliminar.
               </p>
             </section>
           )}
@@ -1080,18 +1064,18 @@ export default function CustomerFichaModal({
                         <span className="block text-sm font-bold text-gray-800">
                           {c.number} {c.order_id ? `· Pedido #${c.order_id}` : ""}
                           {c.cae && (
-                            <Link href={`/admin/clientes/${customer.id}/notas-credito/${c.id}`} onClick={close} className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:underline">
+                            <button type="button" onClick={() => openSub("nc", c.id, "nc")} className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:underline">
                               NC electrónica · ver comprobante
-                            </Link>
+                            </button>
                           )}
                         </span>
                         <span className="block truncate text-xs text-gray-500">{c.reason ?? "—"} · {fmtDate(c.created_at)}</span>
                       </span>
                       <span className="text-sm font-extrabold text-rose-600">−{fmtARS(c.amount)}</span>
                       {c.cae ? (
-                        <Link href={`/admin/clientes/${customer.id}/notas-credito/${c.id}`} onClick={close} title="Ver nota de crédito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
+                        <button type="button" onClick={() => openSub("nc", c.id, "nc")} title="Ver nota de crédito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
                           <FileText className="h-4 w-4" />
-                        </Link>
+                        </button>
                       ) : (
                         <button onClick={() => run(() => deleteCreditNoteAction(customer.id, c.id))} title="Eliminar nota" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
                           <Trash2 className="h-4 w-4" />
@@ -1148,8 +1132,9 @@ export default function CustomerFichaModal({
               )}
             </section>
           )}
+          </div>
+          )}
         </div>
-      </div>
     </div>
   );
 }

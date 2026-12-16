@@ -15,6 +15,13 @@ export type ComprobanteFull = ComprobanteData & {
   cae: string | null;
   /** Motivo de la nota de crédito (null en facturas) */
   motivo: string | null;
+  /** Tipo de comprobante AFIP (1=A, 6=B, 11=C / 3=NC A, 8=NC B, 13=NC C) */
+  cbteTipo: number | null;
+  /** En facturas anuladas: id de la NC que la anula */
+  anuladaPorId: number | null;
+  /** En notas de crédito: factura que anula (si corresponde) */
+  facturaId: number | null;
+  facturaNumero: string | null;
 };
 
 /** Arma los datos de una factura (por id) lista para pantalla/PDF. null si no existe. */
@@ -86,6 +93,10 @@ export async function getComprobanteFactura(invoiceId: number, opts?: { userId?:
       : `Comprobante interno de agrupación de remitos de DA-DI Ferretería (${items.length} remito${items.length > 1 ? "s" : ""}). Todavía no fue emitido en ARCA.`,
     anuladaPor,
     motivo: null,
+    cbteTipo: inv.cbte_tipo,
+    anuladaPorId: inv.anulada_por,
+    facturaId: null,
+    facturaNumero: null,
   };
 }
 
@@ -161,5 +172,9 @@ export async function getComprobanteNotaCredito(creditId: number, opts?: { userI
       : `Nota de crédito interna de DA-DI Ferretería${c.reason ? ` · ${c.reason}` : ""}.`,
     anuladaPor: null,
     motivo: c.reason ?? (facturaNum ? `Anula la factura ${facturaNum}` : null),
+    cbteTipo: c.cbte_tipo,
+    anuladaPorId: null,
+    facturaId: c.factura_id,
+    facturaNumero: facturaNum,
   };
 }

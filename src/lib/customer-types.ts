@@ -1,5 +1,24 @@
 /** Tipos compartidos de la ficha de cliente (cliente + servidor) */
 
+export type CustomerRow = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  city: string | null;
+  cuit: string | null;
+  created_at: string;
+  orders_count: number;
+  orders_total: number;
+  last_order: string | null;
+  notes_count: number;
+  debt_total: number;
+  debt_count: number;
+};
+
+/** Vista interna de la ficha (se muestra dentro de la misma pantalla) */
+export type FichaSubView = { kind: "factura" | "nc" | "pedido"; id: number };
+
 export type FichaCustomer = {
   id: number;
   name: string;

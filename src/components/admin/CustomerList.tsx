@@ -2,25 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Phone, MessageCircle, Search, Wallet, X, Users, MapPin, ShoppingBag, StickyNote, Check } from "lucide-react";
-import { fmtARS } from "@/lib/format";
-import CustomerFichaModal from "./CustomerFichaModal";
+import { Phone, MessageCircle, Search, Wallet, X, Users, Check, MessageSquare } from "lucide-react";
+import { fmtARS, fmtDate } from "@/lib/format";
+import CustomerFicha from "./CustomerFicha";
+import type { CustomerRow, FichaSubView } from "@/lib/customer-types";
 
-export type CustomerRow = {
-  id: number;
-  name: string;
-  email: string;
-  phone: string | null;
-  city: string | null;
-  cuit: string | null;
-  created_at: string;
-  orders_count: number;
-  orders_total: number;
-  last_order: string | null;
-  notes_count: number;
-  debt_total: number;
-  debt_count: number;
-};
+export type { CustomerRow };
 
 type Filter = "todos" | "deuda" | "aldia";
 
@@ -39,22 +26,27 @@ function norm(s: string) {
     .toLowerCase();
 }
 
+function parseVer(ver: string | null): FichaSubView | null {
+  if (!ver) return null;
+  const m = /^(factura|nc|pedido)-(\d+)$/.exec(ver);
+  if (!m) return null;
+  return { kind: m[1] as FichaSubView["kind"], id: Number(m[2]) };
+}
+
 export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
   const router = useRouter();
   const sp = useSearchParams();
   const fichaParam = Number(sp.get("ficha"));
+  const verParam = parseVer(sp.get("ver"));
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("todos");
   const [openId, setOpenId] = useState<number | null>(
     Number.isInteger(fichaParam) && fichaParam > 0 ? fichaParam : null
   );
+
   useEffect(() => {
     if (Number.isInteger(fichaParam) && fichaParam > 0) setOpenId(fichaParam);
   }, [fichaParam]);
-  function closeFicha() {
-    setOpenId(null);
-    if (sp.get("ficha")) router.replace("/admin/clientes");
-  }
 
   const conDeuda = rows.filter((r) => r.debt_total > 0).length;
   const alDia = rows.length - conDeuda;
@@ -75,6 +67,26 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
       return false;
     });
   }, [rows, q, filter]);
+
+  function openFicha(id: number) {
+    setOpenId(id);
+    router.push(`/admin/clientes?ficha=${id}`, { scroll: false });
+  }
+  function closeFicha() {
+    setOpenId(null);
+    router.replace("/admin/clientes");
+  }
+
+  // ============ FICHA (en la misma pantalla, sin pop-up) ============
+  if (openId !== null) {
+    return (
+      <CustomerFicha
+        userId={openId}
+        initialSub={openId === fichaParam ? verParam : null}
+        onClose={closeFicha}
+      />
+    );
+  }
 
   const CHIPS: { key: Filter; label: string; count: number }[] = [
     { key: "todos", label: "Todos", count: rows.length },
@@ -165,127 +177,114 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
           </button>
         </div>
       ) : (
+        /* ====== Listado con el mismo estilo que la pantalla «Usuarios» ====== */
         <div className="card overflow-hidden">
-          {/* encabezado de columnas (escritorio) */}
-          <div className="hidden items-center gap-3 border-b border-gray-100 bg-bone/70 px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 sm:flex">
-            <span className="min-w-0 flex-1">Cliente</span>
-            <span className="w-[52px] text-center">Compras</span>
-            <span className="w-[104px] text-right">Total</span>
-            <span className="w-[168px]">Cuenta</span>
-            <span className="w-[104px]">Notas</span>
-            <span className="w-[186px] text-right">Acciones</span>
-          </div>
-
-          <div className="divide-y divide-gray-100">
-            {visible.map((c) => {
-              const wa = waLink(c.phone);
-              return (
-                <div
-                  key={c.id}
-                  id={`cli-row-${c.id}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setOpenId(c.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(c.id); }
-                  }}
-                  className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition hover:bg-bone/60 sm:flex-nowrap"
-                >
-                  {/* Cliente */}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-bold text-gray-900">{c.name}</span>
-                    {c.city && (
-                      <span className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
-                        <MapPin className="h-3 w-3 shrink-0 text-gray-400" /> <span className="truncate">{c.city}</span>
-                      </span>
-                    )}
-                  </span>
-
-                  {/* Compras */}
-                  <span className="flex w-[52px] shrink-0 items-center justify-center gap-1 text-sm font-extrabold text-gray-800">
-                    <ShoppingBag className="h-3.5 w-3.5 text-gray-400" /> {c.orders_count}
-                  </span>
-
-                  {/* Total */}
-                  <span className="w-[104px] shrink-0 whitespace-nowrap text-right text-[15px] font-extrabold tabular-nums text-gray-900">
-                    {fmtARS(c.orders_total)}
-                  </span>
-
-                  {/* Cuenta */}
-                  <span className="w-[168px] shrink-0">
-                    {c.debt_total > 0 ? (
-                      <>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-extrabold text-rose-700">
-                          <Wallet className="h-3 w-3" /> Debe {fmtARS(c.debt_total)}
-                        </span>
-                        <span className="mt-1 block pl-1 text-[10.5px] text-rose-400">
-                          {c.debt_count} pedido{c.debt_count > 1 ? "s" : ""} sin cobrar
-                        </span>
-                      </>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-extrabold text-brand-dark">
-                        <Check className="h-3 w-3" /> Al día
-                      </span>
-                    )}
-                  </span>
-
-                  {/* Notas */}
-                  <span className="w-[104px] shrink-0 whitespace-nowrap text-[11.5px] font-bold text-amber">
-                    {c.notes_count > 0 ? (
-                      <span className="inline-flex items-center gap-1">
-                        <StickyNote className="h-3 w-3" /> {c.notes_count} anotaci{c.notes_count === 1 ? "ón" : "ones"}
-                      </span>
-                    ) : (
-                      <span className="text-gray-300">—</span>
-                    )}
-                  </span>
-
-                  {/* Acciones */}
-                  <span className="ml-auto flex w-[186px] shrink-0 items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); setOpenId(c.id); }}
-                      className="rounded-lg bg-yellow px-2.5 py-1.5 text-[11.5px] font-extrabold text-ink transition hover:bg-yellow-dark"
+          <div className="overflow-x-auto thin-scroll">
+            <table className="w-full min-w-[980px] text-left text-sm">
+              <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-500">
+                <tr>
+                  <th className="px-3 py-3">Cliente</th>
+                  <th className="px-3 py-3">Ciudad</th>
+                  <th className="px-3 py-3">Cuenta</th>
+                  <th className="px-3 py-3">Registro</th>
+                  <th className="px-3 py-3 text-right">Pedidos</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right">Total comprado</th>
+                  <th className="px-3 py-3 text-center">Notas</th>
+                  <th className="px-3 py-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {visible.map((c) => {
+                  const wa = waLink(c.phone);
+                  return (
+                    <tr
+                      key={c.id}
+                      id={`cli-row-${c.id}`}
+                      onClick={() => openFicha(c.id)}
+                      onKeyDown={(e) => { if (e.key === "Enter") openFicha(c.id); }}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`Abrir ficha de ${c.name}`}
+                      className="cursor-pointer transition hover:bg-gray-50/60 focus:bg-gray-50/60 focus:outline-none"
                     >
-                      Abrir ficha
-                    </button>
-                    {wa && (
-                      <a
-                        href={wa}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title="Escribir por WhatsApp"
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#25d366] text-white transition hover:brightness-95"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                    {c.phone && (
-                      <a
-                        href={`tel:${c.phone}`}
-                        onClick={(e) => e.stopPropagation()}
-                        title={`Llamar al ${c.phone}`}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy text-yellow transition hover:bg-black"
-                      >
-                        <Phone className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                  </span>
-                </div>
-              );
-            })}
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">
+                            {c.name.slice(0, 1)}
+                          </span>
+                          <div className="min-w-0 max-w-[230px]">
+                            <p className="truncate font-semibold text-gray-800">{c.name}</p>
+                            <p className="truncate text-xs text-gray-400">{c.email}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{c.city ?? "—"}</td>
+                      <td className="px-3 py-3">
+                        {c.debt_total > 0 ? (
+                          <>
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+                              <Wallet className="h-3 w-3" /> Debe {fmtARS(c.debt_total)}
+                            </span>
+                            <p className="mt-1 text-[10.5px] text-rose-400">{c.debt_count} pedido{c.debt_count > 1 ? "s" : ""} sin cobrar</p>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold text-brand-dark">
+                            <Check className="h-3 w-3" /> Al día
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-500">{fmtDate(c.created_at)}</td>
+                      <td className="px-3 py-3 text-right font-semibold text-gray-700">{c.orders_count}</td>
+                      <td className="px-3 py-3 text-right font-semibold text-gray-700">{fmtARS(c.orders_total)}</td>
+                      <td className="px-3 py-3 text-center">
+                        {c.notes_count > 0 ? (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-bold text-amber">
+                            <MessageSquare className="h-3.5 w-3.5" /> {c.notes_count}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-300">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openFicha(c.id); }}
+                            className="whitespace-nowrap rounded-lg bg-yellow px-2 py-1.5 text-[11px] font-extrabold text-ink transition hover:bg-yellow-dark"
+                          >
+                            Abrir ficha
+                          </button>
+                          {wa && (
+                            <a
+                              href={wa}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title="Escribir por WhatsApp"
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#25d366] text-white transition hover:brightness-95"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                          {c.phone && (
+                            <a
+                              href={`tel:${c.phone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              title={`Llamar al ${c.phone}`}
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-yellow transition hover:bg-black"
+                            >
+                              <Phone className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
-      )}
-
-      {/* Ventana flotante con la ficha completa */}
-      {openId !== null && (
-        <CustomerFichaModal
-          userId={openId}
-          anchorId={`cli-row-${openId}`}
-          onClose={closeFicha}
-        />
       )}
     </div>
   );

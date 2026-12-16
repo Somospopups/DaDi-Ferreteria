@@ -150,7 +150,7 @@ export default function FacturacionList({ docs }: { docs: FactDoc[] }) {
           </div>
           <div className="divide-y divide-gray-100">
             {visible.map((d) => {
-              const href = d.kind === "factura" ? `/admin/clientes/${d.userId}/facturas/${d.id}` : `/admin/clientes/${d.userId}/notas-credito/${d.id}`;
+              const href = `/admin/clientes?ficha=${d.userId}&ver=${d.kind === "factura" ? "factura" : "nc"}-${d.id}`;
               const badge =
                 d.kind === "nota_credito"
                   ? `bg-rose-50 text-rose-700`
