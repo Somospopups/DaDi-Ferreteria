@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Phone, MessageCircle, Search, Wallet, X, Users, Check } from "lucide-react";
 import { fmtARS, fmtDate } from "@/lib/format";
@@ -75,25 +75,36 @@ export default function CustomerList({
     });
   }, [rows, q, filter]);
 
+  // ============ v33: el buscador queda SIEMPRE visible y la ficha aparece DEBAJO ============
+  const [closing, setClosing] = useState(false);
+  const closeT = useRef<number | null>(null);
+  useEffect(() => () => { if (closeT.current) window.clearTimeout(closeT.current); }, []);
+
   function openFicha(id: number) {
+    if (closeT.current) { window.clearTimeout(closeT.current); closeT.current = null; }
+    setClosing(false);
     setOpenId(id);
     router.push(`/admin/clientes?ficha=${id}`, { scroll: false });
   }
+  // v33: cierre con la misma animación de entrada, al revés; después vuelven los clientes
   function closeFicha() {
-    setOpenId(null);
-    router.replace("/admin/clientes");
+    if (openId === null || closing) return;
+    setClosing(true);
+    closeT.current = window.setTimeout(() => {
+      closeT.current = null;
+      setOpenId(null);
+      setClosing(false);
+      router.replace("/admin/clientes");
+    }, 200);
   }
-
-  // ============ FICHA (en la misma pantalla, sin pop-up) ============
-  if (openId !== null) {
-    return (
-      <CustomerFicha
-        userId={openId}
-        initialSub={openId === fichaParam ? verParam : null}
-        onClose={closeFicha}
-        perms={perms}
-      />
-    );
+  // v33: usar el buscador o un filtro con la ficha abierta la cierra y muestra el listado filtrado
+  function onSearchChange(v: string) {
+    setQ(v);
+    if (openId !== null) closeFicha();
+  }
+  function onFilterChange(k: Filter) {
+    setFilter(k);
+    if (openId !== null) closeFicha();
   }
 
   const CHIPS: { key: Filter; label: string; count: number }[] = [
@@ -104,13 +115,13 @@ export default function CustomerList({
 
   return (
     <div className="space-y-4">
-      {/* Buscador + filtros */}
+      {/* Buscador + filtros — v33: SIEMPRE visibles, también con la ficha abierta */}
       <div className="card flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Buscar por nombre, correo, teléfono, CUIT o ciudad…"
             aria-label="Buscar clientes"
             className="input w-full py-2.5 pl-9 pr-9"
@@ -132,7 +143,7 @@ export default function CustomerList({
             return (
               <button
                 key={c.key}
-                onClick={() => setFilter(c.key)}
+                onClick={() => onFilterChange(c.key)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-bold transition ${
                   active
                     ? isDeuda
@@ -154,6 +165,17 @@ export default function CustomerList({
         </div>
       </div>
 
+      {openId !== null ? (
+        <CustomerFicha
+          key={openId}
+          userId={openId}
+          initialSub={openId === fichaParam ? verParam : null}
+          onClose={closeFicha}
+          perms={perms}
+          closing={closing}
+        />
+      ) : (
+        <div className="lista-enter space-y-4">
       {q.trim() && (
         <p className="px-1 text-xs font-semibold text-gray-500">
           {visible.length === 0
@@ -277,6 +299,8 @@ export default function CustomerList({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

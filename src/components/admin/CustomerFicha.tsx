@@ -49,12 +49,14 @@ function waLink(phone: string | null) {
 }
 
 export default function CustomerFicha({
-  userId, initialSub, onClose,
+  userId, initialSub, onClose, closing = false,
   perms = { clientes: true, facturacion: true },
 }: {
   userId: number;
   initialSub: FichaSubView | null;
   onClose: () => void;
+  /** v33: true mientras se reproduce la animación de salida (misma que la de entrada, al revés) */
+  closing?: boolean;
   /** v28: funciones habilitadas dentro de la ficha (dueño → ambas por defecto) */
   perms?: { clientes: boolean; facturacion: boolean };
 }) {
@@ -177,7 +179,7 @@ export default function CustomerFicha({
 
   if (!data) {
     return (
-      <div className="card ficha-enter flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700" data-testid="ficha-loading">
+      <div className={`card flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700 ${closing ? "ficha-leave" : "ficha-enter"}`} data-testid="ficha-loading">
         {loadErr ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {loadErr}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando ficha…</>}
         <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Volver al listado</button>
       </div>
@@ -379,10 +381,11 @@ export default function CustomerFicha({
   };
 
   return (
-    <div className="card overflow-visible ficha-enter" data-testid="ficha" id="ficha-cliente">
-      {/* cabecera de la ficha: volver + nombre + DOCK (en el mismo renglón) */}
-      <div className="ficha-enter-soft rounded-t-xl bg-gradient-to-b from-[#fbfaf8] to-white px-3 pb-2.5 pt-2.5 sm:px-4 sm:pb-[30px]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+    <div className={`card overflow-visible ${closing ? "ficha-leave" : "ficha-enter"}`} data-testid="ficha" id="ficha-cliente">
+      {/* v33: cabecera en dos filas — arriba: Volver + nombre + X para cerrar;
+          abajo: el DOCK con las pestañas, SIEMPRE centrado en la tarjeta. */}
+      <div className="ficha-enter-soft rounded-t-xl bg-gradient-to-b from-[#fbfaf8] to-white px-3 pb-3 pt-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3">
           <button
             type="button"
             onClick={closeFicha}
@@ -392,7 +395,7 @@ export default function CustomerFicha({
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Volver al listado
           </button>
-          <div className="min-w-0 flex-1 basis-[170px]">
+          <div className="min-w-0 flex-1 basis-[96px]">
             <div className="flex min-w-0 items-center gap-1.5">
               <h3 className="truncate text-base font-extrabold leading-tight text-gray-900" data-testid="ficha-title">{customer.name}</h3>
               {customer.cuit && (
@@ -406,10 +409,22 @@ export default function CustomerFicha({
               {customer.email} · Cliente desde {fmtDate(customer.created_at)}
             </p>
           </div>
+          {/* v33: botón X para cerrar la ficha (misma animación de salida que la de entrada, al revés) */}
+          <button
+            type="button"
+            onClick={closeFicha}
+            data-testid="ficha-x"
+            aria-label="Cerrar la ficha del cliente"
+            title="Cerrar la ficha"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-300 bg-white text-gray-500 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-          {/* v32: pestañas con NOMBRE. Cada sección de la ficha se lee de un vistazo:
-              icono + nombre + globito de pendientes. Misma cápsula, mismo orden, mismos colores. */}
-          <div className="order-last w-full min-w-0 overflow-x-auto pb-1 thin-scroll sm:order-none sm:ml-auto sm:mr-[6px] sm:w-auto sm:overflow-visible">
+        {/* v33: pestañas con NOMBRE (v32), ahora CENTRADAS en su propia fila */}
+        <div className="mt-2.5 flex w-full min-w-0 justify-center">
+          <div className="min-w-0 max-w-full overflow-x-auto pb-1 thin-scroll">
             <div
               data-testid="ficha-dock"
               role="tablist"
@@ -434,8 +449,8 @@ export default function CustomerFicha({
               ))}
             </div>
           </div>
-
         </div>
+
       </div>
 
       {/* panel activo (o el comprobante / pedido abierto adentro) */}

@@ -211,8 +211,16 @@ html {
 .ficha-enter { animation: ficha-in .34s cubic-bezier(.22,.85,.3,1) both; }
 .ficha-enter-soft { animation: ficha-in-soft .3s cubic-bezier(.22,.85,.3,1) both; animation-delay: .09s; }
 .ficha-panel-in { animation: ficha-in-soft .22s ease-out both; }
+/* v33: salida de la ficha — la MISMA animación de entrada pero a la inversa */
+@keyframes ficha-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(12px) scale(.988); }
+}
+.ficha-leave { animation: ficha-out .18s cubic-bezier(.45,0,.75,.4) both; pointer-events: none; }
+/* v33: cuando vuelve el listado, entra suave (los clientes aparecen de nuevo) */
+.lista-enter { animation: ficha-in-soft .26s cubic-bezier(.22,.85,.3,1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .ficha-enter, .ficha-enter-soft, .ficha-panel-in { animation: none; }
+  .ficha-enter, .ficha-enter-soft, .ficha-panel-in, .ficha-leave, .lista-enter { animation: none; }
 }
 
 /* ---------- Impresión (facturas) ---------- */
