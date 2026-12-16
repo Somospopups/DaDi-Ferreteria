@@ -426,7 +426,7 @@ export default function CustomerFicha({
   return (
     <div className="card overflow-visible ficha-enter" data-testid="ficha" id="ficha-cliente">
       {/* cabecera de la ficha: volver + nombre + DOCK (en el mismo renglón) */}
-      <div className="ficha-enter-soft rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-3 py-2.5 sm:px-4">
+      <div className="ficha-enter-soft rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-3 pb-2.5 pt-2.5 sm:px-4 sm:pb-[30px]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <button
             type="button"
