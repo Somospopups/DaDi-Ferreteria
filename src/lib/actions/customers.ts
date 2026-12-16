@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "../db";
 import { getSession } from "../auth";
+import { loadPanelUser, can, type FuncKey, type PanelUser } from "../panel";
 import { lookupCuit } from "../arca";
 import type {
   CustomerFichaData,
@@ -20,10 +21,18 @@ import type { OrderRow, OrderItemRow } from "../queries";
 
 export type CrmResult = { ok: boolean; error?: string; id?: number };
 
-async function adminGuard() {
+/**
+ * v28: guard por función. Antes era "solo admin"; ahora el dueño siempre pasa
+ * y el equipo pasa según las funciones tildadas ("clientes" o "facturacion").
+ */
+async function adminGuard(f: FuncKey | FuncKey[] = "clientes"): Promise<PanelUser | null> {
   const session = await getSession();
-  if (!session || session.role !== "admin") return null;
-  return session;
+  if (!session) return null;
+  const user = await loadPanelUser(session);
+  if (!user) return null;
+  const need = Array.isArray(f) ? f : [f];
+  if (!need.some((k) => can(user, k))) return null;
+  return user;
 }
 
 function refresh(userId?: number) {
@@ -204,7 +213,7 @@ export async function lookupCuitAction(raw: string): Promise<CuitLookupResult> {
 
 /** Facturas: agrupar varios remitos en una sola factura (sin CAE; para imprimir / presentar) */
 export async function createInvoiceAction(input: { userId: number; deliveryIds: number[] }): Promise<CrmResult> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard("facturacion"))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const ids = Array.from(new Set((input.deliveryIds ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)));
   if (ids.length === 0) return { ok: false, error: "Elegí al menos un remito para facturar." };
@@ -236,7 +245,7 @@ export async function createInvoiceAction(input: { userId: number; deliveryIds: 
 
 /** Eliminar una factura: los remitos vuelven a quedar disponibles para facturar */
 export async function deleteInvoiceAction(userId: number, invoiceId: number): Promise<CrmResult> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard("facturacion"))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const inv = await db.get("SELECT id FROM invoices WHERE id = ? AND user_id = ?", invoiceId, userId);
   if (!inv) return { ok: false, error: "La factura no existe." };
@@ -255,7 +264,7 @@ export type EmitInvoiceResult =
   | { ok: false; error: string; detalle?: string[] };
 
 export async function emitInvoiceAction(userId: number, invoiceId: number): Promise<EmitInvoiceResult> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard("facturacion"))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
 
   const inv = await db.get("SELECT id, user_id, number, total, estado FROM invoices WHERE id = ? AND user_id = ?", invoiceId, userId) as
@@ -295,7 +304,7 @@ export async function emitInvoiceAction(userId: number, invoiceId: number): Prom
 
 /** Nota de crédito ELECTRÓNICA: anula en ARCA una factura emitida (emite NC con CAE) */
 export async function emitCreditNoteAction(userId: number, invoiceId: number): Promise<EmitInvoiceResult> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard("facturacion"))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
 
   const inv = await db.get("SELECT id, user_id, number, total, estado, cae, cbte_tipo, cbte_nro, pto_vta FROM invoices WHERE id = ? AND user_id = ?", invoiceId, userId) as
@@ -341,7 +350,7 @@ export async function emitCreditNoteAction(userId: number, invoiceId: number): P
 
 /** Generar (o devolver) el link público para compartir una factura */
 export async function shareInvoiceAction(userId: number, invoiceId: number): Promise<{ ok: boolean; token?: string; error?: string }> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard("facturacion"))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const inv = await db.get("SELECT id, share_token FROM invoices WHERE id = ? AND user_id = ?", invoiceId, userId) as
     | { id: number; share_token: string | null }
@@ -357,7 +366,7 @@ export async function shareInvoiceAction(userId: number, invoiceId: number): Pro
 
 /** Generar (o devolver) el link público para compartir una nota de crédito */
 export async function shareCreditNoteAction(userId: number, creditId: number): Promise<{ ok: boolean; token?: string; error?: string }> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard("facturacion"))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const cn = await db.get("SELECT id, share_token FROM credit_notes WHERE id = ? AND user_id = ?", creditId, userId) as
     | { id: number; share_token: string | null }
@@ -376,7 +385,7 @@ export async function shareCreditNoteAction(userId: number, creditId: number): P
 export async function getCustomerFichaAction(
   userId: number
 ): Promise<{ ok: true; data: CustomerFichaData } | { ok: false; error: string }> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard(["clientes", "facturacion"]))) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const uid = Number(userId);
   if (!Number.isInteger(uid) || uid <= 0) return { ok: false, error: "Cliente inválido." };
@@ -425,7 +434,7 @@ export async function getComprobanteAction(
   kind: "factura" | "nota_credito",
   id: number
 ): Promise<{ ok: true; c: ComprobanteFull } | { ok: false; error: string }> {
-  if (!(await adminGuard())) return { ok: false, error: "No autorizado." };
+  if (!(await adminGuard(["clientes", "facturacion"]))) return { ok: false, error: "No autorizado." };
   const num = Number(id);
   if (!Number.isInteger(num) || num <= 0) return { ok: false, error: "Comprobante inválido." };
   const c = kind === "nota_credito" ? await getComprobanteNotaCredito(num) : await getComprobanteFactura(num);

@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Plus, Search, Pencil, PackageX, Upload, ChevronLeft, ChevronRight } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
+import { can, homeFor } from "@/lib/panel";
 import { getDb } from "@/lib/db";
 import { fmtARS } from "@/lib/format";
 import { ProductThumb } from "@/components/store/ProductCard";
@@ -30,7 +32,8 @@ export default async function AdminProductsPage({
 }: {
   searchParams: Promise<{ q?: string; store?: string; state?: string; low?: string; page?: string }>;
 }) {
-  const session = await requirePanel();
+  const session = await requirePanelUser();
+  if (!can(session, "productos")) redirect(homeFor(session));
   const sp = await searchParams;
   const PAGE_SIZE = 100;
   const isVendor = session.role === "vendor";

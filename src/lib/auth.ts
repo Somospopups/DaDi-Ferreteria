@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, SessionPayload, signSession, verifySession } from "./session";
+import { loadPanelUser, type PanelUser } from "./panel";
 
 export async function createSessionCookie(payload: SessionPayload, remember = false) {
   const days = remember ? 30 : 1;
@@ -44,4 +45,21 @@ export async function requirePanel(): Promise<SessionPayload> {
     redirect("/login");
   }
   return session;
+}
+
+/**
+ * v28: igual que requirePanel, pero devuelve el usuario del panel con su rol,
+ * dueño y funciones frescos desde la base (dueño → acceso total).
+ */
+export async function requirePanelUser(): Promise<PanelUser> {
+  const session = await getSession();
+  if (!session || (session.role !== "admin" && session.role !== "vendor")) {
+    redirect("/login");
+  }
+  const user = await loadPanelUser(session);
+  if (!user) {
+    // la cuenta cambió de rol o ya no existe: afuera del panel
+    redirect("/login");
+  }
+  return user;
 }

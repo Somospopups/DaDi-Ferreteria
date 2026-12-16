@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { can, homeFor } from "@/lib/panel";
 import { ArrowRight, ShoppingCart, Truck, Store } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
 import { listOrdersPanel } from "@/lib/queries";
 import { fmtARS, fmtDate, ORDER_STATUSES, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 
@@ -8,7 +10,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Pedidos — Admin" };
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const session = await requirePanel();
+  const session = await requirePanelUser();
+  if (!can(session, "pedidos")) redirect(homeFor(session));
   const sp = await searchParams;
   const isVendor = session.role === "vendor";
   const storeId = isVendor ? session.storeId : null;

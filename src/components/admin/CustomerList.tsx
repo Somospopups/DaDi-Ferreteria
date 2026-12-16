@@ -33,7 +33,14 @@ function parseVer(ver: string | null): FichaSubView | null {
   return { kind: m[1] as FichaSubView["kind"], id: Number(m[2]) };
 }
 
-export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
+export default function CustomerList({
+  rows,
+  perms = { clientes: true, facturacion: true },
+}: {
+  rows: CustomerRow[];
+  /** v28: funciones habilitadas dentro de la ficha (dueño → ambas) */
+  perms?: { clientes: boolean; facturacion: boolean };
+}) {
   const router = useRouter();
   const sp = useSearchParams();
   const fichaParam = Number(sp.get("ficha"));
@@ -84,6 +91,7 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
         userId={openId}
         initialSub={openId === fichaParam ? verParam : null}
         onClose={closeFicha}
+        perms={perms}
       />
     );
   }

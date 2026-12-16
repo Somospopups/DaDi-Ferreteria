@@ -1,4 +1,6 @@
-import { requirePanel } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requirePanelUser } from "@/lib/auth";
+import { can, homeFor } from "@/lib/panel";
 import { getDb } from "@/lib/db";
 import ImportClient from "@/components/admin/ImportClient";
 
@@ -6,7 +8,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Importar lista de precios — Admin" };
 
 export default async function ImportarPage() {
-  const session = await requirePanel();
+  const session = await requirePanelUser();
+  if (!can(session, "productos")) redirect(homeFor(session));
   const db = await getDb();
   const isVendor = session.role === "vendor";
 

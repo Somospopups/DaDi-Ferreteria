@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ReceiptText } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
+import { can, homeFor } from "@/lib/panel";
 import { getDb } from "@/lib/db";
 import { fmtDate } from "@/lib/format";
 import { FACTURA_LETRA, NC_LETRA } from "@/lib/fe-extras";
@@ -11,8 +12,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Facturación — Admin" };
 
 export default async function FacturacionPage() {
-  const session = await requirePanel();
-  if (session.role !== "admin") redirect("/admin");
+  const session = await requirePanelUser();
+  if (!can(session, "facturacion")) redirect(homeFor(session));
   const db = await getDb();
   const fe = await feConfigCheck();
 

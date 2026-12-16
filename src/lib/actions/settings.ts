@@ -2,15 +2,24 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "../auth";
+import { loadPanelUser } from "../panel";
 import { FEATURE_KEYS, setFeature, setSetting, type FeatureKey } from "../settings";
 import { cuitDigits, isValidCuit, formatCuit } from "../arca";
 
 export type ToggleResult = { ok: boolean; error?: string };
 
+/** v28: el Super Admin (interruptores y ARCA) es exclusivo del DUEÑO. */
+async function ownerGuard() {
+  const session = await getSession();
+  if (!session) return null;
+  const user = await loadPanelUser(session);
+  return user && user.owner ? user : null;
+}
+
 /** Solo el rol admin (dueño) puede tocar los interruptores */
 export async function setFeatureAction(key: string, on: boolean): Promise<ToggleResult> {
-  const session = await getSession();
-  if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
+  const session = await ownerGuard();
+  if (!session) return { ok: false, error: "No autorizado." };
   if (!(FEATURE_KEYS as string[]).includes(key)) return { ok: false, error: "Interruptor desconocido." };
 
   await setFeature(key as FeatureKey, on);
@@ -36,8 +45,8 @@ export async function saveArcaConfigAction(input: {
   env: string;
   clearKey?: boolean;
 }): Promise<ToggleResult> {
-  const session = await getSession();
-  if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
+  const session = await ownerGuard();
+  if (!session) return { ok: false, error: "No autorizado." };
 
   const apiKey = (input.apiKey ?? "").trim();
   const rep = cuitDigits(input.representada ?? "");
@@ -66,8 +75,8 @@ export async function saveFeConfigAction(input: {
   env: string;
   clearCert?: boolean;
 }): Promise<ToggleResult> {
-  const session = await getSession();
-  if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
+  const session = await ownerGuard();
+  if (!session) return { ok: false, error: "No autorizado." };
 
   const cuit = cuitDigits(input.cuit ?? "");
   const ptoVta = String(input.ptoVta ?? "").trim();

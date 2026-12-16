@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DollarSign, ShoppingCart, Package, Users, TrendingUp, AlertTriangle, ArrowRight, Clock } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
 import { panelStats, salesByMonth, topProducts, listOrdersPanel } from "@/lib/queries";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { getDb } from "@/lib/db";
@@ -11,7 +11,7 @@ export const metadata = { title: "Dashboard — Admin" };
 const MONTH_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 export default async function AdminDashboard() {
-  const session = await requirePanel();
+  const session = await requirePanelUser();
   const isVendor = session.role === "vendor";
   const stats = await panelStats(session.role, session.storeId);
   const months = await salesByMonth(isVendor ? session.storeId : null);
@@ -198,9 +198,18 @@ export default async function AdminDashboard() {
           <div className="card p-5">
             <h3 className="mb-3 font-bold text-gray-900">Accesos rápidos</h3>
             <div className="grid grid-cols-2 gap-2 text-sm">
-              <Link href="/admin/products/new" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">+ Nuevo producto</Link>
-              <Link href="/admin/orders" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Pedidos</Link>
-              {!isVendor && <Link href="/admin/customers" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Usuarios</Link>}
+              {(session.owner || session.perms.includes("productos")) && (
+                <Link href="/admin/products/new" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">+ Nuevo producto</Link>
+              )}
+              {(session.owner || session.perms.includes("pedidos")) && (
+                <Link href="/admin/orders" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Pedidos</Link>
+              )}
+              {(session.owner || session.perms.includes("clientes")) && (
+                <Link href="/admin/clientes" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Clientes</Link>
+              )}
+              {session.owner && (
+                <Link href="/admin/customers" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Usuarios</Link>
+              )}
             </div>
           </div>
         </section>

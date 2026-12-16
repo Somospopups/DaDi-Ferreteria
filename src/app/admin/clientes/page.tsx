@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Users } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
+import { can, homeFor } from "@/lib/panel";
 import { getDb } from "@/lib/db";
 import CustomerList, { type CustomerRow } from "@/components/admin/CustomerList";
 import NewCustomerButton from "@/components/admin/NewCustomerButton";
@@ -9,9 +10,16 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Clientes — Admin" };
 
 export default async function AdminClientesPage() {
-  const session = await requirePanel();
-  if (session.role !== "admin") redirect("/admin");
+  const session = await requirePanelUser();
+  // la ficha también se abre desde Facturación (por eso alcanza con una de las dos funciones)
+  if (!can(session, "clientes") && !can(session, "facturacion")) redirect(homeFor(session));
   const db = await getDb();
+
+  // v28: qué puede hacer dentro de la ficha (dueño → ambas)
+  const perms = {
+    clientes: can(session, "clientes"),
+    facturacion: can(session, "facturacion"),
+  };
 
   const rows = await db.all(`SELECT u.id, u.name, u.email, u.phone, u.city, u.cuit, u.created_at,
               (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS orders_count,
@@ -33,10 +41,10 @@ export default async function AdminClientesPage() {
             Todo sobre cada cliente en una sola pantalla: datos, compras, remitos, notas de crédito y anotaciones.
           </p>
         </div>
-        <NewCustomerButton />
+        {perms.clientes && <NewCustomerButton />}
       </div>
 
-      <CustomerList rows={rows} />
+      <CustomerList rows={rows} perms={perms} />
     </div>
   );
 }

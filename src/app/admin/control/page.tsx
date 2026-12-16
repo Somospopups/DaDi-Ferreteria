@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
+import { homeFor } from "@/lib/panel";
 import { getAllFeatures, getArcaConfig, FEATURES } from "@/lib/settings";
 import { feConfigCheck } from "@/lib/arca-fe";
 import ControlPanel from "@/components/admin/ControlPanel";
@@ -10,8 +11,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Super Admin · Control de funciones" };
 
 export default async function ControlPage() {
-  const session = await requirePanel();
-  if (session.role !== "admin") redirect("/admin");
+  const session = await requirePanelUser();
+  // v28: el Super Admin (interruptores + ARCA) es exclusivo del DUEÑO
+  if (!session.owner) redirect(homeFor(session));
   const features = await getAllFeatures();
   const arca = await getArcaConfig();
   const fe = await feConfigCheck();

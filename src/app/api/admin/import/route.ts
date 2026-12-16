@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { staffUser } from "@/lib/guards";
 import { getDb, type Db } from "@/lib/db";
 import { parsePriceFile } from "@/lib/import/parse";
 import { runPreview, runCommit, type ImportSpec } from "@/lib/import/engine";
@@ -89,8 +89,9 @@ async function resolveStore(
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session || (session.role !== "admin" && session.role !== "vendor")) {
+  // v28: importar listas es parte de la función "productos" (el dueño siempre puede)
+  const session = await staffUser();
+  if (!session || !(session.owner || session.perms.includes("productos"))) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
   const db = await getDb();
@@ -108,6 +109,7 @@ export async function POST(req: Request) {
 
   // ---- alta rápida de proveedor (tienda) ----
   if (action === "create-store") {
+    // crear proveedores nuevos: solo quien no está limitado a tiendas propias (dueño / administrativo / caja)
     if (session.role !== "admin") return NextResponse.json({ error: "Solo el administrador puede crear proveedores." }, { status: 403 });
     const name = String(form.get("name") ?? "").trim();
     if (name.length < 2) return NextResponse.json({ error: "Poné un nombre para el proveedor." }, { status: 400 });

@@ -18,26 +18,42 @@ import {
   ChevronRight,
   ShieldCheck,
 } from "lucide-react";
-import type { SessionPayload } from "@/lib/session";
+import type { PanelUser, FuncKey } from "@/lib/panel-shared";
+import { KIND_LABEL } from "@/lib/panel-shared";
 
-const NAV = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  exact?: boolean;
+  /** función del panel que hace falta para verlo (v28) */
+  perm?: FuncKey;
+  /** solo el dueño (v28) */
+  ownerOnly?: boolean;
+};
+
+const NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/admin/products", label: "Productos", icon: Package },
-  { href: "/admin/orders", label: "Pedidos", icon: ShoppingCart },
-  { href: "/admin/clientes", label: "Clientes", icon: Contact, adminOnly: true },
-  { href: "/admin/facturacion", label: "Facturación", icon: ReceiptText, adminOnly: true },
-  { href: "/admin/customers", label: "Usuarios", icon: Users },
-  { href: "/admin/control", label: "Super Admin", icon: SlidersHorizontal, adminOnly: true },
+  { href: "/admin/products", label: "Productos", icon: Package, perm: "productos" },
+  { href: "/admin/orders", label: "Pedidos", icon: ShoppingCart, perm: "pedidos" },
+  { href: "/admin/clientes", label: "Clientes", icon: Contact, perm: "clientes" },
+  { href: "/admin/facturacion", label: "Facturación", icon: ReceiptText, perm: "facturacion" },
+  { href: "/admin/customers", label: "Usuarios", icon: Users, ownerOnly: true },
+  { href: "/admin/control", label: "Super Admin", icon: SlidersHorizontal, ownerOnly: true },
 ];
 
-export default function AdminShell({ session, children }: { session: SessionPayload; children: React.ReactNode }) {
+export default function AdminShell({ user, children }: { user: PanelUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
-  const nav =
-    session.role === "admin"
-      ? NAV
-      : NAV.filter((n) => n.href !== "/admin/customers" && !n.adminOnly);
+  // v28: el menú se arma según quién es (dueño = todo) y las funciones tildadas
+  const nav = NAV.filter((n) => {
+    if (n.ownerOnly) return user.owner;
+    if (n.perm) return user.owner || user.perms.includes(n.perm);
+    return true;
+  });
+
+  const roleLabel = user.owner ? "Dueño" : KIND_LABEL[user.kind];
 
   const title =
     [...nav].reverse().find((n) => (n.exact ? pathname === n.href : pathname.startsWith(n.href)))?.label ?? "Dashboard";
@@ -48,7 +64,9 @@ export default function AdminShell({ session, children }: { session: SessionPayl
         <Link href="/admin" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/img/brand/dadi-logo-sm.png" alt="DA-DI" className="h-9 w-auto" />
-          <span className="rounded-md bg-yellow px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">admin</span>
+          <span className="rounded-md bg-yellow px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">
+            {user.owner ? "dueño" : "panel"}
+          </span>
         </Link>
         <button onClick={() => setOpen(false)} className="rounded p-1 text-gray-400 hover:bg-white/10 lg:hidden" aria-label="Cerrar menú">
           <X className="h-5 w-5" />
@@ -109,15 +127,20 @@ export default function AdminShell({ session, children }: { session: SessionPayl
             <h1 className="text-base font-bold text-gray-900">{title}</h1>
           </div>
           <div className="flex items-center gap-3">
-            <span className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:flex ${session.role === "admin" ? "bg-navy text-white" : "bg-brand-light text-brand-dark"}`}>
+            <span
+              data-testid="panel-role-badge"
+              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:flex ${
+                user.owner ? "bg-navy text-yellow" : user.kind === "vendedor" ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"
+              }`}
+            >
               <ShieldCheck className="h-3.5 w-3.5" />
-              {session.role === "admin" ? "Administrador" : "Vendedor"}
+              {roleLabel}
             </span>
             <div className="flex items-center gap-2">
-              <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white ${session.role === "admin" ? "bg-navy" : "bg-brand"}`}>
-                {session.name.slice(0, 1)}
+              <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white ${user.owner ? "bg-navy" : user.kind === "vendedor" ? "bg-brand" : "bg-amber"}`}>
+                {user.name.slice(0, 1)}
               </span>
-              <span className="hidden text-sm font-semibold text-gray-700 md:inline">{session.name}</span>
+              <span className="hidden text-sm font-semibold text-gray-700 md:inline">{user.name}</span>
             </div>
           </div>
         </header>

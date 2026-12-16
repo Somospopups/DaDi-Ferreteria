@@ -3,14 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "../db";
 import { getSession } from "../auth";
+import { loadPanelUser, can, type FuncKey, type PanelUser } from "../panel";
 import { slugify, ORDER_STATUSES } from "../format";
 
 export type FormResult = { ok: boolean; error?: string; id?: number };
 
-async function panelGuard() {
+/**
+ * v28: guard del panel por función. El dueño pasa siempre; el resto del
+ * equipo solo si tiene tildada la función (productos, pedidos, ...).
+ */
+async function panelGuard(f?: FuncKey): Promise<PanelUser | null> {
   const session = await getSession();
-  if (!session || (session.role !== "admin" && session.role !== "vendor")) return null;
-  return session;
+  if (!session) return null;
+  const user = await loadPanelUser(session);
+  if (!user) return null;
+  if (f && !can(user, f)) return null;
+  return user;
 }
 
 /** Which store ids can this user manage? admin → all, vendor → own */
@@ -22,7 +30,7 @@ async function manageableStoreIds(session: { role: string; storeId: number | nul
 }
 
 export async function saveProductAction(formData: FormData): Promise<FormResult> {
-  const session = await panelGuard();
+  const session = await panelGuard("productos");
   if (!session) return { ok: false, error: "No autorizado." };
   const db = await getDb();
 
@@ -78,7 +86,7 @@ export async function saveProductAction(formData: FormData): Promise<FormResult>
 }
 
 export async function deleteProductAction(id: number): Promise<FormResult> {
-  const session = await panelGuard();
+  const session = await panelGuard("productos");
   if (!session) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const scope = await manageableStoreIds(session);
@@ -92,7 +100,7 @@ export async function deleteProductAction(id: number): Promise<FormResult> {
 }
 
 export async function toggleProductActiveAction(id: number, active: boolean): Promise<FormResult> {
-  const session = await panelGuard();
+  const session = await panelGuard("productos");
   if (!session) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const scope = await manageableStoreIds(session);
@@ -106,7 +114,9 @@ export async function toggleProductActiveAction(id: number, active: boolean): Pr
 }
 
 export async function updateOrderStatusAction(orderId: number, status: string): Promise<FormResult> {
-  const session = await panelGuard();
+  // "pedidos" o "clientes": el estado del pedido también se cambia desde la ficha del cliente
+  const s0 = await panelGuard();
+  const session = s0 && (can(s0, "pedidos") || can(s0, "clientes")) ? s0 : null;
   if (!session) return { ok: false, error: "No autorizado." };
   if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) {
     return { ok: false, error: "Estado inválido." };
@@ -125,7 +135,7 @@ export async function updateOrderStatusAction(orderId: number, status: string): 
 }
 
 export async function saveStoreAction(formData: FormData): Promise<FormResult> {
-  const session = await panelGuard();
+  const session = await panelGuard("productos");
   if (!session) return { ok: false, error: "No autorizado." };
   const db = await getDb();
   const id = Number(formData.get("id") || 0);
@@ -168,27 +178,9 @@ export async function saveStoreAction(formData: FormData): Promise<FormResult> {
 }
 
 export async function toggleStoreActiveAction(id: number, active: boolean): Promise<FormResult> {
-  const session = await panelGuard();
+  const session = await panelGuard("productos");
   if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
   await (await getDb()).run("UPDATE stores SET active = ? WHERE id = ?", active ? 1 : 0, id);
   return { ok: true };
 }
 
-export async function createVendorUserAction(formData: FormData): Promise<FormResult> {
-  const session = await panelGuard();
-  if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
-  const db = await getDb();
-  const name = String(formData.get("name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  if (name.length < 2) return { ok: false, error: "Ingresá el nombre del vendedor." };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "Correo inválido." };
-  if (password.length < 6) return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
-  if (await db.get("SELECT id FROM users WHERE email = ?", email)) {
-    return { ok: false, error: "Ya existe un usuario con ese correo." };
-  }
-  const bcrypt = (await import("bcryptjs")).default;
-  await db.run("INSERT INTO users (name, email, password_hash, role) VALUES (?,?,?,?)", name, email, bcrypt.hashSync(password, 10), "vendor");
-  revalidatePath("/admin/customers");
-  return { ok: true };
-}

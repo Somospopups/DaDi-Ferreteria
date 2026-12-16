@@ -278,6 +278,10 @@ const EXTRA_COLUMNS: [table: string, column: string, ddl: string][] = [
   ["import_profiles", "hdr_sig", "TEXT"],
   // v25: qué lista importada creó cada producto (para borrar una lista con sus artículos)
   ["products", "import_batch_id", "INTEGER"],
+  // v28: perfil dueño (acceso total) + tipo de usuario del panel + funciones personalizadas
+  ["users", "is_owner", "INTEGER NOT NULL DEFAULT 0"],
+  ["users", "staff_kind", "TEXT"],
+  ["users", "perms", "TEXT"],
 ];
 
 export async function migrate(db: Db) {
@@ -319,6 +323,25 @@ export async function migrate(db: Db) {
 
   // 3) Índice único de código de artículo (necesita la columna sku ya creada)
   await db.exec(SKU_INDEX);
+
+  // 3b) v28: si todavía no hay ningún DUEÑO, el administrador más antiguo pasa a serlo
+  //     (así la cuenta que ya usabas conserva el acceso total). Los demás admin
+  //     quedan como "administrativo"; los vendor, como "vendedor".
+  try {
+    const owner = await db.get("SELECT id FROM users WHERE is_owner = 1 LIMIT 1");
+    if (!owner) {
+      const firstAdmin = await db.get("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1") as
+        | { id: number }
+        | undefined;
+      if (firstAdmin) {
+        await db.run("UPDATE users SET is_owner = 1, staff_kind = 'administrativo' WHERE id = ?", firstAdmin.id);
+      }
+    }
+    await db.run("UPDATE users SET staff_kind = 'vendedor' WHERE role = 'vendor' AND (staff_kind IS NULL OR staff_kind = '')");
+    await db.run("UPDATE users SET staff_kind = 'administrativo' WHERE role = 'admin' AND (staff_kind IS NULL OR staff_kind = '')");
+  } catch {
+    /* base nueva: todavía no hay usuarios */
+  }
 
   // 4) v25: los artículos importados antes de que existieran los lotes se agrupan
   //    por proveedor en una lista "Importaciones anteriores" (para poder borrarla también).

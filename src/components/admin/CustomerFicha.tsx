@@ -50,11 +50,17 @@ function waLink(phone: string | null) {
 
 export default function CustomerFicha({
   userId, initialSub, onClose,
+  perms = { clientes: true, facturacion: true },
 }: {
   userId: number;
   initialSub: FichaSubView | null;
   onClose: () => void;
+  /** v28: funciones habilitadas dentro de la ficha (dueño → ambas por defecto) */
+  perms?: { clientes: boolean; facturacion: boolean };
 }) {
+  // con "solo ver" (sin clientes) no se edita ni se agregan cosas; con facturación se factura
+  const canCli = perms.clientes;
+  const canFac = perms.facturacion;
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [data, setData] = useState<CustomerFichaData | null>(null);
@@ -112,6 +118,12 @@ export default function CustomerFicha({
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // v28: si el panel activo no está permitido (p. ej. "facturas" sin la función Facturación), volver a Datos
+  useEffect(() => {
+    const allowed = perms.facturacion || !["facturas", "negro", "nc"].includes(panel);
+    if (!allowed) setPanel("datos");
+  }, [panel, perms.facturacion]);
 
   // ---------- dock de la cabecera: animación sutil (halo amarillo + elevación leve + luz que sigue al mouse)
   //            y pastilla con el nombre que se desliza de ícono en ícono por debajo del dock.
@@ -421,7 +433,7 @@ export default function CustomerFicha({
     nc: 0,
     notas: notes.length,
   };
-  const PANELS: { key: PanelKey; label: string; icon: React.ReactNode; tile: string; badge: number; badgeTone?: "alert" | "info" }[] = [
+  const PANELS_ALL: { key: PanelKey; label: string; icon: React.ReactNode; tile: string; badge: number; badgeTone?: "alert" | "info" }[] = [
     { key: "datos", label: "Datos del cliente", icon: <IdCard className="h-[17px] w-[17px]" />, tile: "t-yellow", badge: pending.datos },
     { key: "pedidos", label: "Pedidos", icon: <ClipboardList className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.pedidos },
     { key: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, tile: "t-white", badge: pending.remitos },
@@ -430,6 +442,9 @@ export default function CustomerFicha({
     { key: "nc", label: "Notas de crédito", icon: <Undo2 className="h-[17px] w-[17px]" />, tile: "t-rose", badge: pending.nc },
     { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[17px] w-[17px]" />, tile: "t-bone", badge: pending.notas, badgeTone: "info" },
   ];
+  // v28: sin la función "facturación" se ocultan los paneles de factura (ARCA, en negro y NC)
+  const FAC_PANELS: PanelKey[] = ["facturas", "negro", "nc"];
+  const PANELS = canFac ? PANELS_ALL : PANELS_ALL.filter((p) => !FAC_PANELS.includes(p.key));
 
 
   const levelChip = (e: string) => {
@@ -590,9 +605,11 @@ export default function CustomerFicha({
                   <IdCard className="h-5 w-5 text-amber" /> Datos del cliente
                 </h3>
                 {!editing ? (
-                  <button onClick={startEdit} className="btn gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
-                    <Pencil className="h-3.5 w-3.5" /> Editar
-                  </button>
+                  canCli ? (
+                    <button onClick={startEdit} className="btn gap-1.5 border border-gray-300 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 hover:border-amber hover:text-amber">
+                      <Pencil className="h-3.5 w-3.5" /> Editar
+                    </button>
+                  ) : null
                 ) : (
                   <div className="flex gap-2">
                     <button onClick={() => { setEditing(false); setArcaMsg(null); }} className="btn gap-1 border border-gray-200 bg-white px-3 py-1.5 text-xs font-bold text-gray-600">
@@ -718,6 +735,7 @@ export default function CustomerFicha({
                 </form>
               )}
 
+              {canCli && (
               <div className="mt-4 border-t border-gray-100 pt-3">
                 {!confirmDel ? (
                   <button onClick={() => setConfirmDel(true)} className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-500 hover:text-rose-700">
@@ -741,6 +759,7 @@ export default function CustomerFicha({
                   </p>
                 )}
               </div>
+              )}
             </section>
           )}
 
@@ -769,7 +788,7 @@ export default function CustomerFicha({
                           </span>
                           <span className="whitespace-nowrap text-sm font-extrabold text-gray-900">{fmtARS(o.total)}</span>
                         </button>
-                        {!cancelado && (
+                        {!cancelado && canCli && (
                           <button
                             onClick={() => run(() => setOrderPaidAction(customer.id, o.id, !o.paid))}
                             title={o.paid ? "Marcar como sin cobrar" : "Marcar como cobrado"}
@@ -799,11 +818,13 @@ export default function CustomerFicha({
             <section>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <PanelHead title="Remitos" count={deliveries.length} sub="Tildá los remitos para armar una factura sola" noMargin />
+                {canCli && (
                 <button onClick={() => setDelivOpen((v) => !v)} className="btn-primary shrink-0 gap-1 px-3 py-1.5 text-xs">
                   <Plus className="h-3.5 w-3.5" /> Nuevo remito
                 </button>
+                )}
               </div>
-              {delivOpen && (
+              {canCli && delivOpen && (
                 <div className="mb-3 space-y-2 rounded-xl border border-gray-100 bg-bone/60 p-3">
                   <div className="grid gap-2 sm:grid-cols-[1fr_130px_170px]">
                     <input value={delivDesc} onChange={(e) => setDelivDesc(e.target.value)} className="input" placeholder="Qué lleva el remito (ej: cemento x 10 bolsas + ladrillos)" />
@@ -839,7 +860,7 @@ export default function CustomerFicha({
               ) : (
                 <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100">
                   {deliveries.map((d: FichaDelivery) => {
-                    const canSelect = selectable.some((x) => x.id === d.id);
+                    const canSelect = canFac && selectable.some((x) => x.id === d.id);
                     const isSel = sel.includes(d.id);
                     const inv = d.invoice_id ? invoiceById.get(d.invoice_id) : null;
                     const waR = remitoWaLink(d);
@@ -876,6 +897,7 @@ export default function CustomerFicha({
                             <MessageCircle className="h-4 w-4" />
                           </a>
                         )}
+                        {canCli && (
                         <button
                           onClick={(e) => { e.stopPropagation(); run(() => toggleDeliveryNoteAction(customer.id, d.id, d.status)); }}
                           title="Cambiar estado"
@@ -883,9 +905,12 @@ export default function CustomerFicha({
                         >
                           {d.status === "entregado" ? "✓ Entregado" : "Pendiente"}
                         </button>
+                        )}
+                        {canCli && (
                         <button onClick={(e) => { e.stopPropagation(); setSel((s) => s.filter((x) => x !== d.id)); run(() => deleteDeliveryNoteAction(customer.id, d.id)); }} title="Eliminar remito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
                           <Trash2 className="h-4 w-4" />
                         </button>
+                        )}
                       </div>
                     );
                   })}
@@ -1075,11 +1100,13 @@ export default function CustomerFicha({
             <section>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <PanelHead title="Notas de crédito" count={credits.length} sub="Descuentos, devoluciones y anulaciones" noMargin />
+                {canCli && (
                 <button onClick={() => setCreditOpen((v) => !v)} className="btn-primary shrink-0 gap-1 px-3 py-1.5 text-xs">
                   <Plus className="h-3.5 w-3.5" /> Nueva nota de crédito
                 </button>
+                )}
               </div>
-              {creditOpen && (
+              {canCli && creditOpen && (
                 <div className="mb-3 space-y-2 rounded-xl border border-gray-100 bg-bone/60 p-3">
                   <div className="grid gap-2 sm:grid-cols-[140px_1fr_180px]">
                     <input value={creditAmount} onChange={(e) => setCreditAmount(e.target.value)} type="number" min="0" className="input" placeholder="Monto $" />
@@ -1126,11 +1153,11 @@ export default function CustomerFicha({
                         <button type="button" onClick={() => openSub("nc", c.id, "nc")} title="Ver nota de crédito" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
                           <FileText className="h-4 w-4" />
                         </button>
-                      ) : (
+                      ) : canCli ? (
                         <button onClick={() => run(() => deleteCreditNoteAction(customer.id, c.id))} title="Eliminar nota" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
                           <Trash2 className="h-4 w-4" />
                         </button>
-                      )}
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -1142,6 +1169,7 @@ export default function CustomerFicha({
           {panel === "notas" && (
             <section>
               <PanelHead title="Anotaciones" count={notes.length} sub="Notas internas del equipo" />
+              {canCli && (
               <div className="mb-3 flex gap-2">
                 <input
                   value={noteText}
@@ -1162,6 +1190,7 @@ export default function CustomerFicha({
                   <Plus className="h-4 w-4" /> Agregar
                 </button>
               </div>
+              )}
               {notes.length === 0 ? (
                 <Empty icon={<StickyNote className="h-5 w-5" />} title="Sin anotaciones" sub="Cuando alguien escriba una nota para este cliente, aparece acá." />
               ) : (
@@ -1173,9 +1202,11 @@ export default function CustomerFicha({
                         <span className="block whitespace-pre-wrap text-sm text-gray-800">{n.body}</span>
                         <span className="block text-xs text-gray-400">{fmtDate(n.created_at)}</span>
                       </span>
+                      {canCli && (
                       <button onClick={() => run(() => deleteNoteAction(customer.id, n.id))} title="Eliminar anotación" className="rounded p-1.5 text-gray-300 hover:bg-rose-50 hover:text-rose-600">
                         <Trash2 className="h-4 w-4" />
                       </button>
+                      )}
                     </div>
                   ))}
                 </div>

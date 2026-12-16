@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
+import { can, homeFor } from "@/lib/panel";
 import { getDb } from "@/lib/db";
 import ProductForm from "@/components/admin/ProductForm";
 
@@ -15,7 +16,8 @@ export default async function EditProductPage({
 }) {
   const { id } = await params;
   const sp = await searchParams;
-  const session = await requirePanel();
+  const session = await requirePanelUser();
+  if (!can(session, "productos")) redirect(homeFor(session));
   const db = await getDb();
   const isVendor = session.role === "vendor";
 

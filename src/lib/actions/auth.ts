@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "../db";
 import { createSessionCookie, destroySession } from "../auth";
 import type { Role } from "../session";
+import { homeFromRow } from "../panel";
 import { isFeatureOn } from "../settings";
 
 type UserRow = { id: number; name: string; email: string; password_hash: string; role: Role };
@@ -32,6 +33,15 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
     storeId = store?.id ?? null;
   }
 
+  // v28: la pantalla inicial del panel depende del dueño y de las funciones tildadas
+  let panelHome = "/admin";
+  if (user.role === "admin" || user.role === "vendor") {
+    const staff = await db.get("SELECT role, is_owner, staff_kind, perms FROM users WHERE id = ?", user.id) as
+      | { role: string; is_owner: number | null; staff_kind: string | null; perms: string | null }
+      | undefined;
+    if (staff) panelHome = homeFromRow(staff);
+  }
+
   await createSessionCookie(
     { uid: user.id, name: user.name, email: user.email, role: user.role, storeId },
     remember
@@ -41,7 +51,7 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
     if (user.role === "buyer") {
       redirect(next && next.startsWith("/") ? next : "/cuenta");
     }
-    redirect("/admin");
+    redirect(panelHome);
   }
   redirect(next && next.startsWith("/") ? next : "/cuenta");
 }

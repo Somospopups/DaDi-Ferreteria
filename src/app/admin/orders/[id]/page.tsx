@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, MapPin, CreditCard, Truck, Store, Phone, Clock, User } from "lucide-react";
-import { requirePanel } from "@/lib/auth";
+import { requirePanelUser } from "@/lib/auth";
+import { can, homeFor } from "@/lib/panel";
 import { getOrderWithItems } from "@/lib/queries";
 import { fmtARS, fmtDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { ProductThumb } from "@/components/store/ProductCard";
@@ -11,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await requirePanel();
+  const session = await requirePanelUser();
+  if (!can(session, "pedidos")) redirect(homeFor(session));
   const data = await getOrderWithItems(Number(id));
   if (!data) notFound();
 

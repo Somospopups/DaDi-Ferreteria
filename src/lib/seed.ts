@@ -421,6 +421,10 @@ export async function seed(db: Db) {
   for (const [id, name, email, pw, role, phone, created] of users) {
     add("INSERT INTO users (id, name, email, password_hash, role, phone, created_at) VALUES (?,?,?,?,?,?,?)", id, name, email, hash(pw), role, phone, created);
   }
+  // v28: el admin demo es el DUEÑO (acceso total); los vendor son "vendedor" y el resto de los admin, "administrativo"
+  add("UPDATE users SET is_owner = 1, staff_kind = 'administrativo' WHERE id = ?", uAdmin);
+  add("UPDATE users SET staff_kind = 'vendedor' WHERE role = 'vendor'");
+  add("UPDATE users SET staff_kind = 'administrativo' WHERE role = 'admin' AND id <> ?", uAdmin);
 
   // Datos de ficha para la sección Clientes (direcciones y CUIT de ejemplo)
   add("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?", "Av. Rafael Núñez 4250", "Córdoba", "Córdoba", "5147", null, uBuyer);

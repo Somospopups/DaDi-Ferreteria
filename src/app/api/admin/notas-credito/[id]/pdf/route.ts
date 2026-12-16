@@ -1,13 +1,14 @@
 import { NextRequest } from "next/server";
-import { getSession } from "@/lib/auth";
+import { staffWith } from "@/lib/guards";
 import { getComprobanteNotaCredito } from "@/lib/comprobante";
 import { buildComprobanteA4, buildComprobanteTicket80 } from "@/lib/pdf-doc";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session || session.role !== "admin") return new Response("No autorizado", { status: 401 });
+  // v28: ver/descargar comprobantes requiere la función "facturacion" (dueño: siempre)
+  const session = await staffWith("facturacion");
+  if (!session) return new Response("No autorizado", { status: 401 });
   const { id } = await params;
 
   const c = await getComprobanteNotaCredito(Number(id));
