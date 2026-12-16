@@ -47,6 +47,49 @@ function profileMatches(p: ProfileRow, sheetName: string, cols: number, hdrSig: 
   return !!p.sheet_name && p.sheet_name === sheetName;
 }
 
+type StoreHit = { id: number; name: string; created: boolean };
+
+/**
+ * Busca la tienda por id; si no está (en Vercel cada instancia tiene su propia base),
+ * la busca por nombre y, si es admin y tampoco existe, la vuelve a crear sola.
+ */
+function resolveStore(
+  db: ReturnType<typeof getDb>,
+  session: { role: string; uid: number },
+  storeIdRaw: number | null,
+  storeNameRaw: string
+): { store?: StoreHit; error?: { msg: string; status: number } } {
+  type Row = { id: number; name: string; owner_user_id: number | null };
+  let st: Row | undefined;
+  if (storeIdRaw) st = db.prepare("SELECT id, name, owner_user_id FROM stores WHERE id = ?").get(storeIdRaw) as Row | undefined;
+  if (!st && storeNameRaw) st = db.prepare("SELECT id, name, owner_user_id FROM stores WHERE lower(name) = lower(?)").get(storeNameRaw) as Row | undefined;
+
+  if (st) {
+    if (session.role === "vendor" && st.owner_user_id !== session.uid) {
+      return { error: { msg: "No podés importar sobre esa tienda.", status: 403 } };
+    }
+    return { store: { id: st.id, name: st.name, created: false } };
+  }
+
+  // no existe en esta instancia
+  if (session.role === "vendor") {
+    // el vendedor solo puede importar a SUS tiendas: si la guardada no está, usamos la suya
+    const own = db.prepare("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY id LIMIT 1").get(session.uid) as { id: number; name: string } | undefined;
+    if (own) return { store: { id: own.id, name: own.name, created: false } };
+    return { error: { msg: "Tu usuario no tiene una tienda asignada.", status: 400 } };
+  }
+
+  const name = storeNameRaw.trim();
+  if (name.length < 2) return {};
+  let slug = slugify(name) || `proveedor-${Date.now().toString(36)}`;
+  if (db.prepare("SELECT 1 FROM stores WHERE slug = ?").get(slug)) slug = `${slug}-${Date.now().toString(36)}`;
+  const res = db
+    .prepare("INSERT INTO stores (name, slug, type, active, color) VALUES (?, ?, 'distribuidor', 1, ?)")
+    .run(name, slug, "#166534");
+  revalidatePath("/admin", "layout");
+  return { store: { id: Number(res.lastInsertRowid), name, created: true } };
+}
+
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session || (session.role !== "admin" && session.role !== "vendor")) {
@@ -63,6 +106,7 @@ export async function POST(req: Request) {
   const action = String(form.get("action") ?? "preview");
   const spec = parseSpec(form.get("spec"));
   const storeIdRaw = Number(form.get("storeId") ?? 0) || null;
+  const storeNameRaw = String(form.get("storeName") ?? "").trim();
 
   // ---- alta rápida de proveedor (tienda) ----
   if (action === "create-store") {
@@ -82,19 +126,15 @@ export async function POST(req: Request) {
   }
 
   // ---- permisos sobre la tienda: admin → cualquiera; vendedor → solo las propias ----
-  const storeId = storeIdRaw;
-  if (storeId) {
-    const st = db.prepare("SELECT id, owner_user_id FROM stores WHERE id = ?").get(storeId) as { id: number; owner_user_id: number | null } | undefined;
-    if (!st) return NextResponse.json({ error: "La tienda/proveedor no existe." }, { status: 404 });
-    if (session.role === "vendor") {
-      const own = db.prepare("SELECT 1 FROM stores WHERE id = ? AND owner_user_id = ?").get(storeId, session.uid);
-      if (!own) return NextResponse.json({ error: "No podés importar sobre esa tienda." }, { status: 403 });
-    }
-  }
+  // (si la tienda "no existe" en esta instancia se busca por nombre y se recrea sola)
+  const resolved = resolveStore(db, session, storeIdRaw, storeNameRaw);
+  if (resolved.error) return NextResponse.json({ error: resolved.error.msg }, { status: resolved.error.status });
+  const store = resolved.store ?? null;
+  const storeId = store?.id ?? null;
 
   // ---- guardar el formato del proveedor (perfil) sin importar ----
   if (action === "save-profile") {
-    if (!storeId) return NextResponse.json({ error: "Elegí el proveedor primero." }, { status: 400 });
+    if (!storeId) return NextResponse.json({ error: "Elegí el proveedor primero, o escribí su nombre en el paso 1." }, { status: 400 });
     const name = String(form.get("profileName") ?? "").trim() || "Formato principal";
     const sheetName = spec.sheetName ?? "";
     const existing = db.prepare("SELECT id FROM import_profiles WHERE store_id = ? AND lower(name) = lower(?)").get(storeId, name) as { id: number } | undefined;
@@ -189,12 +229,12 @@ export async function POST(req: Request) {
           "SELECT id, name, sheet_name, last_import_at, last_import_file, last_import_stats FROM import_profiles WHERE store_id = ? ORDER BY id DESC"
         ).all(storeId) as Omit<ProfileRow, "mapping" | "options" | "header_row" | "store_id" | "cols" | "hdr_sig">[])
       : [];
-    return NextResponse.json({ preview, usedProfile, profiles, stores: null });
+    return NextResponse.json({ preview, usedProfile, profiles, store });
   }
 
   // ---- commit (importar de verdad) ----
   if (action === "commit") {
-    if (!storeId) return NextResponse.json({ error: "Elegí el proveedor/tienda destino." }, { status: 400 });
+    if (!storeId) return NextResponse.json({ error: "Elegí el proveedor/tienda destino, o escribí su nombre en el paso 1." }, { status: 400 });
     let result;
     try {
       result = runCommit(db, storeId, parsed, spec);
@@ -230,8 +270,8 @@ export async function POST(req: Request) {
     revalidatePath("/admin/products");
     revalidatePath("/productos");
     revalidatePath("/");
-    const storeName = (db.prepare("SELECT name FROM stores WHERE id = ?").get(storeId) as { name: string } | undefined)?.name ?? "";
-    return NextResponse.json({ result, storeName });
+    const storeName = (db.prepare("SELECT name FROM stores WHERE id = ?").get(storeId) as { name: string } | undefined)?.name ?? store?.name ?? "";
+    return NextResponse.json({ result, storeName, store });
   }
 
   return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });

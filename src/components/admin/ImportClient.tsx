@@ -54,6 +54,7 @@ export default function ImportClient({
 }) {
   const [stores, setStores] = useState<StoreOpt[]>(initialStores);
   const [storeId, setStoreId] = useState<number | "">("");
+  const [storeLabel, setStoreLabel] = useState("");
   const [newStore, setNewStore] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -72,6 +73,26 @@ export default function ImportClient({
   const [showAllCols, setShowAllCols] = useState(false);
   const [profileName, setProfileName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+
+  // ---- memoria local de formatos (por si la base del servidor se reinicia: en Vercel vive en /tmp y es por instancia) ----
+  const localKey = (name: string) => "dadi-import-v1:" + name.trim().toLowerCase();
+  type LocalProfile = { cols: number | null; hdrSig: string; sheetName: string | null; headerRow: number; mapping: ImportMapping; options: ImportOptions; title: string };
+  const readLocal = (name: string): LocalProfile[] => {
+    try {
+      const raw = window.localStorage.getItem(localKey(name));
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? (arr as LocalProfile[]) : [];
+    } catch { return []; }
+  };
+  const writeLocal = (name: string, prof: LocalProfile) => {
+    try {
+      const all = readLocal(name).filter((p) => !(p.cols === prof.cols && p.hdrSig === prof.hdrSig));
+      all.unshift(prof);
+      window.localStorage.setItem(localKey(name), JSON.stringify(all.slice(0, 12)));
+    } catch { /* sin storage: no pasa nada */ }
+  };
+  const localTried = useRef("");
 
   const reset = useCallback(() => {
     setFile(null); setPreview(null); setResult(null); setErr(""); setUsedProfile(null);
@@ -86,6 +107,17 @@ export default function ImportClient({
     return data;
   }, []);
 
+  const applyStore = useCallback((st: { id: number; name: string } | null | undefined) => {
+    if (!st) return;
+    setStores((prev) => (prev.some((x) => x.id === st.id) ? prev : [...prev, st].sort((a, b) => a.name.localeCompare(b.name))));
+    setStoreId((prev) => (prev === st.id ? prev : st.id));
+    setStoreLabel(st.name);
+    // si el servidor cambió el id (instancia nueva), que el select lo refleje
+    window.setTimeout(() => {
+      if (selectRef.current && [...selectRef.current.options].some((o) => o.value === String(st.id))) selectRef.current.value = String(st.id);
+    }, 0);
+  }, []);
+
   const runPreview = useCallback(async (f: File, spec?: Record<string, unknown>) => {
     setBusy("preview"); setErr(""); setResult(null);
     try {
@@ -93,9 +125,11 @@ export default function ImportClient({
       fd.set("action", "preview");
       fd.set("file", f);
       if (storeId) fd.set("storeId", String(storeId));
+      if (storeLabel) fd.set("storeName", storeLabel);
       fd.set("spec", JSON.stringify(spec ?? { auto: true }));
       const data = await call(fd);
       const p: Preview = data.preview;
+      applyStore(data.store);
       setPreview(p);
       setSheetIndex(p.sheetIndex);
       setHeaderRow(p.headerRow);
@@ -104,13 +138,25 @@ export default function ImportClient({
       setProfiles(data.profiles ?? []);
       setUsedProfile(data.usedProfile ?? null);
       setProfileName((prev) => prev || (data.usedProfile?.name ?? ""));
+      // si el servidor no conoce el formato pero el navegador sí lo tiene guardado → aplicarlo
+      if (!data.usedProfile && storeLabel && !spec) {
+        const hit = readLocal(storeLabel).find((lp) => lp.cols === p.cols && lp.hdrSig === (p.hdrSig ?? ""));
+        const triedKey = `${f.name}|${storeLabel}|${p.cols}|${p.hdrSig}`;
+        if (hit && localTried.current !== triedKey) {
+          localTried.current = triedKey;
+          setBusy("");
+          await runPreview(f, { sheetIndex: p.sheetIndex, sheetName: p.sheets[p.sheetIndex]?.name ?? null, headerRow: hit.headerRow, mapping: hit.mapping, options: hit.options, cols: hit.cols, hdrSig: hit.hdrSig });
+          setUsedProfile({ id: -1, name: hit.title });
+          return;
+        }
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Error inesperado.");
       setPreview(null);
     } finally {
       setBusy("");
     }
-  }, [call, storeId]);
+  }, [call, storeId, storeLabel, applyStore]);
 
   // al elegir archivo → análisis automático (busca formato guardado del proveedor)
   async function onPick(f: File | null) {
@@ -145,7 +191,7 @@ export default function ImportClient({
       fd.set("action", "create-store"); fd.set("name", name);
       const data = await call(fd);
       setStores((s) => [...s.filter((x) => x.id !== data.store.id), data.store].sort((a, b) => a.name.localeCompare(b.name)));
-      setStoreId(data.store.id); setNewStore("");
+      setStoreId(data.store.id); setStoreLabel(data.store.name); setNewStore("");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Error inesperado.");
     } finally { setCreating(false); }
@@ -157,16 +203,24 @@ export default function ImportClient({
   }), [sheetIndex, preview, headerRow, mapping, options]);
 
   async function saveProfile() {
-    if (!storeId) { setErr("Elegí primero el proveedor (o crealo)."); return; }
+    if (!storeId && !storeLabel) { setErr("Elegí primero el proveedor (o crealo)."); return; }
     setBusy("save"); setErr("");
     try {
       const fd = new FormData();
-      fd.set("action", "save-profile"); fd.set("storeId", String(storeId));
+      fd.set("action", "save-profile");
+      if (storeId) fd.set("storeId", String(storeId));
+      if (storeLabel) fd.set("storeName", storeLabel);
       fd.set("profileName", profileName.trim() || "Formato principal");
       fd.set("spec", JSON.stringify(buildSpec()));
-      await call(fd);
+      const data = await call(fd);
+      applyStore(data.store);
+      if (preview && storeLabel) {
+        writeLocal(storeLabel, {
+          cols: preview.cols ?? null, hdrSig: preview.hdrSig ?? "", sheetName: preview.sheets[sheetIndex]?.name ?? null,
+          headerRow, mapping, options, title: profileName.trim() || "Formato principal",
+        });
+      }
       if (file) await runPreview(file, buildSpec());
-      else setErr("");
     } catch (e) { setErr(e instanceof Error ? e.message : "Error inesperado."); }
     finally { setBusy(""); }
   }
@@ -182,15 +236,24 @@ export default function ImportClient({
 
   async function commit() {
     if (!file || !preview) return;
-    if (!storeId) { setErr("Elegí el proveedor destino antes de importar."); return; }
+    if (!storeId && !storeLabel) { setErr("Elegí el proveedor destino antes de importar."); return; }
     setBusy("commit"); setErr(""); setResult(null);
     try {
       const fd = new FormData();
-      fd.set("action", "commit"); fd.set("file", file); fd.set("storeId", String(storeId));
+      fd.set("action", "commit"); fd.set("file", file);
+      if (storeId) fd.set("storeId", String(storeId));
+      if (storeLabel) fd.set("storeName", storeLabel);
       fd.set("profileName", profileName.trim());
       fd.set("spec", JSON.stringify(buildSpec()));
       const data = await call(fd);
+      applyStore(data.store);
       setResult({ ...data.result, storeName: data.storeName });
+      if (storeLabel) {
+        writeLocal(storeLabel, {
+          cols: preview.cols ?? null, hdrSig: preview.hdrSig ?? "", sheetName: preview.sheets[sheetIndex]?.name ?? null,
+          headerRow, mapping, options, title: profileName.trim() || "Formato guardado",
+        });
+      }
     } catch (e) { setErr(e instanceof Error ? e.message : "Error inesperado."); }
     finally { setBusy(""); }
   }
@@ -239,7 +302,11 @@ export default function ImportClient({
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label">Proveedor (tienda destino)</label>
-            <select value={storeId} onChange={(e) => setStoreId(e.target.value === "" ? "" : Number(e.target.value))} className="input py-2.5">
+            <select ref={selectRef} value={storeId} onChange={(e) => {
+              const v = e.target.value === "" ? "" : Number(e.target.value);
+              setStoreId(v);
+              setStoreLabel(v === "" ? "" : (stores.find((x) => x.id === v)?.name ?? ""));
+            }} className="input py-2.5">
               <option value="">— Elegí un proveedor —</option>
               {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
