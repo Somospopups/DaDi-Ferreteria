@@ -113,9 +113,36 @@ export default function CustomerFicha({
     reload();
   }, [reload]);
 
-  // ---------- dock de la cabecera: animación sutil (halo amarillo + elevación leve + luz que sigue al mouse) ----------
+  // ---------- dock de la cabecera: animación sutil (halo amarillo + elevación leve + luz que sigue al mouse)
+  //            y pastilla con el nombre que se desliza de ícono en ícono por debajo del dock ----------
   const dockRef = useRef<HTMLDivElement>(null);
+  const dockTipRef = useRef<HTMLSpanElement>(null);
+  const dockTipIdx = useRef(-1);
   const dockItems = () => Array.from(dockRef.current?.querySelectorAll<HTMLElement>(".dock-item") ?? []);
+  function moveDockTip(target: HTMLElement | null) {
+    const tip = dockTipRef.current;
+    if (!tip || !target) return;
+    const items = dockItems();
+    const idx = items.indexOf(target);
+    if (idx < 0 || idx === dockTipIdx.current) return;
+    const first = dockTipIdx.current === -1;
+    dockTipIdx.current = idx;
+    const cx = target.offsetLeft + target.offsetWidth / 2;
+    const label = target.getAttribute("data-dock") ?? "";
+    if (first) {
+      tip.classList.remove("show");
+      tip.style.transition = "none";
+      tip.style.setProperty("--tx", `${cx}px`);
+      tip.textContent = label;
+      void tip.offsetWidth; // reflow: que la primera aparición no viaje desde el ícono anterior
+      tip.style.transition = "";
+      requestAnimationFrame(() => tip.classList.add("show"));
+    } else {
+      tip.style.setProperty("--tx", `${cx}px`);
+      tip.textContent = label;
+      tip.classList.add("show");
+    }
+  }
   function onDockMove(e: React.MouseEvent) {
     const dock = dockRef.current;
     if (!dock) return;
@@ -133,6 +160,8 @@ export default function CustomerFicha({
       it.style.setProperty("--k", (1 + t * 0.1).toFixed(3));
       it.style.transform = `translateY(${(-t * 4).toFixed(2)}px) scale(${(1 + t * 0.1).toFixed(3)})`;
     }
+    const target = (e.target as Element).closest?.(".dock-item") as HTMLElement | null;
+    moveDockTip(target);
   }
   function onDockLeave() {
     const dock = dockRef.current;
@@ -144,6 +173,9 @@ export default function CustomerFicha({
       it.style.setProperty("--halo", "0");
       it.style.setProperty("--k", "1");
     }
+    const tip = dockTipRef.current;
+    if (tip) tip.classList.remove("show");
+    dockTipIdx.current = -1;
   }
 
   // ---------- navegación interna (todo dentro de la misma pantalla) ----------
@@ -434,6 +466,7 @@ export default function CustomerFicha({
                 className="dock-spot pointer-events-none absolute inset-0 rounded-[16px] opacity-0 transition-opacity duration-200"
                 style={{ background: "radial-gradient(110px circle at var(--mx,50%) var(--my,50%), rgba(253,214,19,.30), rgba(253,214,19,.10) 45%, transparent 70%)" }}
               />
+              <span ref={dockTipRef} className="dock-tip hidden sm:block" data-testid="dock-tip" aria-hidden="true" />
               {PANELS.slice(0, 1).map((p) => (
                 <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} badge={p.badge} badgeTone={p.badgeTone} active={panel === p.key} onPick={() => go(p.key)} />
               ))}
@@ -1185,12 +1218,6 @@ function DockItem({
       style={{ transformOrigin: "50% 100%", transition: "transform .18s ease-out", ["--k" as string]: "1", ["--halo" as string]: "0" }}
       className="dock-item group relative flex h-[37px] w-[36px] shrink-0 flex-col items-center justify-end"
     >
-      <span
-        className="pointer-events-none absolute bottom-[calc(100%+9px)] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[7px] bg-[rgba(22,22,22,.9)] px-2 py-1 text-[11px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100"
-        style={{ transform: "translateX(-50%) scale(calc(1 / var(--k, 1)))", transformOrigin: "50% 100%" }}
-      >
-        {label}
-      </span>
       <span
         className={`flex h-[33px] w-[33px] items-center justify-center rounded-[10px] transition-[box-shadow] duration-150 ${tileBg[tile] ?? tileBg["t-white"]}`}
         style={{
