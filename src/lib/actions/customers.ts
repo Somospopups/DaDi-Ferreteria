@@ -430,7 +430,15 @@ export async function getCustomerFichaAction(
     .prepare("SELECT id, order_id, number, amount, reason, created_at, cae FROM credit_notes WHERE user_id = ? ORDER BY id DESC")
     .all(uid) as FichaCredit[];
   const deliveries = db
-    .prepare("SELECT id, order_id, number, description, status, created_at, amount, invoice_id FROM delivery_notes WHERE user_id = ? ORDER BY id DESC")
+    .prepare(
+      `SELECT d.id, d.order_id, d.number, d.description, d.status, d.created_at, d.amount, d.invoice_id,
+              EXISTS(
+                SELECT 1 FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                WHERE i.user_id = d.user_id
+                  AND (ii.delivery_note_id = d.id OR (ii.delivery_note_id IS NULL AND ii.remito_number = d.number))
+              ) AS billed
+       FROM delivery_notes d WHERE d.user_id = ? ORDER BY d.id DESC`
+    )
     .all(uid) as FichaDelivery[];
   const invoices = db
     .prepare("SELECT id, number, total, created_at, estado, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta, anulada_por FROM invoices WHERE user_id = ? ORDER BY id DESC")

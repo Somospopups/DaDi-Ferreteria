@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   IdCard, MessageCircle, Phone, MapPin, ClipboardList, Truck, ReceiptText, FileText, Undo2, StickyNote,
-  Check, X, Loader2, Trash2, Plus, Wallet, ChevronRight, Pencil, AlertCircle, ExternalLink, ShoppingBag,
+  Check, X, Loader2, Trash2, Plus, Wallet, ChevronRight, Pencil, AlertCircle, ShoppingBag,
   FileMinus2, ArrowLeft,
 } from "lucide-react";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
@@ -31,7 +31,7 @@ import type { CustomerFichaData, FichaCredit, FichaDelivery, FichaInvoice, Ficha
 import ComprobanteInline from "./ComprobanteInline";
 import PedidoInline from "./PedidoInline";
 
-type PanelKey = "datos" | "wa" | "tel" | "dir" | "pedidos" | "remitos" | "facturas" | "negro" | "nc" | "notas";
+type PanelKey = "datos" | "pedidos" | "remitos" | "facturas" | "negro" | "nc" | "notas";
 
 type EditData = { name: string; email: string; phone: string; cuit: string; address: string; city: string; province: string; zip: string; ivaCond: string };
 
@@ -46,10 +46,6 @@ function waDigits(phone: string | null) {
 function waLink(phone: string | null) {
   const d = waDigits(phone);
   return d ? `https://wa.me/${d}` : null;
-}
-function fmtTel(phone: string) {
-  const d = phone.replace(/\D/g, "");
-  return d.length >= 8 ? "+" + d : phone;
 }
 
 export default function CustomerFicha({
@@ -197,7 +193,7 @@ export default function CustomerFicha({
 
   if (!data) {
     return (
-      <div className="card flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700" data-testid="ficha-loading">
+      <div className="card ficha-enter flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700" data-testid="ficha-loading">
         {loadErr ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {loadErr}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando ficha…</>}
         <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Volver al listado</button>
       </div>
@@ -207,7 +203,7 @@ export default function CustomerFicha({
   const { customer, orders, notes, credits, deliveries, invoices } = data;
   const wa = waLink(customer.phone);
   const invoiceById = new Map(invoices.map((i) => [i.id, i]));
-  const selectable = deliveries.filter((d) => !d.invoice_id && d.amount !== null && d.amount > 0);
+  const selectable = deliveries.filter((d) => !d.invoice_id && !d.billed && d.amount !== null && d.amount > 0);
   const selDeliveries = deliveries.filter((d) => sel.includes(d.id));
   const selTotal = selDeliveries.reduce((a, d) => a + (d.amount ?? 0), 0);
   const emitidas = invoices.filter((i) => i.estado === "emitida");
@@ -362,17 +358,25 @@ export default function CustomerFicha({
   }
 
   // =================== paneles ===================
-  const PANELS: { key: PanelKey; label: string; icon: React.ReactNode; tile: string }[] = [
-    { key: "datos", label: "Datos del cliente", icon: <IdCard className="h-[17px] w-[17px]" />, tile: "t-yellow" },
-    { key: "wa", label: "WhatsApp", icon: <MessageCircle className="h-[17px] w-[17px]" />, tile: "t-green" },
-    { key: "tel", label: "Teléfono", icon: <Phone className="h-[17px] w-[17px]" />, tile: "t-dark" },
-    { key: "dir", label: "Dirección", icon: <MapPin className="h-[17px] w-[17px]" />, tile: "t-white" },
-    { key: "pedidos", label: "Pedidos", icon: <ClipboardList className="h-[17px] w-[17px]" />, tile: "t-dark" },
-    { key: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, tile: "t-white" },
-    { key: "facturas", label: "Facturación ARCA", icon: <ReceiptText className="h-[17px] w-[17px]" />, tile: "t-yellow" },
-    { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[17px] w-[17px]" />, tile: "t-dark" },
-    { key: "nc", label: "Notas de crédito", icon: <Undo2 className="h-[17px] w-[17px]" />, tile: "t-rose" },
-    { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[17px] w-[17px]" />, tile: "t-bone" },
+  // Contadores "pendientes" que se muestran como globito al costado de cada ícono del dock
+  // Contadores "pendientes" que se muestran como globito al costado de cada ícono del dock
+  const pending: Record<PanelKey, number> = {
+    datos: 0,
+    pedidos: orders.filter((o) => o.status !== "cancelado" && o.status !== "entregado").length,
+    remitos: deliveries.filter((d) => d.status !== "entregado").length,
+    facturas: selectable.length, // remitos listos para facturar
+    negro: internas.length, // facturas internas sin pasar a ARCA
+    nc: 0,
+    notas: notes.length,
+  };
+  const PANELS: { key: PanelKey; label: string; icon: React.ReactNode; tile: string; badge: number; badgeTone?: "alert" | "info" }[] = [
+    { key: "datos", label: "Datos del cliente", icon: <IdCard className="h-[17px] w-[17px]" />, tile: "t-yellow", badge: pending.datos },
+    { key: "pedidos", label: "Pedidos", icon: <ClipboardList className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.pedidos },
+    { key: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, tile: "t-white", badge: pending.remitos },
+    { key: "facturas", label: "Facturación ARCA", icon: <ReceiptText className="h-[17px] w-[17px]" />, tile: "t-yellow", badge: pending.facturas },
+    { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.negro },
+    { key: "nc", label: "Notas de crédito", icon: <Undo2 className="h-[17px] w-[17px]" />, tile: "t-rose", badge: pending.nc },
+    { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[17px] w-[17px]" />, tile: "t-bone", badge: pending.notas, badgeTone: "info" },
   ];
 
 
@@ -388,9 +392,9 @@ export default function CustomerFicha({
   };
 
   return (
-    <div className="card overflow-visible" data-testid="ficha" id="ficha-cliente">
+    <div className="card overflow-visible ficha-enter" data-testid="ficha" id="ficha-cliente">
       {/* cabecera de la ficha: volver + nombre + DOCK (en el mismo renglón) */}
-      <div className="rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-3 py-2.5 sm:px-4">
+      <div className="ficha-enter-soft rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <button
             type="button"
@@ -430,12 +434,12 @@ export default function CustomerFicha({
                 className="dock-spot pointer-events-none absolute inset-0 rounded-[16px] opacity-0 transition-opacity duration-200"
                 style={{ background: "radial-gradient(110px circle at var(--mx,50%) var(--my,50%), rgba(253,214,19,.30), rgba(253,214,19,.10) 45%, transparent 70%)" }}
               />
-              {PANELS.slice(0, 4).map((p) => (
-                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={panel === p.key} onPick={() => go(p.key)} />
+              {PANELS.slice(0, 1).map((p) => (
+                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} badge={p.badge} badgeTone={p.badgeTone} active={panel === p.key} onPick={() => go(p.key)} />
               ))}
               <span className="h-5 w-px shrink-0 bg-black/15" />
-              {PANELS.slice(4).map((p) => (
-                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={panel === p.key} onPick={() => go(p.key)} />
+              {PANELS.slice(1).map((p) => (
+                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} badge={p.badge} badgeTone={p.badgeTone} active={panel === p.key} onPick={() => go(p.key)} />
               ))}
             </div>
           </div>
@@ -483,7 +487,7 @@ export default function CustomerFicha({
               </div>
             </>
           ) : (
-          <div className="min-h-[300px]" data-testid="ficha-panel">
+          <div className="min-h-[300px] ficha-panel-in" key={`p-${panel}`} data-testid="ficha-panel">
           {okMsg && (
             <p className="mb-2 rounded-lg bg-brand-light px-3 py-1.5 text-xs font-bold text-brand-dark">{okMsg}</p>
           )}
@@ -549,13 +553,62 @@ export default function CustomerFicha({
                 <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                   <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Nombre</dt><dd className="font-semibold text-gray-800">{customer.name}</dd></div>
                   <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Correo</dt><dd className="font-semibold text-gray-800">{customer.email}</dd></div>
-                  <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Teléfono / WhatsApp</dt><dd className="font-semibold text-gray-800">{customer.phone || "—"}</dd></div>
+                  <div>
+                    <dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Teléfono / WhatsApp</dt>
+                    <dd className="flex flex-wrap items-center gap-1.5 font-semibold text-gray-800">
+                      <span>{customer.phone || "—"}</span>
+                      {customer.phone && wa && (
+                        <a
+                          href={`${wa}?text=${encodeURIComponent(`Hola ${first}! Te escribo de DA-DI Ferretería. ¿En qué te puedo ayudar?`)}`}
+                          target="_blank" rel="noreferrer"
+                          data-testid="datos-wa"
+                          title="Escribir por WhatsApp"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#25d366] text-white transition hover:brightness-95"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                      {customer.phone && (
+                        <a
+                          href={`tel:+${customer.phone.replace(/\D/g, "")}`}
+                          data-testid="datos-tel"
+                          title={`Llamar al ${customer.phone}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-navy text-yellow transition hover:bg-black"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </dd>
+                  </div>
                   <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">CUIT / CUIL</dt><dd className="font-semibold text-gray-800">{customer.cuit || "—"}</dd></div>
                   <div><dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Condición frente al IVA</dt><dd className="font-semibold text-gray-800">{ivaLabel}</dd></div>
                   <div className="sm:col-span-2">
                     <dt className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Dirección</dt>
-                    <dd className="flex items-start gap-1.5 font-semibold text-gray-800">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber" /> {dirFull || "—"}
+                    <dd className="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-semibold text-gray-800">
+                      <span className="flex items-start gap-1.5">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber" /> {dirFull || "—"}
+                      </span>
+                      {dirFull && (
+                        <>
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dirFull)}`}
+                            target="_blank" rel="noreferrer"
+                            data-testid="datos-mapa"
+                            className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-600 transition hover:border-amber hover:text-amber"
+                          >
+                            <MapPin className="h-3 w-3" /> Ver en Google Maps
+                          </a>
+                          <a
+                            href={`https://wa.me/?text=${encodeURIComponent(`📍 Dirección: ${dirFull}\n🗺️ Cómo llegar: https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dirFull)}`)}`}
+                            target="_blank" rel="noreferrer"
+                            data-testid="datos-dir-wa"
+                            title="Enviar la ubicación por WhatsApp"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#25d366]/10 px-2.5 py-1 text-[11px] font-bold text-[#128C4B] transition hover:bg-[#25d366]/20"
+                          >
+                            <MessageCircle className="h-3 w-3" /> Enviar ubicación
+                          </a>
+                        </>
+                      )}
                     </dd>
                   </div>
                 </dl>
@@ -634,85 +687,6 @@ export default function CustomerFicha({
               </div>
             </section>
           )}
-
-          {/* ============ WHATSAPP ============ */}
-          {panel === "wa" && (
-            <section className="flex flex-col items-center px-4 py-5 text-center">
-              <span className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-gradient-to-b from-[#2fd874] to-[#1da851] text-white shadow-lg">
-                <MessageCircle className="h-8 w-8" />
-              </span>
-              <h4 className="mt-3 text-lg font-extrabold text-gray-900">WhatsApp</h4>
-              {customer.phone ? (
-                <>
-                  <p className="mt-0.5 text-sm font-bold tracking-wide text-gray-500">{fmtTel(customer.phone)}</p>
-                  <div className="mt-3.5 w-full max-w-[560px] rounded-xl border border-[#e7e3da] bg-[#fbfaf7] px-3.5 py-3 text-left text-xs text-gray-600">
-                    <div className="mb-1 text-[10px] font-extrabold uppercase tracking-widest text-gray-400">Mensaje para arrancar</div>
-                    Hola {first}! Te escribo de DA-DI Ferretería. ¿En qué te puedo ayudar?
-                  </div>
-                  <a
-                    href={`${wa}?text=${encodeURIComponent(`Hola ${first}! Te escribo de DA-DI Ferretería. ¿En qué te puedo ayudar?`)}`}
-                    target="_blank" rel="noreferrer"
-                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#25d366] px-5 py-3 text-sm font-extrabold text-white transition hover:brightness-95"
-                  >
-                    <ExternalLink className="h-4 w-4" /> Abrir chat de WhatsApp
-                  </a>
-                </>
-              ) : (
-                <p className="mt-2 max-w-sm text-sm text-gray-500">Este cliente no tiene teléfono cargado. Agregalo en «Datos del cliente» → Editar.</p>
-              )}
-            </section>
-          )}
-
-          {/* ============ TELÉFONO ============ */}
-          {panel === "tel" && (
-            <section className="flex flex-col items-center px-4 py-5 text-center">
-              <span className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-gradient-to-b from-[#2c2c2c] to-[#131313] text-yellow shadow-lg">
-                <Phone className="h-8 w-8" />
-              </span>
-              <h4 className="mt-3 text-lg font-extrabold text-gray-900">Teléfono</h4>
-              {customer.phone ? (
-                <>
-                  <p className="mt-0.5 text-sm font-bold tracking-wide text-gray-500">{fmtTel(customer.phone)}</p>
-                  <a href={`tel:+${customer.phone.replace(/\D/g, "")}`} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-navy px-5 py-3 text-sm font-extrabold text-yellow transition hover:bg-black">
-                    <Phone className="h-4 w-4" /> Llamar ahora
-                  </a>
-                </>
-              ) : (
-                <p className="mt-2 max-w-sm text-sm text-gray-500">Sin teléfono cargado. Agregalo en «Datos del cliente» → Editar.</p>
-              )}
-            </section>
-          )}
-
-          {/* ============ DIRECCIÓN ============ */}
-          {panel === "dir" && (() => {
-            const q = encodeURIComponent(dirFull);
-            const mapa = `https://www.google.com/maps/search/?api=1&query=${q}`;
-            const texto = `📍 Dirección: ${dirFull}\n🗺️ Cómo llegar: ${mapa}`;
-            return (
-              <section className="flex flex-col items-center px-4 py-5 text-center">
-                <span className="flex h-16 w-16 items-center justify-center rounded-[20px] bg-gradient-to-b from-[#ffe14d] to-[#f5c400] text-ink shadow-lg">
-                  <MapPin className="h-8 w-8" />
-                </span>
-                <h4 className="mt-3 text-lg font-extrabold text-gray-900">Dirección</h4>
-                <p className="mt-1.5 max-w-[520px] text-sm font-bold text-gray-600">{dirFull || "Sin dirección cargada"}</p>
-                {dirFull && (
-                  <>
-                    <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-                      <a href={mapa} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-3 text-sm font-extrabold text-gray-800 transition hover:border-amber hover:text-amber">
-                        <MapPin className="h-4 w-4" /> Abrir en Google Maps
-                      </a>
-                      <a href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-[#25d366] px-5 py-3 text-sm font-extrabold text-white transition hover:brightness-95">
-                        <MessageCircle className="h-4 w-4" /> Enviar…
-                      </a>
-                    </div>
-                    <p className="mt-2.5 max-w-[420px] text-[11.5px] text-gray-400">
-                      Abre WhatsApp para <b className="text-gray-500">elegir a quién</b> mandarle la ubicación (por ejemplo, al cadete).
-                    </p>
-                  </>
-                )}
-              </section>
-            );
-          })()}
 
           {/* ============ PEDIDOS ============ */}
           {panel === "pedidos" && (
@@ -1184,11 +1158,13 @@ function Empty({ icon, title, sub }: { icon: React.ReactNode; title: string; sub
 }
 
 function DockItem({
-  label, icon, tile, active, onPick,
+  label, icon, tile, badge = 0, badgeTone = "alert", active, onPick,
 }: {
   label: string;
   icon: React.ReactNode;
   tile: string;
+  badge?: number;
+  badgeTone?: "alert" | "info";
   active: boolean;
   onPick: () => void;
 }) {
@@ -1225,6 +1201,16 @@ function DockItem({
       >
         {icon}
       </span>
+      {badge > 0 && (
+        <span
+          data-badge={badge}
+          data-tone={badgeTone}
+          className={`pointer-events-none absolute -right-[5px] -top-[4px] z-10 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-[3px] text-[9px] font-black leading-none shadow-[0_1px_3px_rgba(0,0,0,.35)] ring-2 ring-white ${badgeTone === "info" ? "bg-amber text-white" : "bg-[#e11d48] text-white"}`}
+          style={{ transform: "scale(calc(1 / var(--k, 1)))", transformOrigin: "50% 100%" }}
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
       <span className={`absolute -bottom-[5px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-ink ${active ? "opacity-100" : "opacity-0"}`} />
     </button>
   );

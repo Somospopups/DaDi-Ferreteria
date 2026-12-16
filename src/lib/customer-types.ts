@@ -66,6 +66,8 @@ export type FichaDelivery = {
   created_at: string;
   amount: number | null;
   invoice_id: number | null;
+  /** 1 si el remito ya está incluido en alguna factura (invoice_items.delivery_note_id) */
+  billed?: number;
 };
 
 export type FichaInvoice = {

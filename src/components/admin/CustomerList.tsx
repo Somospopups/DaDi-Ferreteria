@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Phone, MessageCircle, Search, Wallet, X, Users, Check, MessageSquare } from "lucide-react";
+import { Phone, MessageCircle, Search, Wallet, X, Users, Check } from "lucide-react";
 import { fmtARS, fmtDate } from "@/lib/format";
 import CustomerFicha from "./CustomerFicha";
 import type { CustomerRow, FichaSubView } from "@/lib/customer-types";
@@ -180,7 +180,7 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
         /* ====== Listado con el mismo estilo que la pantalla «Usuarios» ====== */
         <div className="card overflow-hidden">
           <div className="overflow-x-auto thin-scroll">
-            <table className="w-full min-w-[980px] text-left text-sm">
+            <table className="w-full min-w-[880px] text-left text-sm">
               <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-500">
                 <tr>
                   <th className="px-3 py-3">Cliente</th>
@@ -189,7 +189,6 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
                   <th className="px-3 py-3">Registro</th>
                   <th className="px-3 py-3 text-right">Pedidos</th>
                   <th className="whitespace-nowrap px-4 py-3 text-right">Total comprado</th>
-                  <th className="px-3 py-3 text-center">Notas</th>
                   <th className="px-3 py-3 text-right">Acciones</th>
                 </tr>
               </thead>
@@ -208,14 +207,9 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
                       className="cursor-pointer transition hover:bg-gray-50/60 focus:bg-gray-50/60 focus:outline-none"
                     >
                       <td className="px-3 py-3">
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">
-                            {c.name.slice(0, 1)}
-                          </span>
-                          <div className="min-w-0 max-w-[230px]">
-                            <p className="truncate font-semibold text-gray-800">{c.name}</p>
-                            <p className="truncate text-xs text-gray-400">{c.email}</p>
-                          </div>
+                        <div className="min-w-0 max-w-[300px]">
+                          <p className="truncate font-semibold text-gray-800">{c.name}</p>
+                          <p className="truncate text-xs text-gray-400">{c.email}</p>
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{c.city ?? "—"}</td>
@@ -236,24 +230,8 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-500">{fmtDate(c.created_at)}</td>
                       <td className="px-3 py-3 text-right font-semibold text-gray-700">{c.orders_count}</td>
                       <td className="px-3 py-3 text-right font-semibold text-gray-700">{fmtARS(c.orders_total)}</td>
-                      <td className="px-3 py-3 text-center">
-                        {c.notes_count > 0 ? (
-                          <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-bold text-amber">
-                            <MessageSquare className="h-3.5 w-3.5" /> {c.notes_count}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-gray-300">—</span>
-                        )}
-                      </td>
                       <td className="px-3 py-3">
                         <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); openFicha(c.id); }}
-                            className="whitespace-nowrap rounded-lg bg-yellow px-2 py-1.5 text-[11px] font-extrabold text-ink transition hover:bg-yellow-dark"
-                          >
-                            Abrir ficha
-                          </button>
                           {wa && (
                             <a
                               href={wa}
@@ -276,6 +254,13 @@ export default function CustomerList({ rows }: { rows: CustomerRow[] }) {
                               <Phone className="h-3.5 w-3.5" />
                             </a>
                           )}
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); openFicha(c.id); }}
+                            className="ml-1 whitespace-nowrap rounded-lg bg-yellow px-2 py-1.5 text-[11px] font-extrabold text-ink transition hover:bg-yellow-dark"
+                          >
+                            Abrir ficha
+                          </button>
                         </div>
                       </td>
                     </tr>
