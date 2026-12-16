@@ -117,7 +117,7 @@ export default function CustomerFicha({
     reload();
   }, [reload]);
 
-  // ---------- dock estilo macOS ----------
+  // ---------- dock de la cabecera: animación sutil (halo amarillo + elevación leve + luz que sigue al mouse) ----------
   const dockRef = useRef<HTMLDivElement>(null);
   const dockItems = () => Array.from(dockRef.current?.querySelectorAll<HTMLElement>(".dock-item") ?? []);
   function onDockMove(e: React.MouseEvent) {
@@ -125,16 +125,29 @@ export default function CustomerFicha({
     if (!dock) return;
     const dr = dock.getBoundingClientRect();
     const x = e.clientX - dr.left;
+    dock.style.setProperty("--mx", `${x.toFixed(1)}px`);
+    dock.style.setProperty("--my", `${(e.clientY - dr.top).toFixed(1)}px`);
+    const spot = dock.querySelector<HTMLElement>(".dock-spot");
+    if (spot) spot.style.opacity = "1";
     for (const it of dockItems()) {
       const cx = it.offsetLeft + it.offsetWidth / 2;
       const d = Math.abs(x - cx);
-      const t = Math.exp(-(d * d) / (2 * 62 * 62));
-      it.style.setProperty("--k", (1 + t * 0.55).toFixed(3));
-      it.style.transform = `translateY(${(-t * 13).toFixed(2)}px) scale(${(1 + t * 0.55).toFixed(3)})`;
+      const t = Math.exp(-(d * d) / (2 * 46 * 46));
+      it.style.setProperty("--halo", t.toFixed(3));
+      it.style.setProperty("--k", (1 + t * 0.1).toFixed(3));
+      it.style.transform = `translateY(${(-t * 4).toFixed(2)}px) scale(${(1 + t * 0.1).toFixed(3)})`;
     }
   }
   function onDockLeave() {
-    for (const it of dockItems()) { it.style.transform = ""; it.style.setProperty("--k", "1"); }
+    const dock = dockRef.current;
+    if (!dock) return;
+    const spot = dock.querySelector<HTMLElement>(".dock-spot");
+    if (spot) spot.style.opacity = "0";
+    for (const it of dockItems()) {
+      it.style.transform = "";
+      it.style.setProperty("--halo", "0");
+      it.style.setProperty("--k", "1");
+    }
   }
 
   // ---------- navegación interna (todo dentro de la misma pantalla) ----------
@@ -350,16 +363,16 @@ export default function CustomerFicha({
 
   // =================== paneles ===================
   const PANELS: { key: PanelKey; label: string; icon: React.ReactNode; tile: string }[] = [
-    { key: "datos", label: "Datos del cliente", icon: <IdCard className="h-[22px] w-[22px]" />, tile: "t-yellow" },
-    { key: "wa", label: "WhatsApp", icon: <MessageCircle className="h-[22px] w-[22px]" />, tile: "t-green" },
-    { key: "tel", label: "Teléfono", icon: <Phone className="h-[22px] w-[22px]" />, tile: "t-dark" },
-    { key: "dir", label: "Dirección", icon: <MapPin className="h-[22px] w-[22px]" />, tile: "t-white" },
-    { key: "pedidos", label: "Pedidos", icon: <ClipboardList className="h-[22px] w-[22px]" />, tile: "t-dark" },
-    { key: "remitos", label: "Remitos", icon: <Truck className="h-[22px] w-[22px]" />, tile: "t-white" },
-    { key: "facturas", label: "Facturación ARCA", icon: <ReceiptText className="h-[22px] w-[22px]" />, tile: "t-yellow" },
-    { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[22px] w-[22px]" />, tile: "t-dark" },
-    { key: "nc", label: "Notas de crédito", icon: <Undo2 className="h-[22px] w-[22px]" />, tile: "t-rose" },
-    { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[22px] w-[22px]" />, tile: "t-bone" },
+    { key: "datos", label: "Datos del cliente", icon: <IdCard className="h-[17px] w-[17px]" />, tile: "t-yellow" },
+    { key: "wa", label: "WhatsApp", icon: <MessageCircle className="h-[17px] w-[17px]" />, tile: "t-green" },
+    { key: "tel", label: "Teléfono", icon: <Phone className="h-[17px] w-[17px]" />, tile: "t-dark" },
+    { key: "dir", label: "Dirección", icon: <MapPin className="h-[17px] w-[17px]" />, tile: "t-white" },
+    { key: "pedidos", label: "Pedidos", icon: <ClipboardList className="h-[17px] w-[17px]" />, tile: "t-dark" },
+    { key: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, tile: "t-white" },
+    { key: "facturas", label: "Facturación ARCA", icon: <ReceiptText className="h-[17px] w-[17px]" />, tile: "t-yellow" },
+    { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[17px] w-[17px]" />, tile: "t-dark" },
+    { key: "nc", label: "Notas de crédito", icon: <Undo2 className="h-[17px] w-[17px]" />, tile: "t-rose" },
+    { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[17px] w-[17px]" />, tile: "t-bone" },
   ];
 
 
@@ -376,9 +389,9 @@ export default function CustomerFicha({
 
   return (
     <div className="card overflow-visible" data-testid="ficha" id="ficha-cliente">
-      {/* cabecera de la ficha (en la misma pantalla) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* cabecera de la ficha: volver + nombre + DOCK (en el mismo renglón) */}
+      <div className="rounded-t-xl border-b border-[#e9e4da] bg-gradient-to-b from-[#fbfaf8] to-white px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
           <button
             type="button"
             onClick={closeFicha}
@@ -388,42 +401,49 @@ export default function CustomerFicha({
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Volver al listado
           </button>
-          <div className="min-w-0">
-            <h3 className="truncate text-base font-extrabold leading-tight text-gray-900" data-testid="ficha-title">{customer.name}</h3>
-            <p className="truncate text-[11.5px] font-semibold text-gray-400">Ficha del cliente · todo lo suyo queda acá adentro</p>
+          <div className="min-w-0 flex-1 basis-[170px]">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h3 className="truncate text-base font-extrabold leading-tight text-gray-900" data-testid="ficha-title">{customer.name}</h3>
+              {customer.cuit && (
+                <span className="hidden shrink-0 rounded-full bg-gray-100 px-2 py-[3px] text-[10.5px] font-bold leading-none text-gray-600 sm:inline-block">CUIT {customer.cuit}</span>
+              )}
+              {ivaLabel && (
+                <span className="hidden shrink-0 rounded-full bg-gray-100 px-2 py-[3px] text-[10.5px] font-bold leading-none text-gray-600 md:inline-block">{ivaLabel}</span>
+              )}
+            </div>
+            <p className="truncate text-[11.5px] font-semibold text-gray-400">
+              {customer.email} · Cliente desde {fmtDate(customer.created_at)}
+            </p>
           </div>
-        </div>
-        <div className="hidden items-center gap-2 sm:flex">
-          {customer.cuit && (
-            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600">CUIT {customer.cuit}</span>
-          )}
-          {ivaLabel && (
-            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-600">{ivaLabel}</span>
-          )}
+
+          {/* DOCK sutil: en la cabecera, sin zoom grande; halo amarillo + elevación leve que siguen al mouse */}
+          <div className="order-last w-full min-w-0 overflow-x-auto pb-1 thin-scroll sm:order-none sm:ml-auto sm:w-auto sm:flex-none sm:overflow-visible">
+            <div
+              ref={dockRef}
+              data-testid="ficha-dock"
+              onMouseMove={onDockMove}
+              onMouseLeave={onDockLeave}
+              className="dock-bar relative mx-auto flex w-max max-w-full items-center gap-[4px] rounded-[15px] border border-black/10 bg-white/70 px-1.5 py-[6px] backdrop-blur-xl sm:w-max"
+              style={{ boxShadow: "0 6px 16px -10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.85)" }}
+            >
+              <span
+                className="dock-spot pointer-events-none absolute inset-0 rounded-[16px] opacity-0 transition-opacity duration-200"
+                style={{ background: "radial-gradient(110px circle at var(--mx,50%) var(--my,50%), rgba(253,214,19,.30), rgba(253,214,19,.10) 45%, transparent 70%)" }}
+              />
+              {PANELS.slice(0, 4).map((p) => (
+                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={panel === p.key} onPick={() => go(p.key)} />
+              ))}
+              <span className="h-5 w-px shrink-0 bg-black/15" />
+              {PANELS.slice(4).map((p) => (
+                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={panel === p.key} onPick={() => go(p.key)} />
+              ))}
+            </div>
+          </div>
+
         </div>
       </div>
 
-      {/* DOCK con todo lo del cliente */}
-      <div className="shrink-0 overflow-x-auto bg-gradient-to-b from-[#fbfaf8] to-white px-4 pb-3 pt-[58px] sm:overflow-visible">
-        <div
-          ref={dockRef}
-          data-testid="ficha-dock"
-          onMouseMove={onDockMove}
-          onMouseLeave={onDockLeave}
-          className="mx-auto flex w-max max-w-full items-end gap-[9px] overflow-visible rounded-[22px] border border-black/10 bg-white/60 px-3 pb-[9px] pt-2 backdrop-blur-xl"
-          style={{ boxShadow: "0 12px 30px -14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.8)" }}
-        >
-          {PANELS.slice(0, 4).map((p) => (
-            <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={!sub && panel === p.key} onPick={() => go(p.key)} />
-          ))}
-          <span className="mb-[5px] h-9 w-px shrink-0 bg-black/15" />
-          {PANELS.slice(4).map((p) => (
-            <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} active={!sub && panel === p.key} onPick={() => go(p.key)} />
-          ))}
-        </div>
-      </div>
-
-        {/* panel activo (o el comprobante / pedido abierto adentro) */}
+      {/* panel activo (o el comprobante / pedido abierto adentro) */}
         <div className="min-h-[340px] px-[16px] pb-[22px] pt-1 sm:px-[22px]">
           {sub ? (
             <>
@@ -1186,24 +1206,26 @@ function DockItem({
       type="button"
       onClick={onPick}
       data-dock={label}
-      style={{ transformOrigin: "50% 100%", transition: "transform .16s cubic-bezier(.2,.8,.3,1)", ["--k" as string]: "1" }}
-      className="dock-item group relative flex h-[46px] w-[46px] shrink-0 flex-col items-center justify-end"
+      style={{ transformOrigin: "50% 100%", transition: "transform .18s ease-out", ["--k" as string]: "1", ["--halo" as string]: "0" }}
+      className="dock-item group relative flex h-[37px] w-[36px] shrink-0 flex-col items-center justify-end"
     >
       <span
-        className="pointer-events-none absolute bottom-[calc(100%+10px)] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[7px] bg-[rgba(22,22,22,.9)] px-2 py-1 text-[11px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100"
+        className="pointer-events-none absolute bottom-[calc(100%+9px)] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-[7px] bg-[rgba(22,22,22,.9)] px-2 py-1 text-[11px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100"
         style={{ transform: "translateX(-50%) scale(calc(1 / var(--k, 1)))", transformOrigin: "50% 100%" }}
       >
         {label}
       </span>
       <span
-        className={`flex h-11 w-11 items-center justify-center rounded-[13px] ${tileBg[tile] ?? tileBg["t-white"]}`}
+        className={`flex h-[33px] w-[33px] items-center justify-center rounded-[10px] transition-[box-shadow] duration-150 ${tileBg[tile] ?? tileBg["t-white"]}`}
         style={{
-          boxShadow: active ? "0 0 0 2.5px #fdd613, 0 2px 4px rgba(0,0,0,.22)" : "0 2px 4px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.35)",
+          boxShadow: active
+            ? "0 0 0 2.5px #fdd613, 0 2px 4px rgba(0,0,0,.22)"
+            : "0 0 0 calc(var(--halo, 0) * 2.5px) rgba(253,214,19, calc(var(--halo, 0) * 0.95)), 0 0 calc(var(--halo, 0) * 14px) rgba(253,214,19, calc(var(--halo, 0) * 0.6)), 0 2px 4px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.35)",
         }}
       >
         {icon}
       </span>
-      <span className={`absolute -bottom-[6px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-ink ${active ? "opacity-100" : "opacity-0"}`} />
+      <span className={`absolute -bottom-[5px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-ink ${active ? "opacity-100" : "opacity-0"}`} />
     </button>
   );
 }
