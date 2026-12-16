@@ -269,3 +269,101 @@ html {
     margin: 12mm;
   }
 }
+
+/* ==========================================================================
+   v26 — Diálogos propios estilo iOS (reemplazan a los popups del navegador)
+   - apertura: velo que se desvanece + panel que crece con rebote suave
+   - cierre: se encoge y se desvanece
+   - pulsado: los botones se achican apenas (como en iOS)
+   ========================================================================== */
+.ios-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.ios-layer-in { animation: ios-layer-in 0.22s ease-out both; }
+.ios-layer-out { animation: ios-layer-out 0.19s ease-in both; }
+@keyframes ios-layer-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ios-layer-out { from { opacity: 1; } to { opacity: 0; } }
+
+.ios-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.36);
+  -webkit-backdrop-filter: saturate(140%) blur(6px);
+  backdrop-filter: saturate(140%) blur(6px);
+  animation: ios-fade-in 0.25s ease-out both;
+}
+.ios-layer-out .ios-backdrop { animation: ios-fade-out 0.19s ease-in both; }
+@keyframes ios-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ios-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+.ios-panel {
+  position: relative;
+  z-index: 1;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  background: rgba(250, 250, 252, 0.94);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.06),
+    0 24px 64px -12px rgba(0, 0, 0, 0.34),
+    0 6px 18px -4px rgba(0, 0, 0, 0.14);
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+.ios-layer-in .ios-panel { animation: ios-pop-in 0.34s cubic-bezier(0.34, 1.45, 0.5, 1) both; }
+.ios-layer-out .ios-panel { animation: ios-pop-out 0.19s cubic-bezier(0.4, 0, 1, 0.7) both; }
+@keyframes ios-pop-in {
+  0% { opacity: 0; transform: scale(0.86) translateY(10px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes ios-pop-out {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.9) translateY(4px); }
+}
+
+/* Alerta (confirmación): tarjeta angosta, centrada, como el alert de iOS */
+.ios-alert { width: min(320px, 100%); border-radius: 22px; overflow: hidden; padding: 0; }
+.ios-alert-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 47px;
+  padding: 10px 8px;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  background: transparent;
+  transition: background-color 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.ios-alert-btn:hover { background: rgba(0, 0, 0, 0.045); }
+.ios-alert-btn:active { background: rgba(0, 0, 0, 0.09); }
+
+/* Hoja modal (formularios) */
+.ios-sheet { width: min(520px, 100%); border-radius: 22px; overflow: hidden; }
+
+/* Pulsado de botones (estilo iOS): se achican apenas al presionar */
+.btn-primary, .btn-navy, .btn-outline, .btn-ghost, .ios-alert-btn, .ios-press {
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-primary, .btn-navy, .btn-outline, .btn-ghost {
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.12s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+.btn-primary:active:not(:disabled), .btn-navy:active:not(:disabled), .btn-outline:active:not(:disabled), .btn-ghost:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.ios-alert-btn:active:not(:disabled) { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-layer-in, .ios-layer-out, .ios-backdrop,
+  .ios-layer-in .ios-panel, .ios-layer-out .ios-panel { animation-duration: 0.01s; }
+  .btn-primary:active, .btn-navy:active, .btn-outline:active, .btn-ghost:active { transform: none; }
+}

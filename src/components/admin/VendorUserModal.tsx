@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X, Loader2, UserPlus, AlertCircle, CheckCircle2 } from "lucide-react";
 import { createVendorUserAction } from "@/lib/actions/admin";
+import { IosModal } from "@/components/ui/IosDialog";
 
 export default function VendorUserModal() {
   const router = useRouter();
@@ -32,9 +33,8 @@ export default function VendorUserModal() {
   return (
     <>
       <button onClick={() => setOpen(true)} className="btn-primary"><UserPlus className="h-4 w-4" /> Nuevo vendedor</button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setOpen(false)}>
-          <div className="w-full max-w-md rounded-xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <IosModal open={open} onClose={() => setOpen(false)} className="max-w-md" testId="ios-modal-vendedor">
+        <div className="bg-white">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
               <h3 className="text-lg font-bold text-gray-900">Crear cuenta de vendedor</h3>
               <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100"><X className="h-4 w-4" /></button>
@@ -72,9 +72,8 @@ export default function VendorUserModal() {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </IosModal>
     </>
   );
 }

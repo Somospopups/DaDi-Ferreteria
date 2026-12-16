@@ -6,6 +6,7 @@ import { UserPlus, X, Loader2, AlertCircle, Sparkles } from "lucide-react";
 import { saveCustomerAction, lookupCuitAction } from "@/lib/actions/customers";
 import { cuitDigits, formatCuit } from "@/lib/cuit";
 import { CONDICION_IVA_OPTIONS } from "@/lib/arca-fe-types";
+import { IosModal } from "@/components/ui/IosDialog";
 
 type FieldKey = "name" | "email" | "phone" | "address" | "city" | "province" | "zip" | "cuit";
 
@@ -96,9 +97,8 @@ export default function NewCustomerButton() {
       <button onClick={() => setOpen(true)} className="btn-primary">
         <UserPlus className="h-4 w-4" /> Nuevo cliente
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setOpen(false)}>
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <IosModal open={open} onClose={() => setOpen(false)} className="max-w-lg" testId="ios-modal-cliente">
+        <div className="bg-white">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
               <h3 className="flex items-center gap-2 text-lg font-bold text-gray-900">
                 <UserPlus className="h-5 w-5 text-brand" /> Nuevo cliente
@@ -183,9 +183,8 @@ export default function NewCustomerButton() {
                 {pending ? "Creando…" : "Crear cliente"}
               </button>
             </form>
-          </div>
         </div>
-      )}
+      </IosModal>
     </>
   );
 }

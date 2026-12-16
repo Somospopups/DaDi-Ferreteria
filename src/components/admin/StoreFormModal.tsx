@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X, Loader2, Save, AlertCircle } from "lucide-react";
 import { saveStoreAction } from "@/lib/actions/admin";
+import { IosModal } from "@/components/ui/IosDialog";
 
 type StoreData = {
   id?: number;
@@ -40,9 +41,8 @@ export default function StoreFormModal({ trigger, store }: { trigger: React.Reac
   return (
     <>
       <span onClick={() => setOpen(true)} className="contents cursor-pointer">{trigger}</span>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setOpen(false)}>
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white shadow-2xl thin-scroll" onClick={(e) => e.stopPropagation()}>
+      <IosModal open={open} onClose={() => setOpen(false)} className="max-w-lg" testId="ios-modal-tienda">
+        <div className="bg-white">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
               <h3 className="text-lg font-bold text-gray-900">{store?.id ? "Editar tienda" : "Nueva tienda"}</h3>
               <button onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100"><X className="h-4 w-4" /></button>
@@ -105,9 +105,8 @@ export default function StoreFormModal({ trigger, store }: { trigger: React.Reac
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </IosModal>
     </>
   );
 }

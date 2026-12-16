@@ -160,7 +160,7 @@ export default async function AdminProductsPage({
                       <Link href={`/admin/products/${p.id}`} className="rounded-lg p-2 text-gray-500 hover:bg-brand-light hover:text-brand" title="Editar">
                         <Pencil className="h-4 w-4" />
                       </Link>
-                      <ProductRowActions id={p.id} active={Boolean(p.active)} />
+                      <ProductRowActions id={p.id} active={Boolean(p.active)} name={p.name} />
                     </div>
                   </td>
                 </tr>

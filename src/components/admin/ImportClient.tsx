@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { ImportField, ImportItem, ImportMapping, ImportOptions } from "@/lib/import/compute";
 import { fmtDateTime } from "@/lib/format";
+import { ConfirmDialog } from "@/components/ui/IosDialog";
 
 type StoreOpt = { id: number; name: string };
 type Profile = {
@@ -60,6 +61,7 @@ export default function ImportClient({
   const [importCount, setImportCount] = useState(initialImportCount);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [deletingBatch, setDeletingBatch] = useState("");
+  const [confirmBatch, setConfirmBatch] = useState<Batch | null>(null);
   const [notice, setNotice] = useState("");
   const [stores, setStores] = useState<StoreOpt[]>(initialStores);
   const [storeId, setStoreId] = useState<number | "">("");
@@ -256,13 +258,8 @@ export default function ImportClient({
 
   const batchLabel = (b: Batch) => (b.list_name === "__legacy__" ? "Importaciones anteriores" : b.list_name);
 
-  async function deleteBatch(b: Batch) {
+  async function deleteBatchNow(b: Batch) {
     const label = batchLabel(b);
-    const msg =
-      `¿Borrar la lista "${label}" de ${b.store_name}?\n\n` +
-      `Se van a borrar ${fmtNum(b.alive)} artículo(s) que entraron con esta lista y dejan de verse en la web.\n` +
-      `Los pedidos, presupuestos y facturas ya hechos NO se tocan.\n\nEsta acción no se puede deshacer.`;
-    if (!window.confirm(msg)) return;
     setDeletingBatch(b.key); setErr(""); setNotice("");
     try {
       const fd = new FormData();
@@ -272,16 +269,22 @@ export default function ImportClient({
       const data = await call(fd);
       setBatches((prev) => prev.filter((x) => x.key !== b.key));
       setImportCount((c) => Math.max(0, c - (data.removed ?? 0)));
+      setConfirmBatch(null);
       setNotice(
         `Lista "${label}" borrada: se quitaron ${fmtNum(data.removed ?? 0)} artículo(s)` +
         ((data.removedQuoteItems ?? 0) > 0 ? ` (y ${fmtNum(data.removedQuoteItems)} ítem(s) de presupuestos abiertos)` : "") + "."
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Error inesperado.");
+      setConfirmBatch(null);
     } finally {
       setDeletingBatch("");
     }
   }
+
+  const confirmMsg = confirmBatch
+    ? `Se van a borrar ${fmtNum(confirmBatch.alive)} artículo(s) que entraron con esta lista y dejan de verse en la web.\nLos pedidos, presupuestos y facturas ya hechos NO se tocan.\nEsta acción no se puede deshacer.`
+    : "";
 
   async function commit() {
     if (!file || !preview) return;
@@ -656,7 +659,7 @@ export default function ImportClient({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void deleteBatch(b)}
+                  onClick={() => setConfirmBatch(b)}
                   disabled={deletingBatch !== ""}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                   title="Borrar esta lista y los artículos que trajo"
@@ -670,6 +673,18 @@ export default function ImportClient({
           )}
         </section>
       )}
+
+      <ConfirmDialog
+        open={confirmBatch !== null}
+        title={confirmBatch ? `¿Borrar la lista "${batchLabel(confirmBatch)}" de ${confirmBatch.store_name}?` : ""}
+        message={confirmMsg}
+        confirmLabel="Borrar lista"
+        cancelLabel="Cancelar"
+        tone="danger"
+        busy={deletingBatch !== ""}
+        onConfirm={() => { if (confirmBatch) void deleteBatchNow(confirmBatch); }}
+        onCancel={() => setConfirmBatch(null)}
+      />
     </div>
   );
 }
