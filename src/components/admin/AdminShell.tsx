@@ -75,7 +75,7 @@ export default function AdminShell({ session, children }: { session: SessionPayl
       </nav>
       <div className="space-y-1 border-t border-white/10 p-3">
         <Link href="/" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-300 hover:bg-white/10 hover:text-white">
-          <ExternalLink className="h-4 w-4" /> Ver tienda pública
+          <ExternalLink className="h-4 w-4" /> Ver la web pública
         </Link>
         <form action="/api/logout" method="post">
           <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-rose-300 hover:bg-rose-500/15">

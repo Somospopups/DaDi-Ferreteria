@@ -60,7 +60,6 @@ export default async function StoreChrome({ children }: { children: React.ReactN
             <p className="mb-3 text-sm font-bold uppercase tracking-wider text-yellow">Secciones</p>
             <ul className="space-y-2 text-sm text-gray-300">
               <li><Link href="/productos" className="hover:text-white">Productos</Link></li>
-              <li><Link href="/tiendas" className="hover:text-white">Tiendas oficiales</Link></li>
               {features.presupuestos && (
                 <li><Link href="/presupuestos" className="hover:text-white">Mis presupuestos</Link></li>
               )}

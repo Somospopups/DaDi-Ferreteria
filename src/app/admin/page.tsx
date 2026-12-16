@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DollarSign, ShoppingCart, Package, Users, TrendingUp, AlertTriangle, ArrowRight, Clock, Store } from "lucide-react";
+import { DollarSign, ShoppingCart, Package, Users, TrendingUp, AlertTriangle, ArrowRight, Clock } from "lucide-react";
 import { requirePanel } from "@/lib/auth";
 import { panelStats, salesByMonth, topProducts, listOrdersPanel } from "@/lib/queries";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
@@ -35,7 +35,7 @@ export default async function AdminDashboard() {
         { label: "Ventas totales", value: fmtARS(stats.salesTotal), sub: "Todos los vendedores", icon: DollarSign, color: "bg-brand-light text-brand" },
         { label: "Ventas del mes", value: fmtARS(stats.salesMonth), sub: "Mes en curso", icon: TrendingUp, color: "bg-yellow/15 text-amber" },
         { label: "Pedidos", value: String(stats.ordersCount), sub: `${stats.pendingOrders} pendientes de gestión`, icon: ShoppingCart, color: "bg-yellow/30 text-ink" },
-        { label: "Compradores", value: String(stats.customersCount), sub: `${stats.vendorsCount ?? 0} tiendas activas`, icon: Users, color: "bg-brand-light text-brand-dark" },
+        { label: "Compradores", value: String(stats.customersCount), sub: `${stats.vendorsCount ?? 0} vendedores activos`, icon: Users, color: "bg-brand-light text-brand-dark" },
       ];
 
   return (
@@ -49,14 +49,9 @@ export default async function AdminDashboard() {
           <p className="text-sm text-gray-500">
             {isVendor
               ? `Tienda oficial · ${store?.city ?? "Argentina"}`
-              : "Vista general de ventas, pedidos y tiendas de la plataforma."}
+              : "Vista general de ventas, pedidos y vendedores de la plataforma."}
           </p>
         </div>
-        {isVendor && (
-          <Link href={`/tiendas/${(db.prepare("SELECT slug FROM stores WHERE id = ?").get(session.storeId) as { slug: string }).slug}`} className="btn-outline">
-            <Store className="h-4 w-4" /> Ver mi tienda pública
-          </Link>
-        )}
       </div>
 
       {/* Stat cards */}

@@ -24,7 +24,6 @@ export async function setFeatureAction(key: string, on: boolean): Promise<Toggle
   revalidatePath("/vender");
   revalidatePath("/cuenta/registro");
   revalidatePath("/presupuestos");
-  revalidatePath("/tiendas");
   revalidatePath("/productos/[slug]", "page");
 
   return { ok: true };

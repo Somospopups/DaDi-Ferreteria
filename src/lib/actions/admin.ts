@@ -164,7 +164,6 @@ export async function saveStoreAction(formData: FormData): Promise<FormResult> {
       db.prepare(
         `UPDATE stores SET name=?, type=?, description=?, city=?, province=?, phone=?, color=?, active=?, owner_user_id=? WHERE id=?`
       ).run(name, type, description || null, city || null, province || null, phone || null, color, active, session.role === "admin" ? ownerId : current.owner_user_id, id);
-      revalidatePath("/admin/stores");
       return { ok: true, id };
     }
     let slug = slugify(name);
@@ -176,7 +175,6 @@ export async function saveStoreAction(formData: FormData): Promise<FormResult> {
          VALUES (?,?,?,?,?,?,?,?,?,?)`
       )
       .run(ownerId, name, slug, type, description || null, city || null, province || null, phone || null, color, active);
-    revalidatePath("/admin/stores");
     return { ok: true, id: Number(res.lastInsertRowid) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error inesperado." };
@@ -187,7 +185,6 @@ export async function toggleStoreActiveAction(id: number, active: boolean): Prom
   const session = await panelGuard();
   if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
   getDb().prepare("UPDATE stores SET active = ? WHERE id = ?").run(active ? 1 : 0, id);
-  revalidatePath("/admin/stores");
   return { ok: true };
 }
 

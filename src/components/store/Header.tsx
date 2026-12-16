@@ -14,7 +14,6 @@ import {
   LogOut,
   Package,
   LayoutDashboard,
-  Store,
   Phone,
   MapPin,
 } from "lucide-react";
@@ -286,9 +285,6 @@ export default function Header({
               {c.name.split(",")[0]}
             </Link>
           ))}
-          <Link href="/tiendas" className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-2 text-amber hover:bg-yellow/10">
-            <Store className="h-4 w-4" /> Tiendas oficiales
-          </Link>
         </div>
       </nav>
       {/* Banda degradé DA-DI */}
@@ -300,9 +296,6 @@ export default function Header({
           <div className="mb-2 flex items-center gap-2">
             <Link href="/productos" className="btn-primary flex-1 justify-center">
               Todos los productos
-            </Link>
-            <Link href="/tiendas" className="btn-outline flex-1 justify-center">
-              Tiendas
             </Link>
           </div>
           <div className="max-h-[60vh] space-y-1 overflow-y-auto">

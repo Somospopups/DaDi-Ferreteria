@@ -1,6 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // La seccion "Tiendas" se retiro del sitio (v21): los links viejos van a Inicio
+  async redirects() {
+    return [
+      { source: "/tiendas", destination: "/", permanent: false },
+      { source: "/tiendas/:slug", destination: "/productos", permanent: false },
+      { source: "/admin/stores", destination: "/admin", permanent: false },
+    ];
+  },
   // Server Actions origin allowlist: localhost + the sandbox preview proxy (https://<port>-<id>.e2b.app)
   experimental: {
     serverActions: {

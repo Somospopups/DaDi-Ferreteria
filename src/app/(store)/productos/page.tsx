@@ -104,25 +104,6 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
             </div>
           </div>
 
-          <div className="card p-4">
-            <p className="mb-3 text-sm font-bold text-gray-900">Tiendas</p>
-            <div className="space-y-1 text-sm">
-              <Link href={qs({ store: undefined, page: undefined })} className={`block rounded-md px-2 py-1.5 ${!store ? "bg-brand-light font-bold text-brand" : "text-gray-600 hover:bg-gray-50"}`}>
-                Todas las tiendas
-              </Link>
-              {stores.map((s) => (
-                <Link
-                  key={s.id}
-                  href={qs({ store: s.slug, page: undefined })}
-                  className={`flex items-center gap-2 rounded-md px-2 py-1.5 ${store === s.slug ? "bg-brand-light font-semibold text-brand" : "text-gray-600 hover:bg-gray-50"}`}
-                >
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
-                  <span className="truncate">{s.name}</span>
-                  <span className="ml-auto text-[11px] text-gray-400">{s.product_count}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
         </aside>
 
         {/* Results */}

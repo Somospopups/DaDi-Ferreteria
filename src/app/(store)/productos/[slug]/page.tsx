@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, MapPin, Truck, ShieldCheck, Store, PackageCheck } from "lucide-react";
+import { ChevronRight, MapPin, Truck, ShieldCheck, PackageCheck } from "lucide-react";
 import { getProductBySlug, relatedProducts } from "@/lib/queries";
 import { fmtARS } from "@/lib/format";
 import { ProductThumb } from "@/components/store/ProductCard";
@@ -138,12 +138,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Vendido por</p>
             <p className="text-lg font-bold text-gray-900">{p.store_name}</p>
-            <p className="text-sm text-gray-500">{p.store_city} · Tienda oficial del ecosistema</p>
+            <p className="text-sm text-gray-500">{p.store_city}</p>
           </div>
         </div>
-        <Link href={`/tiendas/${p.store_slug}`} className="btn-navy">
-          <Store className="h-4 w-4" /> Ver tienda completa
-        </Link>
       </div>
 
       {/* Related */}

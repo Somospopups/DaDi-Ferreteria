@@ -82,7 +82,6 @@ export default function VenderPage() {
           <p className="mt-1 text-sm text-gray-600">Ingresá con la cuenta de demostración de vendedor y mirá cómo se gestiona una tienda real.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-3">
             <Link href="/login" className="btn-primary px-6 py-3">Probar el panel de vendedor</Link>
-            <Link href="/tiendas" className="btn-outline px-6 py-3">Ver tiendas del ecosistema</Link>
           </div>
           <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-gray-500">
             <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Demo: vendedor@dadiferreteria.com.ar / vendedor123
