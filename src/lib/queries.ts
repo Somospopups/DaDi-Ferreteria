@@ -1,4 +1,5 @@
 import { getDb } from "./db";
+import { foldText } from "./format";
 
 export type Category = {
   id: number;
@@ -83,11 +84,7 @@ export async function listProducts(opts: {
   const where: string[] = ["p.active = 1", "s.active = 1"];
   const params: unknown[] = [];
 
-  if (opts.q) {
-    where.push("(p.name LIKE ? OR p.brand LIKE ? OR p.description LIKE ? OR s.name LIKE ?)");
-    const like = `%${opts.q}%`;
-    params.push(like, like, like, like);
-  }
+  const qTerms = opts.q ? foldText(opts.q).split(" ").filter(Boolean).slice(0, 6) : [];
   if (opts.category) {
     // Match the category or any of its children
     where.push("(c.slug = ? OR c.parent_id = (SELECT id FROM categories WHERE slug = ?))");
@@ -106,20 +103,34 @@ export async function listProducts(opts: {
   if (opts.sort === "nuevos") order = "p.created_at DESC";
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const totalRow = await db.get<{ c: number }>(
-    `SELECT COUNT(*) AS c FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id ${whereSql}`,
-    ...params
-  );
-  const total = totalRow?.c ?? 0;
-
   const limit = opts.limit ?? 24;
   const offset = opts.offset ?? 0;
-  const items = await db.all<ProductCard>(
-    `${PRODUCT_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    ...params, limit, offset
-  );
 
-  return { items, total };
+  // Sin búsqueda por texto: paginamos en SQL (camino rápido habitual).
+  if (qTerms.length === 0) {
+    const totalRow = await db.get<{ c: number }>(
+      `SELECT COUNT(*) AS c FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id ${whereSql}`,
+      ...params
+    );
+    const total = totalRow?.c ?? 0;
+    const items = await db.all<ProductCard>(
+      `${PRODUCT_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`,
+      ...params, limit, offset
+    );
+    return { items, total };
+  }
+
+  // Con búsqueda: filtramos en memoria con texto normalizado (sin acentos/mayúsculas)
+  // para que "latex" coincida con "látex", etc. El catálogo es chico, así que es instantáneo.
+  const rows = await db.all<ProductCard>(
+    `${PRODUCT_SELECT} ${whereSql} ORDER BY ${order}`,
+    ...params
+  );
+  const filtered = rows.filter((p) => {
+    const hay = foldText([p.name, p.brand, p.description, p.store_name, p.category_name].filter(Boolean).join(" "));
+    return qTerms.every((t) => hay.includes(t));
+  });
+  return { items: filtered.slice(offset, offset + limit), total: filtered.length };
 }
 
 export async function getProductBySlug(slug: string): Promise<ProductCard | undefined> {

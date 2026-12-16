@@ -42,6 +42,17 @@ export function fmtDateTime(value: string | Date | null | undefined): string {
   }).format(d);
 }
 
+/** Normaliza texto para b��squedas: min��sculas y sin acentos (latex == lǭtex). */
+export function foldText(input: string | null | undefined): string {
+  return String(input ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function slugify(input: string): string {
   return input
     .normalize("NFD")
