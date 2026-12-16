@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Phone, MessageCircle, Search, Wallet, X, Users, Check } from "lucide-react";
 import { fmtARS, fmtDate } from "@/lib/format";
 import CustomerFicha from "./CustomerFicha";
-import type { CustomerRow, FichaSubView } from "@/lib/customer-types";
+import { getCustomerFichaAction } from "@/lib/actions/customers";
+import type { CustomerFichaData, CustomerRow, FichaSubView } from "@/lib/customer-types";
 
 export type { CustomerRow };
 
@@ -36,10 +37,13 @@ function parseVer(ver: string | null): FichaSubView | null {
 export default function CustomerList({
   rows,
   perms = { clientes: true, facturacion: true },
+  initialFicha = null,
 }: {
   rows: CustomerRow[];
   /** v28: funciones habilitadas dentro de la ficha (dueño → ambas) */
   perms?: { clientes: boolean; facturacion: boolean };
+  /** v34: ficha ya cargada por el servidor cuando la URL trae ?ficha=N (enlace directo, sin espera) */
+  initialFicha?: CustomerFichaData | null;
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -52,8 +56,11 @@ export default function CustomerList({
   );
 
   useEffect(() => {
-    if (Number.isInteger(fichaParam) && fichaParam > 0) setOpenId(fichaParam);
-  }, [fichaParam]);
+    if (Number.isInteger(fichaParam) && fichaParam > 0) {
+      setOpenId(fichaParam);
+      if (initialFicha && initialFicha.customer.id === fichaParam) setFichaSeed(initialFicha);
+    }
+  }, [fichaParam, initialFicha]);
 
   const conDeuda = rows.filter((r) => r.debt_total > 0).length;
   const alDia = rows.length - conDeuda;
@@ -80,21 +87,57 @@ export default function CustomerList({
   const closeT = useRef<number | null>(null);
   useEffect(() => () => { if (closeT.current) window.clearTimeout(closeT.current); }, []);
 
+  // v34: al pasar el mouse por un cliente se trae su ficha de ANTES (precarga).
+  // Al hacer clic ya está lista: la ficha aparece al instante, sin "Cargando…".
+  const prefetchRef = useRef(new Map<number, CustomerFichaData>());
+  // v34: enlace directo (?ficha=N): el servidor ya mandó la ficha armada → se usa de entrada
+  const [fichaSeed, setFichaSeed] = useState<CustomerFichaData | null>(
+    initialFicha && openId !== null && initialFicha.customer.id === openId ? initialFicha : null
+  );
+  function prefetchFicha(id: number) {
+    if (prefetchRef.current.has(id)) return;
+    getCustomerFichaAction(id).then((res) => {
+      if (res.ok) prefetchRef.current.set(id, res.data);
+    }).catch(() => {});
+  }
+
   function openFicha(id: number) {
     if (closeT.current) { window.clearTimeout(closeT.current); closeT.current = null; }
     setClosing(false);
+    const seed = prefetchRef.current.get(id) ?? (initialFicha && initialFicha.customer.id === id ? initialFicha : null);
+    setFichaSeed(seed);
     setOpenId(id);
-    router.push(`/admin/clientes?ficha=${id}`, { scroll: false });
+    // v34: la URL cambia SIN ir al servidor (Next escucha el pushState nativo):
+    // abrir la ficha es instantáneo; la recarga del listado se hace al cerrar.
+    window.history.pushState(null, "", `/admin/clientes?ficha=${id}`);
   }
+
+  // v34: botón "atrás" del navegador → si la URL ya no trae ?ficha, se cierra la ficha
+  useEffect(() => {
+    const onPop = () => {
+      const f = Number(new URLSearchParams(window.location.search).get("ficha"));
+      if (Number.isInteger(f) && f > 0) return;
+      if (closeT.current) { window.clearTimeout(closeT.current); closeT.current = null; }
+      setClosing(false);
+      setOpenId(null);
+      setFichaSeed(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   // v33: cierre con la misma animación de entrada, al revés; después vuelven los clientes
   function closeFicha() {
     if (openId === null || closing) return;
     setClosing(true);
     closeT.current = window.setTimeout(() => {
       closeT.current = null;
+      if (openId !== null) prefetchRef.current.delete(openId);
       setOpenId(null);
+      setFichaSeed(null);
       setClosing(false);
-      router.replace("/admin/clientes");
+      window.history.replaceState(null, "", "/admin/clientes");
+      // refresca los datos del listado sin recargar nada (en segundo plano)
+      router.refresh();
     }, 200);
   }
   // v33: usar el buscador o un filtro con la ficha abierta la cierra y muestra el listado filtrado
@@ -170,6 +213,7 @@ export default function CustomerList({
           key={openId}
           userId={openId}
           initialSub={openId === fichaParam ? verParam : null}
+          initialData={fichaSeed}
           onClose={closeFicha}
           perms={perms}
           closing={closing}
@@ -230,6 +274,8 @@ export default function CustomerList({
                       key={c.id}
                       id={`cli-row-${c.id}`}
                       onClick={() => openFicha(c.id)}
+                      onMouseEnter={() => prefetchFicha(c.id)}
+                      onFocus={() => prefetchFicha(c.id)}
                       onKeyDown={(e) => { if (e.key === "Enter") openFicha(c.id); }}
                       tabIndex={0}
                       role="button"
@@ -286,6 +332,7 @@ export default function CustomerList({
                           )}
                           <button
                             type="button"
+                            onMouseEnter={() => prefetchFicha(c.id)}
                             onClick={(e) => { e.stopPropagation(); openFicha(c.id); }}
                             className="ml-1 whitespace-nowrap rounded-lg bg-yellow px-2 py-1.5 text-[11px] font-extrabold text-ink transition hover:bg-yellow-dark"
                           >

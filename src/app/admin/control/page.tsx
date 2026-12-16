@@ -14,9 +14,8 @@ export default async function ControlPage() {
   const session = await requirePanelUser();
   // v28: el Super Admin (interruptores + ARCA) es exclusivo del DUEÑO
   if (!session.owner) redirect(homeFor(session));
-  const features = await getAllFeatures();
-  const arca = await getArcaConfig();
-  const fe = await feConfigCheck();
+  // v34: las tres lecturas salen juntas
+  const [features, arca, fe] = await Promise.all([getAllFeatures(), getArcaConfig(), feConfigCheck()]);
   return (
     <>
       <ControlPanel features={features} groups={FEATURES} />

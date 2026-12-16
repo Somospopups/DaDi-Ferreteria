@@ -28,7 +28,16 @@ export default function CartView({ loggedIn, comprasOnline = true }: { loggedIn:
   const missingForFree = Math.max(0, FREE_SHIPPING_FROM - subtotal);
 
   if (!loaded) {
-    return <div className="container-x py-16 text-center text-sm text-gray-400">Cargando carrito…</div>;
+    // v34: sin cartel "Cargando carrito…": silueta suave
+    return (
+      <div className="container-x animate-pulse py-10" aria-busy="true">
+        <div className="h-7 w-44 rounded bg-gray-200/70" />
+        <div className="mt-6 space-y-3">
+          <div className="h-20 rounded-xl border border-gray-100 bg-white" />
+          <div className="h-20 rounded-xl border border-gray-100 bg-white" />
+        </div>
+      </div>
+    );
   }
 
   if (items.length === 0) {

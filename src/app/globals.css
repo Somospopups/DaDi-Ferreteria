@@ -339,3 +339,21 @@ html {
   .ios-layer-in .ios-panel, .ios-layer-out .ios-panel { animation-duration: 0.01s; }
   .btn-primary:active, .btn-navy:active, .btn-outline:active, .btn-ghost:active { transform: none; }
 }
+
+/* ===== Hero "construcción" (v35): la casa se arma con el scroll ===== */
+.construccion-hero .hero-capa {
+  transition: opacity 0.28s linear;
+  backface-visibility: hidden;
+}
+/* Con movimiento reducido: sin scroll scrub, se muestra la casa terminada */
+@media (prefers-reduced-motion: reduce) {
+  .construccion-hero { height: auto !important; }
+  .construccion-hero .hero-sticky { position: relative; top: 0; height: 78svh; }
+  .construccion-hero .hero-capa { transition: none; }
+}
+
+/* El hero se pega justo debajo del header (--hero-top lo mide el componente) */
+.construccion-hero .hero-sticky {
+  top: var(--hero-top, 0px);
+  height: calc(100svh - var(--hero-top, 0px));
+}

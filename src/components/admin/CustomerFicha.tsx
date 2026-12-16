@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   IdCard, MessageCircle, Phone, MapPin, ClipboardList, Truck, ReceiptText, FileText, FileX, StickyNote,
@@ -49,11 +49,13 @@ function waLink(phone: string | null) {
 }
 
 export default function CustomerFicha({
-  userId, initialSub, onClose, closing = false,
+  userId, initialSub, initialData = null, onClose, closing = false,
   perms = { clientes: true, facturacion: true },
 }: {
   userId: number;
   initialSub: FichaSubView | null;
+  /** v34: ficha ya cargada (por el servidor o precargada al pasar el mouse): aparece al instante */
+  initialData?: CustomerFichaData | null;
   onClose: () => void;
   /** v33: true mientras se reproduce la animación de salida (misma que la de entrada, al revés) */
   closing?: boolean;
@@ -65,7 +67,10 @@ export default function CustomerFicha({
   const canFac = perms.facturacion;
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [data, setData] = useState<CustomerFichaData | null>(null);
+  // v34: si ya viene cargada (servidor o precarga), se muestra al instante
+  const [data, setData] = useState<CustomerFichaData | null>(
+    initialData && initialData.customer.id === userId ? initialData : null
+  );
   const [loadErr, setLoadErr] = useState("");
   const [panel, setPanel] = useState<PanelKey>(
     initialSub ? (initialSub.kind === "pedido" ? "pedidos" : initialSub.kind === "nc" ? "nc" : "facturas") : "datos"
@@ -117,7 +122,11 @@ export default function CustomerFicha({
     return null;
   }, [userId]);
 
+  // v34: si la ficha YA llegó cargada (servidor o precarga al pasar el mouse), no se
+  // vuelve a pedir: aparece al instante y sin ningún viaje extra. Si viene vacía, se pide.
+  const skipFirstLoad = useRef(!!(initialData && initialData.customer.id === userId));
   useEffect(() => {
+    if (skipFirstLoad.current) { skipFirstLoad.current = false; return; }
     reload();
   }, [reload]);
 
@@ -178,10 +187,37 @@ export default function CustomerFicha({
   }
 
   if (!data) {
+    // v34: sin cartel "Cargando ficha…": mientras llega, una silueta suave de la ficha
     return (
-      <div className={`card flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700 ${closing ? "ficha-leave" : "ficha-enter"}`} data-testid="ficha-loading">
-        {loadErr ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {loadErr}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando ficha…</>}
-        <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Volver al listado</button>
+      <div className={`card overflow-hidden ${closing ? "ficha-leave" : "ficha-enter"}`} data-testid="ficha-loading" aria-busy="true">
+        {loadErr ? (
+          <div className="flex items-center justify-center gap-2 px-5 py-16 text-sm font-bold text-gray-700">
+            <AlertCircle className="h-4 w-4 text-rose-600" /> {loadErr}
+            <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Volver al listado</button>
+          </div>
+        ) : (
+          <div className="animate-pulse px-4 py-4 sm:px-5">
+            <div className="flex items-center gap-3">
+              <div className="h-7 w-24 rounded-lg bg-gray-200/70" />
+              <div className="h-4 w-48 rounded bg-gray-200/70" />
+              <div className="ml-auto h-8 w-8 rounded-full bg-gray-200/70" />
+            </div>
+            <div className="mx-auto mt-3 flex w-max max-w-full gap-1.5 rounded-[15px] border border-black/5 bg-[#fdfcf9] px-1.5 py-[6px]">
+              <div className="h-[30px] w-[90px] rounded-[9px] bg-gray-200/70" />
+              <div className="h-[30px] w-[70px] rounded-[9px] bg-gray-200/50" />
+              <div className="h-[30px] w-[70px] rounded-[9px] bg-gray-200/50" />
+              <div className="h-[30px] w-[110px] rounded-[9px] bg-gray-200/50" />
+            </div>
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              <div className="h-4 w-1/3 rounded bg-gray-200/60" />
+              <div className="h-4 w-2/5 rounded bg-gray-200/60" />
+            </div>
+            <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+              <div className="h-8 rounded-lg bg-gray-100" />
+              <div className="h-8 rounded-lg bg-gray-100" />
+            </div>
+          </div>
+        )}
       </div>
     );
   }

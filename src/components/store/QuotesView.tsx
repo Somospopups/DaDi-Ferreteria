@@ -132,7 +132,10 @@ export default function QuotesView({
               </div>
 
               {loadingItems ? (
-                <div className="py-10 text-center text-sm text-gray-400">Cargando…</div>
+                <div className="mt-4 animate-pulse space-y-3" aria-busy="true">
+                  <div className="h-16 rounded-xl border border-gray-100 bg-white" />
+                  <div className="h-16 rounded-xl border border-gray-100 bg-white" />
+                </div>
               ) : quoteItems.length === 0 ? (
                 <div className="mt-4 rounded-lg border border-dashed border-gray-200 p-10 text-center text-sm text-gray-500">
                   Todavía no agregaste productos a este presupuesto. Sumalos desde la ficha de cada producto con el botón <b>“Agregar a presupuesto”</b>.

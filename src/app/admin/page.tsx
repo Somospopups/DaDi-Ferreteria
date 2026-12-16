@@ -13,13 +13,18 @@ const MONTH_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "se
 export default async function AdminDashboard() {
   const session = await requirePanelUser();
   const isVendor = session.role === "vendor";
-  const stats = await panelStats(session.role, session.storeId);
-  const months = await salesByMonth(isVendor ? session.storeId : null);
-  const top = await topProducts(isVendor ? session.storeId : null, 5);
-  const recentOrders = await listOrdersPanel(isVendor ? session.storeId : null, { limit: 6 });
-
-  const db = await getDb();
-  const store = isVendor && session.storeId ? (await db.get("SELECT * FROM stores WHERE id = ?", session.storeId) as { name: string; city: string | null; type: string }) : null;
+  // v34: todas las lecturas del dashboard salen JUNTAS (un solo viaje a la base)
+  const [stats, months, top, recentOrders, store] = await Promise.all([
+    panelStats(session.role, session.storeId),
+    salesByMonth(isVendor ? session.storeId : null),
+    topProducts(isVendor ? session.storeId : null, 5),
+    listOrdersPanel(isVendor ? session.storeId : null, { limit: 6 }),
+    (async () => {
+      if (!(isVendor && session.storeId)) return null;
+      const db = await getDb();
+      return (await db.get("SELECT * FROM stores WHERE id = ?", session.storeId)) as { name: string; city: string | null; type: string } | undefined ?? null;
+    })(),
+  ]);
 
   const maxMonth = Math.max(1, ...months.map((m) => m.total));
   const maxTop = Math.max(1, ...top.map((t) => t.total));

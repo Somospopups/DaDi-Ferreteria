@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getDb } from "./db";
 import type { Role, SessionPayload } from "./session";
 import {
@@ -54,11 +55,11 @@ const STAFF_ROLES = new Set(["admin", "vendor"]);
  * Carga el usuario del panel desde la base (rol, dueño y funciones frescos).
  * Devuelve null si no es staff o si la cuenta ya no existe.
  */
-export async function loadPanelUser(session: SessionPayload): Promise<PanelUser | null> {
+const loadPanelUserByUid = cache(async function loadPanelUserByUid(uid: number): Promise<PanelUser | null> {
   const db = await getDb();
   const row = (await db.get(
     "SELECT id, name, email, role, is_owner, staff_kind, perms FROM users WHERE id = ?",
-    session.uid
+    uid
   )) as
     | { id: number; name: string; email: string; role: string; is_owner: number | null; staff_kind: string | null; perms: string | null }
     | undefined;
@@ -85,6 +86,14 @@ export async function loadPanelUser(session: SessionPayload): Promise<PanelUser 
     kind,
     perms,
   };
+});
+
+/**
+ * v34: el mismo usuario del panel se lee UNA vez por request (la página y su layout
+ * lo piden por separado). Se cachea por uid: el objeto `session` cambia en cada llamada.
+ */
+export async function loadPanelUser(session: SessionPayload): Promise<PanelUser | null> {
+  return loadPanelUserByUid(session.uid);
 }
 
 /** ¿Este usuario del panel puede usar la función? El dueño puede todo. */

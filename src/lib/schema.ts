@@ -164,6 +164,17 @@ const TABLES = `
   );
   CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
 
+  -- (v35) restaurada: el PR de búsqueda por imagen la había borrado por error
+  -- y las notas de crédito la siguen usando (INSERT/SELECT en actions/customers.ts y comprobante.ts)
+  CREATE TABLE IF NOT EXISTS credit_note_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id) ON DELETE CASCADE,
+    remito_number TEXT,
+    description TEXT,
+    amount REAL NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_credit_note_items_cn ON credit_note_items(credit_note_id);
+
     -- Suscripciones (recupero de carrito y avisos) (v26)
     CREATE TABLE IF NOT EXISTS push_subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -239,6 +250,24 @@ const IMPORT_BATCHES = `
     deleted_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_import_batches_store ON import_batches(store_id);
+`;
+
+/**
+ * v34: índices que faltaban y que hacen las pantallas mucho más rápidas
+ * (pedidos por cliente y por fecha, listados de productos activos, etc.).
+ * Todos con IF NOT EXISTS: no rompen si ya están y no cuestan nada repetirlos.
+ */
+const PERF_INDEXES = `
+  CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+  CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
+  CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+  CREATE INDEX IF NOT EXISTS idx_products_active ON products(active);
+  CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+  CREATE INDEX IF NOT EXISTS idx_invoice_items_delivery ON invoice_items(delivery_note_id);
+  CREATE INDEX IF NOT EXISTS idx_invoice_items_remito ON invoice_items(remito_number);
+  CREATE INDEX IF NOT EXISTS idx_quotes_user ON quotes(user_id);
+  CREATE INDEX IF NOT EXISTS idx_quote_items_quote ON quote_items(quote_id);
+  CREATE INDEX IF NOT EXISTS idx_delivery_notes_order ON delivery_notes(order_id);
 `;
 
 /**
@@ -386,5 +415,12 @@ export async function migrate(db: Db) {
       "UPDATE products SET import_batch_id = ? WHERE store_id = ? AND import_batch_id IS NULL AND sku IS NOT NULL AND sku <> ''",
       Number(res.lastInsertRowid), o.store_id
     );
+  }
+
+  // 5) v34: índices de rendimiento (un solo viaje)
+  try {
+    await db.exec(PERF_INDEXES);
+  } catch {
+    /* si una tabla todavía no existe (base nueva), se creará en el próximo arranque */
   }
 }

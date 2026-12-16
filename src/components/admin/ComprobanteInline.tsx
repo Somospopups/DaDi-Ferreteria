@@ -111,9 +111,27 @@ export default function ComprobanteInline({
   }
 
   if (!c) {
+    // v34: sin cartel "Cargando comprobante…": silueta suave mientras llega
+    if (err) {
+      return (
+        <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-4 py-10 text-sm font-bold text-gray-600">
+          <AlertCircle className="h-4 w-4 text-rose-600" /> {err}
+        </div>
+      );
+    }
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-4 py-10 text-sm font-bold text-gray-600">
-        {err ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {err}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando comprobante…</>}
+      <div className="animate-pulse rounded-xl border border-gray-100 bg-white p-5" aria-busy="true">
+        <div className="flex gap-2">
+          <div className="h-8 w-16 rounded-lg bg-gray-200/70" />
+          <div className="h-8 w-24 rounded-lg bg-gray-200/70" />
+          <div className="h-8 w-24 rounded-lg bg-gray-200/70" />
+        </div>
+        <div className="mt-4 space-y-2.5">
+          <div className="h-4 w-1/3 rounded bg-gray-200/70" />
+          <div className="h-4 w-1/2 rounded bg-gray-100" />
+          <div className="h-40 rounded-lg bg-gray-100" />
+          <div className="h-4 w-2/5 rounded bg-gray-100" />
+        </div>
       </div>
     );
   }

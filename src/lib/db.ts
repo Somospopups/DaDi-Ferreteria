@@ -75,6 +75,12 @@ export type Db = {
   get<T = Record<string, unknown>>(sql: string, ...args: Args): Promise<T | undefined>;
   /** Devuelve todas las filas. `await db.all(...)` */
   all<T = Record<string, unknown>>(sql: string, ...args: Args): Promise<T[]>;
+  /**
+   * v34: VARIAS lecturas en UN SOLO viaje a la base (importante con Turso, donde cada
+   * consulta es un ida y vuelta por internet). Devuelve los resultados en el mismo orden.
+   * `const [a, b, c] = await db.allMany([["SELECT ...", 1], ["SELECT ...", 2]])`
+   */
+  allMany<T extends unknown[] = unknown[]>(queries: { sql: string; args?: Args }[]): Promise<{ [K in keyof T]: T[K] }>;
   /** Ejecuta una sentencia que cambia datos. `await db.run(...)` */
   run(sql: string, ...args: Args): Promise<{ changes: number; lastInsertRowid: number }>;
   /** Varias sentencias sin parámetros (DDL). */
@@ -115,6 +121,17 @@ function makeDb(getC: () => Client): Db {
     async all<T>(sql: string, ...args: Args) {
       const rs = await getC().execute({ sql, args: toArgs(args) });
       return rs.rows.map((r) => plain(r)) as T[];
+    },
+    async allMany(queries) {
+      if (queries.length === 0) return [] as never;
+      if (queries.length === 1) {
+        const q = queries[0];
+        const rs = await getC().execute({ sql: q.sql, args: toArgs(q.args ?? []) });
+        return [rs.rows.map((r) => plain(r))] as never;
+      }
+      // client.batch: todas las sentencias salen juntas (un request, no N)
+      const rss = await getC().batch(queries.map((q) => ({ sql: q.sql, args: toArgs(q.args ?? []) })));
+      return rss.map((rs) => rs.rows.map((r) => plain(r))) as never;
     },
     async run(sql: string, ...args: Args) {
       const rs = await getC().execute({ sql, args: toArgs(args) });
@@ -171,19 +188,46 @@ function makeDb(getC: () => Client): Db {
 
 const rawDb = makeDb(() => client());
 
+/**
+ * v34: versión del esquema. Si la base ya está en esta versión, NO se repite la
+ * migración en cada arranque en frío (antes eran ~10 consultas encadenadas antes de
+ * poder responder la primera pantalla).
+ */
+const SCHEMA_VERSION = "34";
+
 /** Crea tablas/columnas y siembra los datos de demo si la base está vacía. Una vez por instancia. */
 async function init(): Promise<void> {
   const c = client();
-  const hasUsers = await c.execute(
-    "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'users'"
-  );
-  await migrate(rawDb);
-  if (hasUsers.rows.length === 0) {
-    await seed(rawDb);
-    return;
+  // Una sola sonda: ¿existe la tabla users y en qué versión está el esquema?
+  let exists = false;
+  let version: string | null = null;
+  try {
+    const r = await c.execute(
+      "SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users') AS has_users, (SELECT value FROM settings WHERE key = '_schema_version') AS v"
+    );
+    const row = r.rows[0] as { has_users?: number; v?: string | null } | undefined;
+    exists = Number(row?.has_users ?? 0) > 0;
+    version = row?.v ?? null;
+  } catch {
+    // la tabla settings todavía no existe (base muy vieja o nueva): hay que migrar
   }
-  const count = await c.execute("SELECT COUNT(*) AS c FROM users");
-  if (Number(count.rows[0]?.c ?? 0) === 0) await seed(rawDb);
+  if (exists && version === SCHEMA_VERSION) return; // ya migrada: cero trabajo
+
+  await migrate(rawDb);
+  if (!exists) {
+    await seed(rawDb);
+  } else {
+    const count = await c.execute("SELECT COUNT(*) AS c FROM users");
+    if (Number(count.rows[0]?.c ?? 0) === 0) await seed(rawDb);
+  }
+  try {
+    await rawDb.run(
+      "INSERT INTO settings (key, value, updated_at) VALUES ('_schema_version', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')",
+      SCHEMA_VERSION
+    );
+  } catch {
+    /* si settings no existe todavía, se marcará en el próximo arranque */
+  }
 }
 
 async function ready(): Promise<void> {

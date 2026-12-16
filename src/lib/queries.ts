@@ -106,18 +106,20 @@ export async function listProducts(opts: {
   const limit = opts.limit ?? 24;
   const offset = opts.offset ?? 0;
 
-  // Sin búsqueda por texto: paginamos en SQL (camino rápido habitual).
+
+  // Sin búsqueda por texto: paginamos en SQL y el total + la página salen en UN SOLO viaje (v34)
   if (qTerms.length === 0) {
-    const totalRow = await db.get<{ c: number }>(
-      `SELECT COUNT(*) AS c FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id ${whereSql}`,
-      ...params
-    );
-    const total = totalRow?.c ?? 0;
-    const items = await db.all<ProductCard>(
-      `${PRODUCT_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`,
-      ...params, limit, offset
-    );
-    return { items, total };
+    const [totalRows, items] = await db.allMany<[{ c: number }[], ProductCard[]]>([
+      {
+        sql: `SELECT COUNT(*) AS c FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id ${whereSql}`,
+        args: params,
+      },
+      {
+        sql: `${PRODUCT_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`,
+        args: [...params, limit, offset],
+      },
+    ]);
+    return { items, total: totalRows[0]?.c ?? 0 };
   }
 
   // Con búsqueda: filtramos en memoria con texto normalizado (sin acentos/mayúsculas)
@@ -209,15 +211,13 @@ export async function listOrdersByUser(userId: number): Promise<OrderRow[]> {
 
 export async function getOrderWithItems(orderId: number): Promise<{ order: OrderRow; items: OrderItemRow[] } | undefined> {
   const db = await getDb();
-  const order = await db.get<OrderRow>(
-    `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?`,
-    orderId
-  );
+  // v34: pedido + ítems en UN SOLO viaje a la base
+  const [orders, items] = await db.allMany<[OrderRow[], OrderItemRow[]]>([
+    { sql: `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?`, args: [orderId] },
+    { sql: `SELECT oi.*, s.name AS store_name, s.slug AS store_slug FROM order_items oi LEFT JOIN stores s ON s.id = oi.store_id WHERE oi.order_id = ?`, args: [orderId] },
+  ]);
+  const order = orders[0];
   if (!order) return undefined;
-  const items = await db.all<OrderItemRow>(
-    `SELECT oi.*, s.name AS store_name, s.slug AS store_slug FROM order_items oi LEFT JOIN stores s ON s.id = oi.store_id WHERE oi.order_id = ?`,
-    orderId
-  );
   return { order, items };
 }
 
@@ -261,69 +261,55 @@ export async function panelStats(role: string, storeId: number | null) {
   const isVendor = role === "vendor" && storeId;
   const today = new Date().toISOString().slice(0, 10);
 
+  // v34: las 6-7 cuentas del dashboard salen en UN SOLO viaje a la base (antes, una por una)
   if (isVendor) {
-    const sales = await db.get<{ total: number }>(
-      `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
-       WHERE oi.store_id = ? AND o.status != 'cancelado'`,
-      storeId
-    );
-    const month = await db.get<{ total: number }>(
-      `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
-       WHERE oi.store_id = ? AND o.status != 'cancelado' AND substr(o.created_at,1,7) = ?`,
-      storeId, today.slice(0, 7)
-    );
-    const orders = await db.get<{ c: number }>(
-      `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi WHERE oi.store_id = ?`,
-      storeId
-    );
-    const pending = await db.get<{ c: number }>(
-      `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi JOIN orders o ON o.id = oi.order_id
-       WHERE oi.store_id = ? AND o.status IN ('pendiente','confirmado','en_preparacion')`,
-      storeId
-    );
-    const products = await db.get<{ c: number; s: number }>(
-      "SELECT COUNT(*) AS c, COALESCE(SUM(stock),0) AS s FROM products WHERE store_id = ? AND active = 1",
-      storeId
-    );
-    const lowStock = await db.get<{ c: number }>(
-      "SELECT COUNT(*) AS c FROM products WHERE store_id = ? AND active = 1 AND stock < 30",
-      storeId
-    );
+    const [sales, month, orders, pending, products, lowStock] = await db.allMany<
+      [{ total: number }[], { total: number }[], { c: number }[], { c: number }[], { c: number; s: number }[], { c: number }[]]
+    >([
+      { sql: `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado'`, args: [storeId] },
+      { sql: `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado' AND substr(o.created_at,1,7) = ?`, args: [storeId, today.slice(0, 7)] },
+      { sql: `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi WHERE oi.store_id = ?`, args: [storeId] },
+      { sql: `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status IN ('pendiente','confirmado','en_preparacion')`, args: [storeId] },
+      { sql: "SELECT COUNT(*) AS c, COALESCE(SUM(stock),0) AS s FROM products WHERE store_id = ? AND active = 1", args: [storeId] },
+      { sql: "SELECT COUNT(*) AS c FROM products WHERE store_id = ? AND active = 1 AND stock < 30", args: [storeId] },
+    ]);
     return {
-      salesTotal: sales?.total ?? 0,
-      salesMonth: month?.total ?? 0,
-      ordersCount: orders?.c ?? 0,
-      pendingOrders: pending?.c ?? 0,
-      productsCount: products?.c ?? 0,
-      stockUnits: products?.s ?? 0,
-      lowStock: lowStock?.c ?? 0,
+      salesTotal: sales[0]?.total ?? 0,
+      salesMonth: month[0]?.total ?? 0,
+      ordersCount: orders[0]?.c ?? 0,
+      pendingOrders: pending[0]?.c ?? 0,
+      productsCount: products[0]?.c ?? 0,
+      stockUnits: products[0]?.s ?? 0,
+      lowStock: lowStock[0]?.c ?? 0,
       customersCount: 0,
       isVendor: true,
     };
   }
 
-  const sales = await db.get<{ total: number }>("SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado'");
-  const month = await db.get<{ total: number }>(
-    "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado' AND substr(created_at,1,7) = ?",
-    today.slice(0, 7)
-  );
-  const orders = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM orders");
-  const pending = await db.get<{ c: number }>(
-    "SELECT COUNT(*) AS c FROM orders WHERE status IN ('pendiente','confirmado','en_preparacion')"
-  );
-  const products = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM products WHERE active = 1");
-  const customers = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM users WHERE role = 'buyer'");
-  const vendors = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM stores WHERE active = 1");
+  const [sales, month, orders, pending, products, customers, vendors] = await db.allMany<
+    [{ total: number }[], { total: number }[], { c: number }[], { c: number }[], { c: number }[], { c: number }[], { c: number }[]]
+  >([
+    { sql: "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado'" },
+    { sql: "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado' AND substr(created_at,1,7) = ?", args: [today.slice(0, 7)] },
+    { sql: "SELECT COUNT(*) AS c FROM orders" },
+    { sql: "SELECT COUNT(*) AS c FROM orders WHERE status IN ('pendiente','confirmado','en_preparacion')" },
+    { sql: "SELECT COUNT(*) AS c FROM products WHERE active = 1" },
+    { sql: "SELECT COUNT(*) AS c FROM users WHERE role = 'buyer'" },
+    { sql: "SELECT COUNT(*) AS c FROM stores WHERE active = 1" },
+  ]);
   return {
-    salesTotal: sales?.total ?? 0,
-    salesMonth: month?.total ?? 0,
-    ordersCount: orders?.c ?? 0,
-    pendingOrders: pending?.c ?? 0,
-    productsCount: products?.c ?? 0,
+    salesTotal: sales[0]?.total ?? 0,
+    salesMonth: month[0]?.total ?? 0,
+    ordersCount: orders[0]?.c ?? 0,
+    pendingOrders: pending[0]?.c ?? 0,
+    productsCount: products[0]?.c ?? 0,
     stockUnits: 0,
     lowStock: 0,
-    customersCount: customers?.c ?? 0,
-    vendorsCount: vendors?.c ?? 0,
+    customersCount: customers[0]?.c ?? 0,
+    vendorsCount: vendors[0]?.c ?? 0,
     isVendor: false,
   };
 }

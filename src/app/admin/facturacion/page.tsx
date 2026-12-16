@@ -15,18 +15,19 @@ export default async function FacturacionPage() {
   const session = await requirePanelUser();
   if (!can(session, "facturacion")) redirect(homeFor(session));
   const db = await getDb();
-  const fe = await feConfigCheck();
-
-  const invs = await db.all(`SELECT i.id, i.user_id, i.number, i.total, i.created_at, i.estado, i.cae, i.cbte_tipo, i.anulada_por,
+  // v34: facturas + notas de crédito + chequeo de ARCA salen JUNTOS (un solo viaje a la base)
+  const [fe, invs, ncs] = await Promise.all([
+    feConfigCheck(),
+    db.all(`SELECT i.id, i.user_id, i.number, i.total, i.created_at, i.estado, i.cae, i.cbte_tipo, i.anulada_por,
               u.name AS cliente,
               (SELECT c.number FROM credit_notes c WHERE c.id = i.anulada_por) AS anulada_por_num
-       FROM invoices i JOIN users u ON u.id = i.user_id ORDER BY i.created_at DESC, i.id DESC`) as {
-    id: number; user_id: number; number: string; total: number; created_at: string; estado: string; cae: string | null;
-    cbte_tipo: number | null; anulada_por: number | null; cliente: string; anulada_por_num: string | null;
-  }[];
-
-  const ncs = await db.all(`SELECT c.id, c.user_id, c.number, c.amount, c.created_at, c.cae, c.cbte_tipo, u.name AS cliente
-       FROM credit_notes c JOIN users u ON u.id = c.user_id ORDER BY c.created_at DESC, c.id DESC`) as { id: number; user_id: number; number: string; amount: number; created_at: string; cae: string | null; cbte_tipo: number | null; cliente: string }[];
+       FROM invoices i JOIN users u ON u.id = i.user_id ORDER BY i.created_at DESC, i.id DESC`) as Promise<{
+      id: number; user_id: number; number: string; total: number; created_at: string; estado: string; cae: string | null;
+      cbte_tipo: number | null; anulada_por: number | null; cliente: string; anulada_por_num: string | null;
+    }[]>,
+    db.all(`SELECT c.id, c.user_id, c.number, c.amount, c.created_at, c.cae, c.cbte_tipo, u.name AS cliente
+       FROM credit_notes c JOIN users u ON u.id = c.user_id ORDER BY c.created_at DESC, c.id DESC`) as Promise<{ id: number; user_id: number; number: string; amount: number; created_at: string; cae: string | null; cbte_tipo: number | null; cliente: string }[]>,
+  ]);
 
   const docs: FactDoc[] = [
     ...invs.map((i) => {

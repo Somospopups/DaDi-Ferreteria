@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getDb } from "./db";
 
 /**
@@ -94,8 +95,11 @@ const DEFAULTS: Record<FeatureKey, boolean> = Object.fromEntries(
   FEATURE_KEYS.map((k) => [k, true])
 ) as Record<FeatureKey, boolean>;
 
-/** Todos los interruptores (con defaults aplicados) */
-export async function getAllFeatures(): Promise<Record<FeatureKey, boolean>> {
+/**
+ * v34: se lee UNA vez por request (React cache). Antes la tienda consultaba la base
+ * una vez por cada tarjeta de producto (48+ viajes a Turso por página).
+ */
+export const getAllFeatures = cache(async function getAllFeatures(): Promise<Record<FeatureKey, boolean>> {
   const out = { ...DEFAULTS };
   try {
     const db = await getDb();
@@ -109,17 +113,12 @@ export async function getAllFeatures(): Promise<Record<FeatureKey, boolean>> {
     // si la tabla todavía no existe, devolvemos los defaults
   }
   return out;
-}
+});
 
-/** ¿Está encendida esta función? */
+/** ¿Está encendida esta función? v34: sale de getAllFeatures (cacheada por request). */
 export async function isFeatureOn(key: FeatureKey): Promise<boolean> {
-  try {
-    const db = await getDb();
-    const row = await db.get<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
-    return row ? row.value === "1" : DEFAULTS[key];
-  } catch {
-    return DEFAULTS[key];
-  }
+  const all = await getAllFeatures();
+  return all[key];
 }
 
 /** Prender / apagar un interruptor */
@@ -147,7 +146,7 @@ export type ArcaConfig = {
   emisorCond: "1" | "6";
 };
 
-export async function getArcaConfig(): Promise<ArcaConfig> {
+export const getArcaConfig = cache(async function getArcaConfig(): Promise<ArcaConfig> {
   const out: ArcaConfig = { apiKey: "", representada: "", env: "produccion", cuit: "", cert: "", key: "", ptoVta: "", emisorCond: "1" };
   try {
     const db = await getDb();
@@ -166,7 +165,7 @@ export async function getArcaConfig(): Promise<ArcaConfig> {
     // tabla settings aún no creada
   }
   return out;
-}
+});
 
 export async function setSetting(key: string, value: string) {
   const db = await getDb();

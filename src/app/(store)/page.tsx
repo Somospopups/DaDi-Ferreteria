@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, Calculator, Store, ShieldCheck, TrendingUp, Package, Truck, MapPin } from "lucide-react";
+import { ArrowRight, Calculator, Store, ShieldCheck, Truck, MapPin } from "lucide-react";
 import { listCategories, listProducts } from "@/lib/queries";
 import { getAllFeatures } from "@/lib/settings";
 import { CategoryIcon } from "@/components/icons";
 import ProductCard from "@/components/store/ProductCard";
+import ConstruccionHero from "@/components/store/ConstruccionHero";
 
 export const dynamic = "force-dynamic";
 
@@ -41,87 +42,33 @@ export default async function HomePage() {
   const newest = (await listProducts({ sort: "nuevos", limit: 8 })).items;
   const totalProducts = (await listProducts({ limit: 1 })).total;
 
+  // Texto del hero según lo que esté encendido en el Super Admin
+  const subHero = features.compras_online
+    ? features.envio_domicilio && features.retiro_local
+      ? "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online y elegí envío a domicilio o retiro en el local."
+      : features.envio_domicilio
+        ? "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online con envío a domicilio."
+        : features.retiro_local
+          ? "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online y retiralo en el local."
+          : "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online."
+    : "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Consultanos por WhatsApp o vení al local: las compras online están pausadas por el momento.";
+  const entregaHero = features.retiro_local || features.envio_domicilio
+    ? features.envio_domicilio && features.retiro_local
+      ? "Envío a domicilio o retiro en local"
+      : features.envio_domicilio
+        ? "Envío a domicilio"
+        : "Retiro en el local"
+    : null;
+
   return (
     <>
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-navy text-white">
-        <div className="container-x relative grid gap-10 py-16 lg:grid-cols-[1.15fr_0.85fr] lg:py-20">
-          <div className="max-w-xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-yellow">
-              <TrendingUp className="h-3.5 w-3.5" /> Ferretería · Construcción · Campo · Mattaldi, Córdoba
-            </span>
-            <h1 className="mt-4 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
-              Todo para tu obra,{" "}
-              <span className="bg-gradient-to-r from-yellow via-yellow to-brand bg-clip-text text-transparent">
-                en un solo lugar.
-              </span>
-            </h1>
-            <p className="mt-4 max-w-lg text-base text-gray-300 sm:text-lg">
-              Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas.{" "}
-              {features.compras_online
-                ? features.envio_domicilio && features.retiro_local
-                  ? "Hacé tu pedido online y elegí envío a domicilio o retiro en el local."
-                  : features.envio_domicilio
-                    ? "Hacé tu pedido online con envío a domicilio."
-                    : features.retiro_local
-                      ? "Hacé tu pedido online y retiralo en el local."
-                      : "Hacé tu pedido online."
-                : "Consultanos por WhatsApp o vení al local: las compras online están pausadas por el momento."}
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link
-                href="/productos"
-                className="btn bg-yellow px-6 py-3 text-base font-extrabold text-ink hover:bg-yellow-dark"
-              >
-                Ver productos <ArrowRight className="h-4 w-4" />
-              </Link>
-              {features.presupuestos && (
-                <Link
-                  href="/presupuestos"
-                  className="btn border border-white/25 bg-white/10 px-6 py-3 text-base font-semibold text-white hover:bg-white/20"
-                >
-                  <Calculator className="h-4 w-4" /> Pedí tu presupuesto
-                </Link>
-              )}
-            </div>
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-300">
-              <span className="flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-brand" /> Compra protegida</span>
-              {(features.envio_domicilio || features.retiro_local) && (
-                <span className="flex items-center gap-1.5">
-                  <Truck className="h-4 w-4 text-brand" />{" "}
-                  {features.envio_domicilio && features.retiro_local
-                    ? "Envío a domicilio o retiro en local"
-                    : features.envio_domicilio
-                      ? "Envío a domicilio"
-                      : "Retiro en el local"}
-                </span>
-              )}
-              <span className="flex items-center gap-1.5"><Package className="h-4 w-4 text-brand" /> +{totalProducts} productos</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center">
-            <figure className="w-full">
-              <div className="overflow-hidden rounded-2xl border-4 border-white/90 shadow-2xl">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/img/brand/local-interior.jpg"
-                  alt="Interior de DA-DI Ferretería en Mattaldi, Córdoba"
-                  className="aspect-[710/450] w-full object-cover"
-                />
-              </div>
-              <figcaption className="mt-3 flex items-center gap-2 text-sm text-gray-300">
-                <MapPin className="h-4 w-4 shrink-0 text-yellow" />
-                Nuestro local en San Juan 441, Mattaldi — atención personalizada
-                <span className="ml-auto hidden whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-yellow sm:inline">
-                  Mattaldi · Córdoba
-                </span>
-              </figcaption>
-            </figure>
-          </div>
-        </div>
-        <div className="banda-dadi h-1.5 w-full" />
-      </section>
+      {/* Hero "construcción" a todo el ancho (v35) */}
+      <ConstruccionHero
+        sub={subHero}
+        totalProductos={totalProducts}
+        presupuestos={!!features.presupuestos}
+        entrega={entregaHero}
+      />
 
       {!features.compras_online && (
         <div className="border-b border-yellow bg-yellow/25">

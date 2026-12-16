@@ -15,6 +15,7 @@ import type {
   FichaInvoice,
 } from "../customer-types";
 import { getComprobanteFactura, getComprobanteNotaCredito } from "../comprobante";
+import { fichaQueries, buildFichaData, type FichaResults } from "../ficha-server";
 import type { ComprobanteFull } from "../comprobante";
 import { getOrderWithItems } from "../queries";
 import type { OrderRow, OrderItemRow } from "../queries";
@@ -390,42 +391,9 @@ export async function getCustomerFichaAction(
   const uid = Number(userId);
   if (!Number.isInteger(uid) || uid <= 0) return { ok: false, error: "Cliente inválido." };
 
-  const customer = await db.get("SELECT * FROM users WHERE id = ? AND role = 'buyer'", uid) as FichaCustomer | undefined;
-  if (!customer) return { ok: false, error: "El cliente no existe." };
-
-  const orders = await db.all(`SELECT o.id, o.status, o.total, o.payment_method, o.delivery_method, o.created_at, o.paid,
-              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS items_count,
-              (SELECT oi.product_name FROM order_items oi WHERE oi.order_id = o.id LIMIT 1) AS first_item
-       FROM orders o WHERE o.user_id = ? ORDER BY o.created_at DESC, o.id DESC`, uid) as FichaOrder[];
-
-  const notes = await db.all("SELECT id, body, created_at FROM customer_notes WHERE user_id = ? ORDER BY id DESC", uid) as FichaNote[];
-  const credits = await db.all("SELECT id, order_id, number, amount, reason, created_at, cae FROM credit_notes WHERE user_id = ? ORDER BY id DESC", uid) as FichaCredit[];
-  const deliveries = await db.all(`SELECT d.id, d.order_id, d.number, d.description, d.status, d.created_at, d.amount, d.invoice_id,
-              EXISTS(
-                SELECT 1 FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-                WHERE i.user_id = d.user_id
-                  AND (ii.delivery_note_id = d.id OR (ii.delivery_note_id IS NULL AND ii.remito_number = d.number))
-              ) AS billed
-       FROM delivery_notes d WHERE d.user_id = ? ORDER BY d.id DESC`, uid) as FichaDelivery[];
-  const invoices = await db.all("SELECT id, number, total, created_at, estado, cae, cae_vto, cbte_tipo, cbte_nro, pto_vta, anulada_por FROM invoices WHERE user_id = ? ORDER BY id DESC", uid) as Omit<FichaInvoice, "items">[];
-  const invItems = await db.all(`SELECT ii.invoice_id, ii.remito_number, ii.description, ii.amount
-       FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-       WHERE i.user_id = ? ORDER BY ii.id`, uid) as { invoice_id: number; remito_number: string | null; description: string | null; amount: number }[];
-
-  const data: CustomerFichaData = {
-    customer,
-    orders,
-    notes,
-    credits,
-    deliveries,
-    invoices: invoices.map((inv) => ({
-      ...inv,
-      items: invItems
-        .filter((it) => it.invoice_id === inv.id)
-        .map(({ remito_number, description, amount }) => ({ remito_number, description, amount })),
-    })),
-  };
-  return { ok: true, data };
+  // v34: TODO en UN SOLO viaje a la base (antes eran 8 consultas encadenadas)
+  const results = await db.allMany<FichaResults>(fichaQueries(uid));
+  return buildFichaData(results);
 }
 
 

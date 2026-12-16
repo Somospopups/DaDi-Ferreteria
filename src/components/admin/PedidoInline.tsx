@@ -58,9 +58,24 @@ export default function PedidoInline({ orderId, onLoaded }: { orderId: number; o
   }
 
   if (!d) {
+    // v34: sin cartel "Cargando pedido…": silueta suave mientras llega
+    if (err) {
+      return (
+        <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-4 py-10 text-sm font-bold text-gray-600">
+          <AlertCircle className="h-4 w-4 text-rose-600" /> {err}
+        </div>
+      );
+    }
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-4 py-10 text-sm font-bold text-gray-600">
-        {err ? <><AlertCircle className="h-4 w-4 text-rose-600" /> {err}</> : <><Loader2 className="h-4 w-4 animate-spin text-amber" /> Cargando pedido…</>}
+      <div className="animate-pulse space-y-4" aria-busy="true">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-2">
+            <div className="h-6 w-40 rounded bg-gray-200/70" />
+            <div className="h-4 w-56 rounded bg-gray-100" />
+          </div>
+          <div className="h-10 w-44 rounded-lg bg-gray-100" />
+        </div>
+        <div className="h-64 rounded-xl border border-gray-100 bg-white" />
       </div>
     );
   }
