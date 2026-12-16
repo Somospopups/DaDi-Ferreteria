@@ -29,6 +29,12 @@ export default function ProductForm({
     store_id: number;
     featured: number;
     active: number;
+    sku?: string | null;
+    supplier_code?: string | null;
+    cost?: number | null;
+    margin?: number | null;
+    iva?: number | null;
+    discounts?: string | null;
   };
   categories: Cat[];
   stores: StoreOpt[];
@@ -152,6 +158,36 @@ export default function ProductForm({
             </div>
           </div>
         </div>
+
+        {product?.sku && (
+          <div className="card space-y-3 p-5">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500">Datos de la lista del proveedor</h3>
+            <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg bg-bone px-3 py-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Código de artículo</p>
+                <p className="font-mono font-bold text-gray-800">{product.sku}</p>
+              </div>
+              {product.supplier_code && (
+                <div className="rounded-lg bg-bone px-3 py-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Código del proveedor</p>
+                  <p className="font-mono font-bold text-gray-800">{product.supplier_code}</p>
+                </div>
+              )}
+              <div className="rounded-lg bg-bone px-3 py-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Precio costo</p>
+                <p className="font-bold text-gray-800">{product.cost != null ? "$ " + new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(product.cost) : "—"}</p>
+              </div>
+              <div className="rounded-lg bg-bone px-3 py-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Margen · IVA</p>
+                <p className="font-bold text-gray-800">{product.margin != null ? product.margin + "%" : "—"}{product.iva != null ? ` · IVA ${product.iva}%` : ""}</p>
+              </div>
+            </div>
+            {product.discounts && (
+              <p className="text-xs text-gray-500"><b>Descuentos por cantidad:</b> {product.discounts}</p>
+            )}
+            <p className="text-[11px] text-gray-400">Estos datos vienen de la lista importada. Si cambiás el precio a mano, la próxima importación lo vuelve a calcular con el costo y el margen de la lista nueva.</p>
+          </div>
+        )}
 
         <div className="card space-y-4 p-5">
           <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500">Publicación</h3>

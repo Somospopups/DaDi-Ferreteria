@@ -23,6 +23,7 @@ export default async function EditProductPage({
     | {
         id: number; name: string; brand: string | null; description: string | null; price: number; unit: string;
         stock: number; image: string | null; category_id: number | null; store_id: number; featured: number; active: number;
+        sku?: string | null; supplier_code?: string | null; cost?: number | null; margin?: number | null; iva?: number | null; discounts?: string | null;
       }
     | undefined;
   if (!product) notFound();

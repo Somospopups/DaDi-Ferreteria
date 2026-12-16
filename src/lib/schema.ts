@@ -228,4 +228,35 @@ export function migrate(db: Database.Database) {
   ensureColumn("credit_notes", "transp_iva", "REAL");
   ensureColumn("credit_notes", "transp_otros", "REAL");
   ensureColumn("credit_notes", "share_token", "TEXT");
+
+  // v22: importador de listas de precios (datos del proveedor por artículo + perfiles de importación)
+  ensureColumn("products", "sku", "TEXT");
+  ensureColumn("products", "supplier_code", "TEXT");
+  ensureColumn("products", "cost", "REAL");
+  ensureColumn("products", "margin", "REAL");
+  ensureColumn("products", "iva", "REAL");
+  ensureColumn("products", "discounts", "TEXT");
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_store_sku
+      ON products(store_id, sku) WHERE sku IS NOT NULL AND sku <> '';
+
+    CREATE TABLE IF NOT EXISTS import_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      sheet_name TEXT,
+      header_row INTEGER NOT NULL DEFAULT -1,
+      mapping TEXT NOT NULL DEFAULT '{}',
+      options TEXT NOT NULL DEFAULT '{}',
+      last_import_at TEXT,
+      last_import_file TEXT,
+      last_import_stats TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(store_id, name)
+    );
+  `);
+  ensureColumn("import_profiles", "cols", "INTEGER");
+  ensureColumn("import_profiles", "hdr_sig", "TEXT");
 }

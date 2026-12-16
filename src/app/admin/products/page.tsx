@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search, Pencil, PackageX } from "lucide-react";
+import { Plus, Search, Pencil, PackageX, Upload } from "lucide-react";
 import { requirePanel } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { fmtARS } from "@/lib/format";
@@ -13,6 +13,7 @@ type Row = {
   id: number;
   name: string;
   brand: string | null;
+  sku: string | null;
   price: number;
   unit: string;
   stock: number;
@@ -58,7 +59,7 @@ export default async function AdminProductsPage({
 
   const rows = db
     .prepare(
-      `SELECT p.id, p.name, p.brand, p.price, p.unit, p.stock, p.image, p.active, p.featured, p.store_id,
+      `SELECT p.id, p.name, p.brand, p.sku, p.price, p.unit, p.stock, p.image, p.active, p.featured, p.store_id,
               s.name AS store_name, c.name AS category_name
        FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id
        WHERE ${where.join(" AND ")} ORDER BY p.id DESC LIMIT 300`
@@ -82,7 +83,10 @@ export default async function AdminProductsPage({
             {rows.length} productos {isVendor ? "de tu tienda" : "en el ecosistema"} · {sp.low === "1" ? "con stock bajo" : "gestión de catálogo"}
           </p>
         </div>
-        <Link href="/admin/products/new" className="btn-primary"><Plus className="h-4 w-4" /> Nuevo producto</Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/products/importar" className="btn-outline"><Upload className="h-4 w-4" /> Importar lista</Link>
+          <Link href="/admin/products/new" className="btn-primary"><Plus className="h-4 w-4" /> Nuevo producto</Link>
+        </div>
       </div>
 
       {/* Filters */}
@@ -140,7 +144,7 @@ export default async function AdminProductsPage({
                       </div>
                       <div className="min-w-0">
                         <p className="line-clamp-1 max-w-[300px] font-semibold text-gray-800">{p.name}</p>
-                        <p className="text-xs text-gray-400">{p.brand ?? "Sin marca"} · ID {p.id}</p>
+                        <p className="text-xs text-gray-400">{p.brand ?? "Sin marca"}{p.sku ? ` · Cód. ${p.sku}` : ""} · ID {p.id}</p>
                       </div>
                     </div>
                   </td>
