@@ -64,9 +64,6 @@ export default function AdminShell({ user, children }: { user: PanelUser; childr
         <Link href="/admin" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/img/brand/dadi-logo-sm.png" alt="DA-DI" className="h-9 w-auto" />
-          <span className="rounded-md bg-yellow px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-ink">
-            {user.owner ? "dueño" : "panel"}
-          </span>
         </Link>
         <button onClick={() => setOpen(false)} className="rounded p-1 text-gray-400 hover:bg-white/10 lg:hidden" aria-label="Cerrar menú">
           <X className="h-5 w-5" />
@@ -92,6 +89,20 @@ export default function AdminShell({ user, children }: { user: PanelUser; childr
         })}
       </nav>
       <div className="space-y-1 border-t border-white/10 p-3">
+        {/* v30: los datos de quién está conectado viven acá, una sola vez */}
+        <div className="flex items-center gap-2.5 rounded-lg px-3 py-2" data-testid="panel-user-box">
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${user.owner ? "bg-yellow text-ink" : user.kind === "vendedor" ? "bg-brand" : "bg-amber"}`}>
+            {user.name.slice(0, 1)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-semibold text-white">{user.name}</span>
+            </span>
+            <span className="flex items-center gap-1 text-[11px] font-bold text-yellow">
+              <ShieldCheck className="h-3 w-3" /> {roleLabel}
+            </span>
+          </span>
+        </div>
         <Link href="/" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-300 hover:bg-white/10 hover:text-white">
           <ExternalLink className="h-4 w-4" /> Ver la web pública
         </Link>
@@ -118,31 +129,13 @@ export default function AdminShell({ user, children }: { user: PanelUser; childr
       )}
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        {/* Topbar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-gray-200 bg-white px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 lg:hidden" aria-label="Abrir menú">
-              <Menu className="h-5 w-5" />
-            </button>
-            <h1 className="text-base font-bold text-gray-900">{title}</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <span
-              data-testid="panel-role-badge"
-              className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold sm:flex ${
-                user.owner ? "bg-navy text-yellow" : user.kind === "vendedor" ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {roleLabel}
-            </span>
-            <div className="flex items-center gap-2">
-              <span className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold text-white ${user.owner ? "bg-navy" : user.kind === "vendedor" ? "bg-brand" : "bg-amber"}`}>
-                {user.name.slice(0, 1)}
-              </span>
-              <span className="hidden text-sm font-semibold text-gray-700 md:inline">{user.name}</span>
-            </div>
-          </div>
+        {/* v30: sin barra superior en escritorio (repetía el nombre de la sección que ya está en el menú y en el título).
+            En celular queda solo la tira con el botón de menú y el nombre de la sección. */}
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4 sm:px-6 lg:hidden">
+          <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Abrir menú">
+            <Menu className="h-5 w-5" />
+          </button>
+          <h1 className="text-base font-bold text-gray-900">{title}</h1>
         </header>
 
         <main className="flex-1 p-4 sm:p-6">{children}</main>

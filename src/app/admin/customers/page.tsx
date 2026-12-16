@@ -52,7 +52,7 @@ export default async function AdminCustomersPage() {
             <ShieldCheck className="h-6 w-6 text-amber" /> Equipo
           </h2>
           <p className="text-sm text-gray-500">
-            Solo vos (dueño) ves esta pantalla. Creá usuarios del equipo con su tipo y elegí qué funciones tiene cada uno.
+            Creá usuarios con su tipo y elegí qué funciones tiene cada uno. Esta pantalla la ves solo vos.
           </p>
         </div>
         <StaffUserModal />
@@ -82,7 +82,7 @@ export default async function AdminCustomersPage() {
       <div className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
           <div>
-            <h3 className="font-bold text-gray-900">Equipo con acceso al panel</h3>
+            <h3 className="font-bold text-gray-900">Con acceso al panel</h3>
             <p className="text-xs text-gray-500">El dueño tiene acceso a absolutamente todo. Cada usuario entra solo a las funciones tildadas.</p>
           </div>
         </div>
@@ -145,7 +145,7 @@ export default async function AdminCustomersPage() {
               ))}
               {staff.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-400">Todavía no hay usuarios del equipo.</td>
+                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-400">Todavía no hay usuarios.</td>
                 </tr>
               )}
             </tbody>

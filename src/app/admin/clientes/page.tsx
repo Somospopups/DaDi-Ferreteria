@@ -38,7 +38,7 @@ export default async function AdminClientesPage() {
             <Users className="h-6 w-6 text-brand" /> Clientes
           </h2>
           <p className="text-sm text-gray-500">
-            Todo sobre cada cliente en una sola pantalla: datos, compras, remitos, notas de crédito y anotaciones.
+            Datos, compras, remitos, notas de crédito y anotaciones en un solo lugar.
           </p>
         </div>
         {perms.clientes && <NewCustomerButton />}

@@ -102,8 +102,8 @@ export default async function AdminProductsPage({
           <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Productos</h2>
           <p className="text-sm text-gray-500">
             {total.toLocaleString("es-AR")} productos {isVendor ? "de tu tienda" : "en el ecosistema"}
-            {pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""} ·{" "}
-            {sp.low === "1" ? "con stock bajo" : "gestión de catálogo"}
+            {pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""}
+            {sp.low === "1" ? " · con stock bajo" : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
