@@ -1,19 +1,19 @@
 import { redirect } from "next/navigation";
-import { ShieldCheck, UserPlus, ShoppingBag, Store, Users } from "lucide-react";
+import { ShieldCheck, Users, Store } from "lucide-react";
 import { requirePanelUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { fmtDate, fmtARS, ROLE_LABEL } from "@/lib/format";
+import { fmtDate } from "@/lib/format";
 import { homeFor, KIND_LABEL, FUNCS, resolveStaff, type FuncKey, type StaffKind } from "@/lib/panel";
 import StaffUserModal from "@/components/admin/StaffUserModal";
 import StaffUserActions from "@/components/admin/StaffUserActions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Usuarios — Dueño" };
+export const metadata = { title: "Equipo — Dueño" };
 
 type Row = {
   id: number; name: string; email: string; role: string; phone: string | null; created_at: string;
   is_owner: number | null; staff_kind: string | null; perms: string | null;
-  orders_count: number; orders_total: number; store_name: string | null;
+  store_name: string | null;
 };
 
 const KIND_BADGE: Record<StaffKind, string> = {
@@ -24,17 +24,14 @@ const KIND_BADGE: Record<StaffKind, string> = {
 
 export default async function AdminCustomersPage() {
   const session = await requirePanelUser();
-  // v28: la gestión de usuarios es exclusiva del DUEÑO
+  // v28: la gestión del equipo es exclusiva del DUEÑO
   if (!session.owner) redirect(homeFor(session));
   const db = await getDb();
 
   const rows = await db.all(`SELECT u.*,
-              (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS orders_count,
-              COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id AND o.status != 'cancelado'),0) AS orders_total,
               (SELECT s.name FROM stores s WHERE s.owner_user_id = u.id LIMIT 1) AS store_name
        FROM users u ORDER BY u.id`) as Row[];
 
-  const buyers = rows.filter((r) => r.role === "buyer");
   // equipo del panel: dueño + administrativos + caja + vendedores
   const staff = rows
     .filter((r) => r.role === "admin" || r.role === "vendor")
@@ -52,7 +49,7 @@ export default async function AdminCustomersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900">
-            <ShieldCheck className="h-6 w-6 text-amber" /> Usuarios y permisos
+            <ShieldCheck className="h-6 w-6 text-amber" /> Equipo
           </h2>
           <p className="text-sm text-gray-500">
             Solo vos (dueño) ves esta pantalla. Creá usuarios del equipo con su tipo y elegí qué funciones tiene cada uno.
@@ -151,50 +148,6 @@ export default async function AdminCustomersPage() {
                   <td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-400">Todavía no hay usuarios del equipo.</td>
                 </tr>
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Compradores */}
-      <div className="card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
-          <div>
-            <h3 className="flex items-center gap-2 font-bold text-gray-900"><ShoppingBag className="h-4 w-4 text-amber" /> Cuentas de compradores ({buyers.length})</h3>
-            <p className="text-xs text-gray-500">Clientes de la tienda: no entran al panel.</p>
-          </div>
-        </div>
-        <div className="overflow-x-auto thin-scroll">
-          <table className="w-full min-w-[820px] text-left text-sm">
-            <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-4 py-3">Usuario</th>
-                <th className="px-4 py-3">Rol</th>
-                <th className="px-4 py-3">Registro</th>
-                <th className="px-4 py-3 text-right">Pedidos</th>
-                <th className="px-4 py-3 text-right">Total comprado</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {buyers.map((u) => (
-                <tr key={u.id} className="hover:bg-gray-50/60">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-600">{u.name.slice(0, 1)}</span>
-                      <div>
-                        <p className="font-semibold text-gray-800">{u.name}</p>
-                        <p className="text-xs text-gray-400">{u.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-full bg-yellow/30 px-2.5 py-1 text-[11px] font-bold text-ink">{ROLE_LABEL[u.role]}</span>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-gray-500">{fmtDate(u.created_at)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-gray-700">{u.orders_count}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-gray-700">{fmtARS(u.orders_total)}</td>
-                </tr>
-              ))}
             </tbody>
           </table>
         </div>

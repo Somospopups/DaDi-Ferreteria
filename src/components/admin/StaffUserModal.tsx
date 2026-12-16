@@ -187,7 +187,7 @@ export default function StaffUserModal({
                 <p className="flex items-start gap-2 rounded-xl bg-navy p-3 text-sm text-white">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-yellow" />
                   <span>
-                    <b className="text-yellow">Dueño.</b> Tiene acceso a absolutamente todo el sistema (incluidos Usuarios y
+                    <b className="text-yellow">Dueño.</b> Tiene acceso a absolutamente todo el sistema (incluidos Equipo y
                     Super Admin). No se le puede quitar nada.
                   </span>
                 </p>

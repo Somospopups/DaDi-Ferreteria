@@ -208,7 +208,7 @@ export default async function AdminDashboard() {
                 <Link href="/admin/clientes" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Clientes</Link>
               )}
               {session.owner && (
-                <Link href="/admin/customers" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Usuarios</Link>
+                <Link href="/admin/customers" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Equipo</Link>
               )}
             </div>
           </div>
