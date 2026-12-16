@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, Loader2, RefreshCw,
-  Save, Trash2, Store, Plus, ChevronDown, ChevronUp, Sparkles,
+  Save, Trash2, Store, Plus, ChevronDown, ChevronUp, Sparkles, History,
 } from "lucide-react";
 import type { ImportField, ImportItem, ImportMapping, ImportOptions } from "@/lib/import/compute";
+import { fmtDateTime } from "@/lib/format";
 
 type StoreOpt = { id: number; name: string };
 type Profile = {
@@ -26,7 +27,11 @@ type Preview = {
   items: ImportItem[];
   stats: { total: number; ok: number; skipped: number; reasons: [string, number][] };
 };
-type CommitResult = { created: number; updated: number; deactivated: number; skipped: number; reasons: [string, number][]; total: number };
+type CommitResult = { created: number; updated: number; deactivated: number; skipped: number; reasons: [string, number][]; total: number; batchId: number };
+type Batch = {
+  key: string; store_id: number; list_name: string; store_name: string;
+  last_at: string; imports: number; alive: number;
+};
 
 const FIELD_DEFS: { key: ImportField; label: string; hint: string }[] = [
   { key: "sku", label: "Código de artículo", hint: "Es lo que identifica al producto para actualizarlo en la próxima lista" },
@@ -46,12 +51,16 @@ const fmtNum = (n: number) => new Intl.NumberFormat("es-AR", { maximumFractionDi
 export default function ImportClient({
   stores: initialStores,
   isAdmin,
-  importCount,
+  importCount: initialImportCount,
 }: {
   stores: StoreOpt[];
   isAdmin: boolean;
   importCount: number;
 }) {
+  const [importCount, setImportCount] = useState(initialImportCount);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [deletingBatch, setDeletingBatch] = useState("");
+  const [notice, setNotice] = useState("");
   const [stores, setStores] = useState<StoreOpt[]>(initialStores);
   const [storeId, setStoreId] = useState<number | "">("");
   const [storeLabel, setStoreLabel] = useState("");
@@ -106,6 +115,17 @@ export default function ImportClient({
     if (!res.ok) throw new Error(data.error ?? "Falló el servidor (" + res.status + ").");
     return data;
   }, []);
+
+  const loadBatches = useCallback(async () => {
+    try {
+      const fd = new FormData();
+      fd.set("action", "list-batches");
+      const data = await call(fd);
+      setBatches(Array.isArray(data.batches) ? data.batches : []);
+    } catch { /* si falla, la sección simplemente no se muestra */ }
+  }, [call]);
+
+  useEffect(() => { void loadBatches(); }, [loadBatches]);
 
   const applyStore = useCallback((st: { id: number; name: string } | null | undefined) => {
     if (!st) return;
@@ -234,6 +254,35 @@ export default function ImportClient({
     } catch (e) { setErr(e instanceof Error ? e.message : "Error inesperado."); }
   }
 
+  const batchLabel = (b: Batch) => (b.list_name === "__legacy__" ? "Importaciones anteriores" : b.list_name);
+
+  async function deleteBatch(b: Batch) {
+    const label = batchLabel(b);
+    const msg =
+      `¿Borrar la lista "${label}" de ${b.store_name}?\n\n` +
+      `Se van a borrar ${fmtNum(b.alive)} artículo(s) que entraron con esta lista y dejan de verse en la web.\n` +
+      `Los pedidos, presupuestos y facturas ya hechos NO se tocan.\n\nEsta acción no se puede deshacer.`;
+    if (!window.confirm(msg)) return;
+    setDeletingBatch(b.key); setErr(""); setNotice("");
+    try {
+      const fd = new FormData();
+      fd.set("action", "delete-batch");
+      fd.set("storeId", String(b.store_id));
+      fd.set("listName", b.list_name);
+      const data = await call(fd);
+      setBatches((prev) => prev.filter((x) => x.key !== b.key));
+      setImportCount((c) => Math.max(0, c - (data.removed ?? 0)));
+      setNotice(
+        `Lista "${label}" borrada: se quitaron ${fmtNum(data.removed ?? 0)} artículo(s)` +
+        ((data.removedQuoteItems ?? 0) > 0 ? ` (y ${fmtNum(data.removedQuoteItems)} ítem(s) de presupuestos abiertos)` : "") + "."
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Error inesperado.");
+    } finally {
+      setDeletingBatch("");
+    }
+  }
+
   async function commit() {
     if (!file || !preview) return;
     if (!storeId && !storeLabel) { setErr("Elegí el proveedor destino antes de importar."); return; }
@@ -248,6 +297,9 @@ export default function ImportClient({
       const data = await call(fd);
       applyStore(data.store);
       setResult({ ...data.result, storeName: data.storeName });
+      setNotice("");
+      setImportCount((c) => c + (data.result?.created ?? 0));
+      void loadBatches();
       if (storeLabel) {
         writeLocal(storeLabel, {
           cols: preview.cols ?? null, hdrSig: preview.hdrSig ?? "", sheetName: preview.sheets[sheetIndex]?.name ?? null,
@@ -568,6 +620,54 @@ export default function ImportClient({
             <Link href="/productos" className="btn-outline">Ver catálogo público</Link>
             <button type="button" onClick={reset} className="btn-outline">Importar otra lista</button>
           </div>
+        </section>
+      )}
+
+      {/* v25 — LISTAS IMPORTADAS (borrar una lista y sus artículos) */}
+      {(batches.length > 0 || notice) && (
+        <section className="card space-y-3 p-5">
+          <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
+            <History className="h-4 w-4" /> Listas importadas
+          </h3>
+          {batches.length > 0 && (
+            <p className="text-sm text-gray-500">
+              Cada lista que importaste queda acá. Si borrás una lista, <b>se borran los artículos que trajo esa lista</b> y desaparecen de la web.
+              Los artículos que solo actualizaste con ella, los pedidos y las facturas no se tocan.
+            </p>
+          )}
+          {notice && (
+            <p className="flex items-start gap-2 rounded-lg bg-brand-light p-2.5 text-sm font-semibold text-brand-dark">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
+            </p>
+          )}
+          {batches.length > 0 && (
+          <div className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+            {batches.map((b) => (
+              <div key={b.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold text-gray-800">
+                    {batchLabel(b)}
+                    <span className="ml-2 rounded-full bg-bone px-2 py-0.5 text-[11px] font-semibold text-gray-500">{b.store_name}</span>
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    última vez {fmtDateTime(b.last_at)} · {fmtNum(b.alive)} artículo(s) en la web
+                    {b.imports > 1 ? ` · importada ${b.imports} veces` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void deleteBatch(b)}
+                  disabled={deletingBatch !== ""}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                  title="Borrar esta lista y los artículos que trajo"
+                >
+                  {deletingBatch === b.key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  Borrar lista
+                </button>
+              </div>
+            ))}
+          </div>
+          )}
         </section>
       )}
     </div>

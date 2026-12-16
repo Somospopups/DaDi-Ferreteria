@@ -121,6 +121,79 @@ export async function POST(req: Request) {
     return NextResponse.json({ store: { id, name } });
   }
 
+  // ---- v25: listas importadas (agrupadas por nombre de lista/proveedor) ----
+  if (action === "list-batches") {
+    const listName = "COALESCE(NULLIF(b.profile_name, ''), NULLIF(b.file_name, ''), 'Lista')";
+    const where = session.role === "vendor" ? "WHERE b.deleted_at IS NULL AND s.owner_user_id = ?" : "WHERE b.deleted_at IS NULL";
+    const args = session.role === "vendor" ? [session.uid] : [];
+    const groups = (await db.all(
+      `SELECT b.store_id, ${listName} AS list_name, s.name AS store_name, MAX(b.created_at) AS last_at,
+              COUNT(*) AS imports, SUM(b.created_count) AS created_sum, SUM(b.updated_count) AS updated_sum
+         FROM import_batches b JOIN stores s ON s.id = b.store_id
+         ${where}
+        GROUP BY b.store_id, list_name
+        ORDER BY last_at DESC LIMIT 60`, ...args)) as { store_id: number; list_name: string; store_name: string; last_at: string; imports: number; created_sum: number; updated_sum: number }[];
+    const alive = (await db.all(
+      `SELECT b.store_id, ${listName} AS list_name, COUNT(p.id) AS alive
+         FROM import_batches b JOIN products p ON p.import_batch_id = b.id JOIN stores s ON s.id = b.store_id
+         ${where}
+        GROUP BY b.store_id, list_name`, ...args)) as { store_id: number; list_name: string; alive: number }[];
+    const aliveMap = new Map(alive.map((a) => [`${a.store_id}|${a.list_name}`, a.alive]));
+    const batches = groups.map((g) => ({
+      key: `${g.store_id}|${g.list_name}`,
+      store_id: g.store_id,
+      list_name: g.list_name,
+      store_name: g.store_name,
+      last_at: g.last_at,
+      imports: g.imports,
+      alive: aliveMap.get(`${g.store_id}|${g.list_name}`) ?? 0,
+    }));
+    return NextResponse.json({ batches });
+  }
+
+  // ---- v25: borrar una lista importada y los artículos que trajo ----
+  if (action === "delete-batch") {
+    const batchStoreId = Number(form.get("storeId") ?? 0);
+    const listName = String(form.get("listName") ?? "");
+    if (!batchStoreId || !listName) return NextResponse.json({ error: "Falta la lista a borrar." }, { status: 400 });
+    const st = await db.get("SELECT id, name, owner_user_id FROM stores WHERE id = ?", batchStoreId) as { id: number; name: string; owner_user_id: number | null } | undefined;
+    if (!st) return NextResponse.json({ error: "El proveedor de esa lista no existe." }, { status: 404 });
+    if (session.role === "vendor" && st.owner_user_id !== session.uid) {
+      return NextResponse.json({ error: "No autorizado." }, { status: 403 });
+    }
+    const nameExpr = "COALESCE(NULLIF(profile_name, ''), NULLIF(file_name, ''), 'Lista')";
+    const batches = (await db.all(
+      `SELECT id FROM import_batches WHERE store_id = ? AND deleted_at IS NULL AND ${nameExpr} = ?`, batchStoreId, listName
+    )) as { id: number }[];
+    if (!batches.length) return NextResponse.json({ error: "La lista no existe o ya fue borrada." }, { status: 404 });
+    const batchIds = batches.map((b) => b.id);
+    const phB = batchIds.map(() => "?").join(",");
+    // qué productos borra: los creados por esta lista (los que solo actualizó precios NO se tocan)
+    const ids = (await db.all(`SELECT id FROM products WHERE import_batch_id IN (${phB})`, ...batchIds) as { id: number }[]).map((r) => r.id);
+    let removedQuoteItems = 0;
+    if (ids.length) {
+      const phI = ids.map(() => "?").join(",");
+      const qi = await db.get(`SELECT COUNT(*) AS c FROM quote_items WHERE product_id IN (${phI})`, ...ids) as { c: number };
+      removedQuoteItems = Number(qi?.c ?? 0);
+    }
+    await db.tx(async (t) => {
+      for (let i = 0; i < ids.length; i += 400) {
+        const chunk = ids.slice(i, i + 400);
+        const ph = chunk.map(() => "?").join(",");
+        // los pedidos históricos conservan su detalle (order_items.product_id queda en NULL)
+        await t.run(`UPDATE order_items SET product_id = NULL WHERE product_id IN (${ph})`, ...chunk);
+        await t.run(`DELETE FROM quote_items WHERE product_id IN (${ph})`, ...chunk);
+        await t.run(`DELETE FROM products WHERE id IN (${ph})`, ...chunk);
+      }
+      await t.run(`UPDATE import_batches SET deleted_at = datetime('now') WHERE id IN (${phB})`, ...batchIds);
+    });
+    revalidatePath("/admin/products");
+    revalidatePath("/productos");
+    revalidatePath("/");
+    revalidatePath("/admin", "layout");
+    return NextResponse.json({ ok: true, removed: ids.length, removedQuoteItems, label: listName, storeName: st.name });
+  }
+
   // ---- permisos sobre la tienda: admin → cualquiera; vendedor → solo las propias ----
   // (si la tienda "no existe" en esta instancia se busca por nombre y se recrea sola)
   const resolved = await resolveStore(db, session, storeIdRaw, storeNameRaw);
@@ -243,13 +316,19 @@ export async function POST(req: Request) {
         allProfiles.find((p) => p.cols === colsNow && (p.hdr_sig ?? "") === sigNow && colsNow != null) ??
         allProfiles.find((p) => !!p.sheet_name && p.sheet_name === sheetName && p.cols == null);
       const nowIso = new Date().toISOString();
+      let profileId: number;
       if (existing) {
         await db.run(`UPDATE import_profiles SET name = ?, sheet_name = ?, header_row = ?, mapping = ?, options = ?, cols = ?, hdr_sig = ?,
              last_import_at = ?, last_import_file = ?, last_import_stats = ?, updated_at = datetime('now') WHERE id = ?`, name, sheetName, spec.headerRow ?? -1, JSON.stringify(spec.mapping ?? {}), JSON.stringify(spec.options ?? {}), colsNow, sigNow, nowIso, parsed.fileName, statsJson, existing.id);
+        profileId = existing.id;
       } else {
-        await db.run(`INSERT INTO import_profiles (store_id, name, sheet_name, header_row, mapping, options, cols, hdr_sig, last_import_at, last_import_file, last_import_stats)
+        const ins = await db.run(`INSERT INTO import_profiles (store_id, name, sheet_name, header_row, mapping, options, cols, hdr_sig, last_import_at, last_import_file, last_import_stats)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, storeId, name, sheetName, spec.headerRow ?? -1, JSON.stringify(spec.mapping ?? {}), JSON.stringify(spec.options ?? {}), colsNow, sigNow, nowIso, parsed.fileName, statsJson);
+        profileId = Number(ins.lastInsertRowid);
       }
+      await db.run("UPDATE import_batches SET profile_id = ?, profile_name = ? WHERE id = ?", profileId, name, result.batchId);
+    } else {
+      await db.run("UPDATE import_batches SET profile_name = ? WHERE id = ?", parsed.fileName.replace(/\.[^.]+$/, "").slice(0, 80), result.batchId);
     }
     revalidatePath("/admin/products");
     revalidatePath("/productos");

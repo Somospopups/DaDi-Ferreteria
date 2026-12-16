@@ -161,6 +161,8 @@ export type CommitResult = {
   reasons: [string, number][];
   storeId: number;
   total: number;
+  /** v25: id del lote (lista importada) que agrupa los artículos creados en esta importación */
+  batchId: number;
 };
 
 /** Aplica la lista a la base: crea lo nuevo, actualiza por código de artículo (store + sku). */
@@ -183,8 +185,9 @@ export async function runCommit(db: Db, storeId: number, parsed: ParsedFile, spe
   const UPDATE_SQL = `UPDATE products SET name = ?, brand = COALESCE(?, brand), supplier_code = COALESCE(?, supplier_code),
        cost = ?, margin = COALESCE(?, margin), iva = COALESCE(?, iva), discounts = COALESCE(?, discounts),
        unit = ?, price = ? WHERE id = ?`;
-  const INSERT_SQL = `INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active, sku, supplier_code, cost, margin, iva, discounts)
-     VALUES (?, NULL, ?, ?, ?, NULL, ?, ?, ?, NULL, 0, 1, ?, ?, ?, ?, ?, ?)`;
+  // v25: import_batch_id marca la lista que creó el artículo (para poder borrar la lista con sus artículos)
+  const INSERT_SQL = `INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active, sku, supplier_code, cost, margin, iva, discounts, import_batch_id)
+     VALUES (?, NULL, ?, ?, ?, NULL, ?, ?, ?, NULL, 0, 1, ?, ?, ?, ?, ?, ?, ?)`;
 
   let created = 0;
   let updated = 0;
@@ -199,6 +202,14 @@ export async function runCommit(db: Db, storeId: number, parsed: ParsedFile, spe
     return slug;
   };
 
+  // v25: la importación queda registrada como "lote" (lista importada). Se crea antes de
+  // insertar los artículos para que los nuevos apunten a él (import_batch_id).
+  const batchRes = await db.run(
+    "INSERT INTO import_batches (store_id, profile_id, file_name, profile_name, created_count, updated_count, deactivated_count, created_at) VALUES (?, NULL, ?, ?, 0, 0, 0, datetime('now'))",
+    storeId, parsed.fileName, null
+  );
+  const batchId = Number(batchRes.lastInsertRowid);
+
   // Armamos todas las sentencias y las aplicamos en tandas dentro de UNA transacción
   // (batch atómico de libSQL: rápido y todo-o-nada).
   const stmts: { sql: string; args: unknown[] }[] = [];
@@ -212,7 +223,7 @@ export async function runCommit(db: Db, storeId: number, parsed: ParsedFile, spe
         sql: INSERT_SQL,
         args: [
           storeId, it.name, freshSlug(it.name, it.sku), it.brand, it.price, it.unit,
-          Math.max(0, Math.round(options.initialStock)), it.sku, it.supplierCode, it.cost, it.margin, it.iva, it.discounts,
+          Math.max(0, Math.round(options.initialStock)), it.sku, it.supplierCode, it.cost, it.margin, it.iva, it.discounts, batchId,
         ],
       });
       created++;
@@ -233,9 +244,13 @@ export async function runCommit(db: Db, storeId: number, parsed: ParsedFile, spe
       await t.batch(stmts);
     });
   }
+  await db.run(
+    "UPDATE import_batches SET created_count = ?, updated_count = ?, deactivated_count = ? WHERE id = ?",
+    created, updated, deactivated, batchId
+  );
 
   const st = statsOf(items);
-  return { ok: true, created, updated, deactivated, skipped: st.skipped, reasons: st.reasons, storeId, total: st.total };
+  return { ok: true, created, updated, deactivated, skipped: st.skipped, reasons: st.reasons, storeId, total: st.total, batchId };
 }
 
 export { parsePriceFile };

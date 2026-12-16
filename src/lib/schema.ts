@@ -198,6 +198,27 @@ const IMPORT_PROFILES = `
 `;
 
 /**
+ * v25: listas importadas. Cada importación queda registrada como un "lote"
+ * (batch) y los productos que creó apuntan a él con products.import_batch_id:
+ * así se puede borrar una lista y que se vayan los artículos que trajo.
+ */
+const IMPORT_BATCHES = `
+  CREATE TABLE IF NOT EXISTS import_batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    profile_id INTEGER,
+    file_name TEXT,
+    profile_name TEXT,
+    created_count INTEGER NOT NULL DEFAULT 0,
+    updated_count INTEGER NOT NULL DEFAULT 0,
+    deactivated_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_import_batches_store ON import_batches(store_id);
+`;
+
+/**
  * v22: código de artículo único por tienda (para el reimport).
  * Va DESPUÉS de agregar la columna `sku` (en bases nuevas la columna no está en TABLES).
  */
@@ -255,12 +276,15 @@ const EXTRA_COLUMNS: [table: string, column: string, ddl: string][] = [
   ["products", "discounts", "TEXT"],
   ["import_profiles", "cols", "INTEGER"],
   ["import_profiles", "hdr_sig", "TEXT"],
+  // v25: qué lista importada creó cada producto (para borrar una lista con sus artículos)
+  ["products", "import_batch_id", "INTEGER"],
 ];
 
 export async function migrate(db: Db) {
   // 1) Tablas base (todas con IF NOT EXISTS: no rompen si ya están)
   await db.exec(TABLES);
   await db.exec(IMPORT_PROFILES);
+  await db.exec(IMPORT_BATCHES);
 
   // 2) Columnas que falten en bases creadas con versiones anteriores
   let cols: { tbl: string; col: string }[] = [];
@@ -295,4 +319,26 @@ export async function migrate(db: Db) {
 
   // 3) Índice único de código de artículo (necesita la columna sku ya creada)
   await db.exec(SKU_INDEX);
+
+  // 4) v25: los artículos importados antes de que existieran los lotes se agrupan
+  //    por proveedor en una lista "Importaciones anteriores" (para poder borrarla también).
+  let orphans: { store_id: number; c: number }[] = [];
+  try {
+    orphans = await db.all<{ store_id: number; c: number }>(
+      "SELECT store_id, COUNT(*) AS c FROM products WHERE import_batch_id IS NULL AND sku IS NOT NULL AND sku <> '' GROUP BY store_id"
+    );
+  } catch { orphans = []; }
+  for (const o of orphans) {
+    if (o.c <= 0) continue;
+    const done = await db.get("SELECT 1 AS x FROM import_batches WHERE store_id = ? AND file_name = '__legacy__'", o.store_id);
+    if (done) continue;
+    const res = await db.run(
+      "INSERT INTO import_batches (store_id, profile_id, file_name, profile_name, created_count, created_at) VALUES (?, NULL, '__legacy__', 'Importaciones anteriores', ?, datetime('now'))",
+      o.store_id, o.c
+    );
+    await db.run(
+      "UPDATE products SET import_batch_id = ? WHERE store_id = ? AND import_batch_id IS NULL AND sku IS NOT NULL AND sku <> ''",
+      Number(res.lastInsertRowid), o.store_id
+    );
+  }
 }
