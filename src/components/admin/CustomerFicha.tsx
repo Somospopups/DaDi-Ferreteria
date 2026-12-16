@@ -114,17 +114,22 @@ export default function CustomerFicha({
   }, [reload]);
 
   // ---------- dock de la cabecera: animación sutil (halo amarillo + elevación leve + luz que sigue al mouse)
-  //            y pastilla con el nombre que se desliza de ícono en ícono por debajo del dock ----------
+  //            y pastilla con el nombre que se desliza de ícono en ícono por debajo del dock.
+  //            Todo se calcula por GEOMETRÍA (nunca por hit-test), limitado a un frame (rAF) y el
+  //            resaltado se aplica con transform/opacity: sin repintados de blur ni saltos. ----------
   const dockRef = useRef<HTMLDivElement>(null);
   const dockTipRef = useRef<HTMLSpanElement>(null);
+  const dockSpotRef = useRef<HTMLSpanElement>(null);
   const dockTipIdx = useRef(-1);
+  const dockRaf = useRef(0);
+  const dockPending = useRef<{ x: number; y: number } | null>(null);
   const dockItems = () => Array.from(dockRef.current?.querySelectorAll<HTMLElement>(".dock-item") ?? []);
-  function moveDockTip(target: HTMLElement | null) {
+  function moveDockTip(idx: number) {
     const tip = dockTipRef.current;
-    if (!tip || !target) return;
+    if (!tip) return;
     const items = dockItems();
-    const idx = items.indexOf(target);
-    if (idx < 0 || idx === dockTipIdx.current) return;
+    const target = items[idx];
+    if (!target || idx === dockTipIdx.current) return;
     const first = dockTipIdx.current === -1;
     dockTipIdx.current = idx;
     const cx = target.offsetLeft + target.offsetWidth / 2;
@@ -143,30 +148,45 @@ export default function CustomerFicha({
       tip.classList.add("show");
     }
   }
-  function onDockMove(e: React.MouseEvent) {
+  function applyDockPointer() {
+    dockRaf.current = 0;
+    const p = dockPending.current;
+    dockPending.current = null;
     const dock = dockRef.current;
-    if (!dock) return;
-    const dr = dock.getBoundingClientRect();
-    const x = e.clientX - dr.left;
-    dock.style.setProperty("--mx", `${x.toFixed(1)}px`);
-    dock.style.setProperty("--my", `${(e.clientY - dr.top).toFixed(1)}px`);
-    const spot = dock.querySelector<HTMLElement>(".dock-spot");
-    if (spot) spot.style.opacity = "1";
-    for (const it of dockItems()) {
+    if (!dock || !p) return;
+    const items = dockItems();
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
       const cx = it.offsetLeft + it.offsetWidth / 2;
-      const d = Math.abs(x - cx);
+      const d = Math.abs(p.x - cx);
       const t = Math.exp(-(d * d) / (2 * 46 * 46));
       it.style.setProperty("--halo", t.toFixed(3));
       it.style.setProperty("--k", (1 + t * 0.1).toFixed(3));
       it.style.transform = `translateY(${(-t * 4).toFixed(2)}px) scale(${(1 + t * 0.1).toFixed(3)})`;
+      if (d < bestD) { bestD = d; best = i; }
     }
-    const target = (e.target as Element).closest?.(".dock-item") as HTMLElement | null;
-    moveDockTip(target);
+    // luz amarilla: un solo elemento que se MUEVE con transform (no se repinta el gradiente)
+    const spot = dockSpotRef.current;
+    if (spot) {
+      spot.style.opacity = "1";
+      spot.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    }
+    // el nombre corresponde al ícono cuyo centro está más cerca del cursor
+    moveDockTip(best);
   }
-  function onDockLeave() {
+  function onDockMove(e: React.MouseEvent) {
     const dock = dockRef.current;
     if (!dock) return;
-    const spot = dock.querySelector<HTMLElement>(".dock-spot");
+    const dr = dock.getBoundingClientRect();
+    dockPending.current = { x: e.clientX - dr.left, y: e.clientY - dr.top };
+    if (!dockRaf.current) dockRaf.current = requestAnimationFrame(applyDockPointer);
+  }
+  function onDockLeave() {
+    if (dockRaf.current) { cancelAnimationFrame(dockRaf.current); dockRaf.current = 0; }
+    dockPending.current = null;
+    const spot = dockSpotRef.current;
     if (spot) spot.style.opacity = "0";
     for (const it of dockItems()) {
       it.style.transform = "";
@@ -459,13 +479,16 @@ export default function CustomerFicha({
               data-testid="ficha-dock"
               onMouseMove={onDockMove}
               onMouseLeave={onDockLeave}
-              className="dock-bar relative mx-auto flex w-max max-w-full items-center gap-[4px] rounded-[15px] border border-black/10 bg-white/70 px-1.5 py-[6px] backdrop-blur-xl sm:w-max"
+              className="dock-bar relative mx-auto flex w-max max-w-full items-center gap-[4px] rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-[6px] sm:w-max"
               style={{ boxShadow: "0 6px 16px -10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.85)" }}
             >
-              <span
-                className="dock-spot pointer-events-none absolute inset-0 rounded-[16px] opacity-0 transition-opacity duration-200"
-                style={{ background: "radial-gradient(110px circle at var(--mx,50%) var(--my,50%), rgba(253,214,19,.30), rgba(253,214,19,.10) 45%, transparent 70%)" }}
-              />
+              <span className="dock-spot pointer-events-none absolute inset-0 overflow-hidden rounded-[15px]">
+                <span
+                  ref={dockSpotRef}
+                  className="pointer-events-none absolute left-0 top-0 h-[150px] w-[150px] rounded-full opacity-0 transition-opacity duration-200"
+                  style={{ background: "radial-gradient(closest-side, rgba(253,214,19,.38), rgba(253,214,19,.14) 55%, transparent 75%)", willChange: "transform" }}
+                />
+              </span>
               <span ref={dockTipRef} className="dock-tip hidden sm:block" data-testid="dock-tip" aria-hidden="true" />
               {PANELS.slice(0, 1).map((p) => (
                 <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} badge={p.badge} badgeTone={p.badgeTone} active={panel === p.key} onPick={() => go(p.key)} />
