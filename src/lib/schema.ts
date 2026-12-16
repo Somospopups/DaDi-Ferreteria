@@ -164,14 +164,37 @@ const TABLES = `
   );
   CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
 
-  CREATE TABLE IF NOT EXISTS credit_note_items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id) ON DELETE CASCADE,
-    remito_number TEXT,
-    description TEXT,
-    amount REAL NOT NULL DEFAULT 0
-  );
-  CREATE INDEX IF NOT EXISTS idx_credit_note_items_cn ON credit_note_items(credit_note_id);
+    -- Suscripciones (recupero de carrito y avisos) (v26)
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      endpoint TEXT NOT NULL UNIQUE,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
+
+    -- Panel visible por miembro del equipo (v23)
+    CREATE TABLE IF NOT EXISTS user_sections (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      section TEXT NOT NULL,
+      PRIMARY KEY (user_id, section)
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_sections_user ON user_sections(user_id);
+
+    -- Búsqueda por imagen (embeddings locales, costo $0)
+    CREATE TABLE IF NOT EXISTS product_embeddings (
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('image','text')),
+      model TEXT NOT NULL,
+      dim INTEGER NOT NULL,
+      vector BLOB NOT NULL,
+      image_hash TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (product_id, kind, model)
+    );
+    CREATE INDEX IF NOT EXISTS idx_product_embeddings_model ON product_embeddings(model, kind);
 
   CREATE TABLE IF NOT EXISTS invoice_counters (
     key TEXT PRIMARY KEY,
