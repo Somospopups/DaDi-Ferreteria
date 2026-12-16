@@ -473,7 +473,7 @@ export default function CustomerFicha({
           </div>
 
           {/* DOCK sutil: en la cabecera, sin zoom grande; halo amarillo + elevación leve que siguen al mouse */}
-          <div className="order-last w-full min-w-0 overflow-x-auto pb-1 thin-scroll sm:order-none sm:ml-auto sm:w-auto sm:flex-none sm:overflow-visible">
+          <div className="order-last w-full min-w-0 overflow-x-auto pb-1 thin-scroll sm:order-none sm:ml-auto sm:mr-[24px] sm:w-auto sm:flex-none sm:overflow-visible">
             <div
               ref={dockRef}
               data-testid="ficha-dock"

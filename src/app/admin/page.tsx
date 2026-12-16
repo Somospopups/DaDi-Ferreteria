@@ -205,7 +205,6 @@ export default async function AdminDashboard() {
             <div className="grid grid-cols-2 gap-2 text-sm">
               <Link href="/admin/products/new" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">+ Nuevo producto</Link>
               <Link href="/admin/orders" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Pedidos</Link>
-              <Link href="/admin/stores" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Tiendas</Link>
               {!isVendor && <Link href="/admin/customers" className="rounded-lg border border-gray-200 px-3 py-2.5 font-semibold text-gray-700 hover:border-brand hover:text-brand">Usuarios</Link>}
             </div>
           </div>

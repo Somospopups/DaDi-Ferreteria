@@ -63,7 +63,7 @@ export default function VendorUserModal() {
                 <input name="password" required minLength={6} className="input py-2.5" placeholder="Mínimo 6 caracteres" />
               </div>
               <p className="rounded-lg bg-gray-50 p-3 text-xs text-gray-500">
-                Después, desde la sección <b>Tiendas</b>, vinculá este correo como responsable de una tienda para que pueda gestionar productos y pedidos.
+                Después vinculá este correo como responsable de una tienda para que pueda gestionar productos y pedidos.
               </p>
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setOpen(false)} className="btn-outline">Cancelar</button>

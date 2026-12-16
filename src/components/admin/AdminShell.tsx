@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Package,
   ShoppingCart,
-  Store,
   Users,
   Contact,
   ReceiptText,
@@ -27,7 +26,6 @@ const NAV = [
   { href: "/admin/orders", label: "Pedidos", icon: ShoppingCart },
   { href: "/admin/clientes", label: "Clientes", icon: Contact, adminOnly: true },
   { href: "/admin/facturacion", label: "Facturación", icon: ReceiptText, adminOnly: true },
-  { href: "/admin/stores", label: "Tiendas", icon: Store },
   { href: "/admin/customers", label: "Usuarios", icon: Users },
   { href: "/admin/control", label: "Super Admin", icon: SlidersHorizontal, adminOnly: true },
 ];
