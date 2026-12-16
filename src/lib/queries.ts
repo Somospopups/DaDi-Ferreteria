@@ -394,3 +394,52 @@ export async function storeItemsOfOrder(orderId: number, storeId: number): Promi
   const db = await getDb();
   return db.all<OrderItemRow>("SELECT * FROM order_items WHERE order_id = ? AND store_id = ?", orderId, storeId);
 }
+
+// ===== Vidriera de herramientas v36 =====
+// Busca, para cada herramienta de la vidriera, la MÁQUINA más representativa
+// del catálogo. Solo acepta productos cuyo nombre EMPIECE con el término
+// (así no agarra repuestos tipo "CABEZAL DESMALEZADORA"). Todo en UN viaje.
+export const VIDRIERA_BUSQUEDAS: { id: string; terms: string[] }[] = [
+  { id: "taladro", terms: ["taladro percutor", "taladro"] },
+  { id: "amoladora", terms: ["amoladora"] },
+  { id: "mezcladora", terms: ["mezcladora", "mezclador"] },
+  { id: "compresor", terms: ["compresor"] },
+  { id: "hidrolavadora", terms: ["hidrolavadora"] },
+  { id: "desmalezadora", terms: ["desmalezadora", "motoguadana"] },
+  { id: "sierra", terms: ["sierra circular"] },
+];
+
+export type VidrieraHit = {
+  id: number;
+  slug: string;
+  name: string;
+  price: number;
+  unit: string;
+  image: string | null;
+  store_name: string;
+};
+
+export async function getVidrieraCatalogo(): Promise<Record<string, VidrieraHit | null>> {
+  const db = await getDb();
+  const out: Record<string, VidrieraHit | null> = {};
+  const queries = VIDRIERA_BUSQUEDAS.map(({ terms }) => {
+    // prefijo: "taladro%" / "taladro percutor%"
+    const ors: string[] = [];
+    const args: unknown[] = [];
+    for (const t of terms) {
+      ors.push("lower(p.name) LIKE ?");
+      args.push(`${t}%`);
+    }
+    return {
+      sql: `${PRODUCT_SELECT} WHERE p.active = 1 AND s.active = 1 AND (${ors.join(" OR ")})
+            ORDER BY (CASE WHEN lower(p.name) LIKE ? THEN 0 ELSE 1 END), p.featured DESC, p.price DESC LIMIT 1`,
+      args: [...args, `${terms[0]}%`],
+    };
+  });
+  const results = await db.allMany<(VidrieraHit[] | undefined)[]>(queries);
+  VIDRIERA_BUSQUEDAS.forEach((q, i) => {
+    const r = (results[i] ?? [])[0];
+    out[q.id] = r ?? null;
+  });
+  return out;
+}

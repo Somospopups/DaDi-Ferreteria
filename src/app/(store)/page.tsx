@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ArrowRight, Calculator, Store, ShieldCheck, Truck, MapPin } from "lucide-react";
-import { listCategories, listProducts } from "@/lib/queries";
+import { getVidrieraCatalogo, listCategories, listProducts } from "@/lib/queries";
 import { getAllFeatures } from "@/lib/settings";
 import { CategoryIcon } from "@/components/icons";
 import ProductCard from "@/components/store/ProductCard";
-import ConstruccionHero from "@/components/store/ConstruccionHero";
+import VidrieraHero from "@/components/store/VidrieraHero";
 
 export const dynamic = "force-dynamic";
 
@@ -41,33 +41,15 @@ export default async function HomePage() {
   const featured = (await listProducts({ featured: true, limit: 8 })).items;
   const newest = (await listProducts({ sort: "nuevos", limit: 8 })).items;
   const totalProducts = (await listProducts({ limit: 1 })).total;
-
-  // Texto del hero según lo que esté encendido en el Super Admin
-  const subHero = features.compras_online
-    ? features.envio_domicilio && features.retiro_local
-      ? "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online y elegí envío a domicilio o retiro en el local."
-      : features.envio_domicilio
-        ? "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online con envío a domicilio."
-        : features.retiro_local
-          ? "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online y retiralo en el local."
-          : "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Hacé tu pedido online."
-    : "Cemento, ladrillos, hierro, pinturas, herramientas e implementos agrícolas. Consultanos por WhatsApp o vení al local: las compras online están pausadas por el momento.";
-  const entregaHero = features.retiro_local || features.envio_domicilio
-    ? features.envio_domicilio && features.retiro_local
-      ? "Envío a domicilio o retiro en local"
-      : features.envio_domicilio
-        ? "Envío a domicilio"
-        : "Retiro en el local"
-    : null;
+  const vidrieraCatalogo = await getVidrieraCatalogo();
 
   return (
     <>
-      {/* Hero "construcción" a todo el ancho (v35) */}
-      <ConstruccionHero
-        sub={subHero}
+      {/* Vidriera de herramientas estilo FORM (v36) */}
+      <VidrieraHero
+        catalogo={vidrieraCatalogo}
+        comprasOnline={!!features.compras_online}
         totalProductos={totalProducts}
-        presupuestos={!!features.presupuestos}
-        entrega={entregaHero}
       />
 
       {!features.compras_online && (

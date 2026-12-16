@@ -340,20 +340,19 @@ html {
   .btn-primary:active, .btn-navy:active, .btn-outline:active, .btn-ghost:active { transform: none; }
 }
 
-/* ===== Hero "construcción" (v35): la casa se arma con el scroll ===== */
-.construccion-hero .hero-capa {
-  transition: opacity 0.28s linear;
-  backface-visibility: hidden;
+/* ===== Vidriera de herramientas v36 (estilo FORM) ===== */
+@keyframes vid-txt-in {
+  from { opacity: 0; transform: translateX(calc(var(--vid-dir, 1) * 18px)); }
+  to   { opacity: 1; transform: translateX(0); }
 }
-/* Con movimiento reducido: sin scroll scrub, se muestra la casa terminada */
+@keyframes vid-img-in {
+  from { opacity: 0; transform: translateX(calc(var(--vid-dir, 1) * -30px)) scale(0.96); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+.vid-txt { animation: vid-txt-in 0.42s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+.vid-img { animation: vid-img-in 0.52s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+.vid-img img { transition: transform 0.5s cubic-bezier(0.22, 0.8, 0.3, 1); }
+.vid-img:hover img { transform: scale(1.02) rotate(-1deg); }
 @media (prefers-reduced-motion: reduce) {
-  .construccion-hero { height: auto !important; }
-  .construccion-hero .hero-sticky { position: relative; top: 0; height: 78svh; }
-  .construccion-hero .hero-capa { transition: none; }
-}
-
-/* El hero se pega justo debajo del header (--hero-top lo mide el componente) */
-.construccion-hero .hero-sticky {
-  top: var(--hero-top, 0px);
-  height: calc(100svh - var(--hero-top, 0px));
+  .vid-txt, .vid-img { animation: none; }
 }
