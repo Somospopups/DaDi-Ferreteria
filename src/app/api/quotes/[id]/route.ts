@@ -6,7 +6,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { id } = await params;
-  const data = getQuoteWithItems(Number(id));
+  const data = await getQuoteWithItems(Number(id));
   if (!data || data.quote.user_id !== session.uid) {
     return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   }

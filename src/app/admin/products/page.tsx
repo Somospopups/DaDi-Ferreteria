@@ -33,11 +33,11 @@ export default async function AdminProductsPage({
   const session = await requirePanel();
   const sp = await searchParams;
   const isVendor = session.role === "vendor";
-  const db = getDb();
+  const db = await getDb();
 
   const stores = isVendor
-    ? (db.prepare("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name").all(session.uid) as { id: number; name: string }[])
-    : (db.prepare("SELECT id, name FROM stores ORDER BY name").all() as { id: number; name: string }[]);
+    ? (await db.all("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name", session.uid) as { id: number; name: string }[])
+    : (await db.all("SELECT id, name FROM stores ORDER BY name") as { id: number; name: string }[]);
 
   const where: string[] = ["1=1"];
   const params: unknown[] = [];
@@ -57,14 +57,10 @@ export default async function AdminProductsPage({
   if (sp.state === "inactivos") where.push("p.active = 0");
   if (sp.low === "1") where.push("p.stock < 30");
 
-  const rows = db
-    .prepare(
-      `SELECT p.id, p.name, p.brand, p.sku, p.price, p.unit, p.stock, p.image, p.active, p.featured, p.store_id,
+  const rows = await db.all(`SELECT p.id, p.name, p.brand, p.sku, p.price, p.unit, p.stock, p.image, p.active, p.featured, p.store_id,
               s.name AS store_name, c.name AS category_name
        FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id
-       WHERE ${where.join(" AND ")} ORDER BY p.id DESC LIMIT 300`
-    )
-    .all(...params) as Row[];
+       WHERE ${where.join(" AND ")} ORDER BY p.id DESC LIMIT 300`, ...params) as Row[];
 
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();

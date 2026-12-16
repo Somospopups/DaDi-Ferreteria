@@ -8,16 +8,12 @@ import { listCategories } from "@/lib/queries";
 
 export default async function StoreChrome({ children }: { children: React.ReactNode }) {
   const session = await getSession();
-  const features = getAllFeatures();
-  const categories = listCategories();
+  const features = await getAllFeatures();
+  const categories = await listCategories();
   let quoteCount = 0;
   if (session) {
-    const row = getDb()
-      .prepare(
-        `SELECT COUNT(*) AS c FROM quote_items qi JOIN quotes q ON q.id = qi.quote_id
-         WHERE q.user_id = ? AND q.id = (SELECT id FROM quotes WHERE user_id = ? ORDER BY id LIMIT 1)`
-      )
-      .get(session.uid, session.uid) as { c: number };
+    const row = await (await getDb()).get(`SELECT COUNT(*) AS c FROM quote_items qi JOIN quotes q ON q.id = qi.quote_id
+         WHERE q.user_id = ? AND q.id = (SELECT id FROM quotes WHERE user_id = ? ORDER BY id LIMIT 1)`, session.uid, session.uid) as { c: number };
     quoteCount = row.c;
   }
 

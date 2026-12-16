@@ -13,7 +13,7 @@ export default async function RegistroPage({ searchParams }: { searchParams: Pro
   const next = sp.next ?? "";
   if (session) redirect(next.startsWith("/") ? next : "/cuenta");
 
-  if (!isFeatureOn("registro_clientes")) {
+  if (!(await isFeatureOn("registro_clientes"))) {
     return (
       <div className="container-x flex flex-col items-center py-20 text-center">
         <h1 className="text-2xl font-extrabold text-gray-900">Registro pausado</h1>

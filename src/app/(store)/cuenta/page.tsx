@@ -13,11 +13,11 @@ export default async function CuentaPage() {
   const session = await requireUser("/cuenta");
   if (session.role !== "buyer") redirect("/admin");
 
-  const db = getDb();
-  const orders = listOrdersByUser(session.uid);
+  const db = await getDb();
+  const orders = await listOrdersByUser(session.uid);
   const spent = orders.filter((o) => o.status !== "cancelado").reduce((a, o) => a + o.total, 0);
-  const quotes = db.prepare("SELECT COUNT(*) AS c FROM quotes WHERE user_id = ?").get(session.uid) as { c: number };
-  const userRow = db.prepare("SELECT phone, created_at FROM users WHERE id = ?").get(session.uid) as { phone: string | null; created_at: string };
+  const quotes = await db.get("SELECT COUNT(*) AS c FROM quotes WHERE user_id = ?", session.uid) as { c: number };
+  const userRow = await db.get("SELECT phone, created_at FROM users WHERE id = ?", session.uid) as { phone: string | null; created_at: string };
   const lastOrders = orders.slice(0, 4);
 
   return (

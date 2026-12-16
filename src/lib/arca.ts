@@ -168,7 +168,7 @@ const NOT_CONNECTED =
  * Requiere el certificado configurado (mismo que se usa para facturar).
  */
 async function lookupViaSdk(cuit: string): Promise<ArcaLookup | null> {
-  const cfg = getArcaConfig();
+  const cfg = await getArcaConfig();
   const emisorCuit = cuitDigits(cfg.cuit);
   if (!cfg.cert.trim() || !cfg.key.trim() || !isValidCuit(emisorCuit)) return null;
 
@@ -251,7 +251,7 @@ export async function lookupCuit(raw: string): Promise<ArcaLookup> {
     return { ok: true, found: false, error: "Ese número no es un CUIT / CUIL válido: no coincide el dígito verificador." };
   }
 
-  const cfg = getArcaConfig();
+  const cfg = await getArcaConfig();
 
   // 1) padrón real por web services (si hay certificado cargado)
   const viaSdk = await lookupViaSdk(digits);

@@ -95,10 +95,11 @@ const DEFAULTS: Record<FeatureKey, boolean> = Object.fromEntries(
 ) as Record<FeatureKey, boolean>;
 
 /** Todos los interruptores (con defaults aplicados) */
-export function getAllFeatures(): Record<FeatureKey, boolean> {
+export async function getAllFeatures(): Promise<Record<FeatureKey, boolean>> {
   const out = { ...DEFAULTS };
   try {
-    const rows = getDb().prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
+    const db = await getDb();
+    const rows = await db.all<{ key: string; value: string }>("SELECT key, value FROM settings");
     for (const r of rows) {
       if ((FEATURE_KEYS as string[]).includes(r.key)) {
         out[r.key as FeatureKey] = r.value === "1";
@@ -111,9 +112,10 @@ export function getAllFeatures(): Record<FeatureKey, boolean> {
 }
 
 /** ¿Está encendida esta función? */
-export function isFeatureOn(key: FeatureKey): boolean {
+export async function isFeatureOn(key: FeatureKey): Promise<boolean> {
   try {
-    const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+    const db = await getDb();
+    const row = await db.get<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
     return row ? row.value === "1" : DEFAULTS[key];
   } catch {
     return DEFAULTS[key];
@@ -121,13 +123,13 @@ export function isFeatureOn(key: FeatureKey): boolean {
 }
 
 /** Prender / apagar un interruptor */
-export function setFeature(key: FeatureKey, on: boolean) {
-  getDb()
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
-    )
-    .run(key, on ? "1" : "0");
+export async function setFeature(key: FeatureKey, on: boolean) {
+  const db = await getDb();
+  await db.run(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
+    key, on ? "1" : "0"
+  );
 }
 
 /** Conexión con ARCA: API key del proveedor (padrón) + certificado para facturar por web services */
@@ -145,10 +147,11 @@ export type ArcaConfig = {
   emisorCond: "1" | "6";
 };
 
-export function getArcaConfig(): ArcaConfig {
+export async function getArcaConfig(): Promise<ArcaConfig> {
   const out: ArcaConfig = { apiKey: "", representada: "", env: "produccion", cuit: "", cert: "", key: "", ptoVta: "", emisorCond: "1" };
   try {
-    const rows = getDb().prepare("SELECT key, value FROM settings WHERE key LIKE 'arca_%'").all() as { key: string; value: string }[];
+    const db = await getDb();
+    const rows = await db.all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE 'arca_%'");
     for (const r of rows) {
       if (r.key === "arca_api_key") out.apiKey = r.value;
       if (r.key === "arca_representada") out.representada = r.value;
@@ -165,18 +168,18 @@ export function getArcaConfig(): ArcaConfig {
   return out;
 }
 
-export function setSetting(key: string, value: string) {
-  getDb()
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
-    )
-    .run(key, value);
+export async function setSetting(key: string, value: string) {
+  const db = await getDb();
+  await db.run(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
+    key, value
+  );
 }
 
 /** Medios de pago habilitados (para el checkout) */
-export function enabledPayments(): string[] {
-  const f = getAllFeatures();
+export async function enabledPayments(): Promise<string[]> {
+  const f = await getAllFeatures();
   const out: string[] = [];
   if (f.pago_mercado_pago) out.push("Mercado Pago");
   if (f.pago_transferencia) out.push("Transferencia bancaria");

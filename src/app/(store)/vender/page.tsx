@@ -11,8 +11,8 @@ const STEPS = [
   { n: 4, title: "Gestioná desde el panel", desc: "Productos, stock, pedidos y ventas en un solo lugar." },
 ];
 
-export default function VenderPage() {
-  if (!isFeatureOn("vender_en_dadi")) {
+export default async function VenderPage() {
+  if (!(await isFeatureOn("vender_en_dadi"))) {
     return (
       <div className="container-x flex flex-col items-center py-24 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-yellow/25 text-ink">

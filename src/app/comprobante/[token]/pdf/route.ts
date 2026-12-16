@@ -9,13 +9,13 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!/^[a-f0-9]{20,64}$/.test(token)) return new Response("No encontrado", { status: 404 });
-  const db = getDb();
+  const db = await getDb();
 
   let c = null as Awaited<ReturnType<typeof getComprobanteFactura>> | Awaited<ReturnType<typeof getComprobanteNotaCredito>> | null;
-  const inv = db.prepare("SELECT id FROM invoices WHERE share_token = ?").get(token) as { id: number } | undefined;
+  const inv = await db.get("SELECT id FROM invoices WHERE share_token = ?", token) as { id: number } | undefined;
   if (inv) c = await getComprobanteFactura(inv.id);
   else {
-    const cn = db.prepare("SELECT id FROM credit_notes WHERE share_token = ?").get(token) as { id: number } | undefined;
+    const cn = await db.get("SELECT id FROM credit_notes WHERE share_token = ?", token) as { id: number } | undefined;
     if (cn) c = await getComprobanteNotaCredito(cn.id);
   }
   if (!c) return new Response("No encontrado", { status: 404 });

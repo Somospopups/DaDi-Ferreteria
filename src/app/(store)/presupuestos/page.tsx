@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Mis presupuestos" };
 
 export default async function PresupuestosPage() {
-  if (!isFeatureOn("presupuestos")) {
+  if (!(await isFeatureOn("presupuestos"))) {
     return (
       <div className="container-x flex flex-col items-center py-20 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-yellow/25 text-ink">
@@ -44,9 +44,17 @@ export default async function PresupuestosPage() {
     );
   }
 
-  const quotes = listQuotesByUser(session.uid);
-  const db = getDb();
-  const countStmt = db.prepare("SELECT COUNT(*) AS c, COALESCE(SUM(p.price * qi.quantity),0) AS total FROM quote_items qi JOIN products p ON p.id = qi.product_id WHERE qi.quote_id = ?");
+  const quotes = await listQuotesByUser(session.uid);
+  const db = await getDb();
+  const countStmtResult = await Promise.all(
+    quotes.map(async (q) => {
+      const r = await db.get<{ c: number; total: number }>(
+        "SELECT COUNT(*) AS c, COALESCE(SUM(p.price * qi.quantity),0) AS total FROM quote_items qi JOIN products p ON p.id = qi.product_id WHERE qi.quote_id = ?",
+        q.id
+      );
+      return { c: r?.c ?? 0, total: r?.total ?? 0 };
+    })
+  );
 
-  return <QuotesView quotes={quotes} countStmtResult={quotes.map((q) => countStmt.get(q.id) as { c: number; total: number })} />;
+  return <QuotesView quotes={quotes} countStmtResult={countStmtResult} />;
 }

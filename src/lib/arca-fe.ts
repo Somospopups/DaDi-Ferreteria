@@ -25,8 +25,8 @@ export type FeReady = {
 };
 
 /** ¿Está todo lo necesario para facturar? */
-export function feConfigCheck(): FeReady {
-  const c = getArcaConfig();
+export async function feConfigCheck(): Promise<FeReady> {
+  const c = await getArcaConfig();
   const missing: string[] = [];
   const cuit = cuitDigits(c.cuit);
   if (!cuit || !isValidCuit(cuit)) missing.push("CUIT de DA-DI");
@@ -75,7 +75,7 @@ export type FeRequest = {
  * mensaje en castellano listo para mostrar.
  */
 export async function emitirFacturaElectronica(req: FeRequest): Promise<FeEmitResult> {
-  const check = feConfigCheck();
+  const check = await feConfigCheck();
   if (!check.ready) {
     return {
       ok: false,
@@ -83,7 +83,7 @@ export async function emitirFacturaElectronica(req: FeRequest): Promise<FeEmitRe
     };
   }
 
-  const cfg = getArcaConfig();
+  const cfg = await getArcaConfig();
   const recCuit = cuitDigits(req.receptor.cuit);
   if (!isValidCuit(recCuit)) {
     return { ok: false, error: "El cliente no tiene un CUIT / CUIL válido cargado en su ficha. Editala y agregalo para poder facturarle en ARCA." };
@@ -204,9 +204,9 @@ export async function emitirFacturaElectronica(req: FeRequest): Promise<FeEmitRe
 
 /** Verificación de conectividad con WSFEv1 (sin certificado válido da error de auth, pero status() no requiere auth) */
 export async function feStatus(): Promise<{ ok: boolean; wsfe?: string; wsfex?: string; error?: string }> {
-  const check = feConfigCheck();
+  const check = await feConfigCheck();
   if (!check.ready) return { ok: false, error: `Configuración incompleta: falta ${check.missing.join(", ")}` };
-  const cfg = getArcaConfig();
+  const cfg = await getArcaConfig();
   try {
     const mod = await import("@ramiidv/arca-facturacion");
     const arca = new mod.ArcaFacturacion({
@@ -247,11 +247,11 @@ export type FeCreditResult = FeEmitResult;
  * (A → NC A, B → NC B, C → NC C).
  */
 export async function emitirNotaCreditoElectronica(req: FeCreditReq): Promise<FeCreditResult> {
-  const check = feConfigCheck();
+  const check = await feConfigCheck();
   if (!check.ready) {
     return { ok: false, error: `Falta configurar la facturación electrónica (${check.missing.join(", ")}). Cargala en Super Admin → Facturación ARCA.` };
   }
-  const cfg = getArcaConfig();
+  const cfg = await getArcaConfig();
   const recCuit = cuitDigits(req.receptor.cuit);
   if (!isValidCuit(recCuit)) {
     return { ok: false, error: "El cliente no tiene un CUIT / CUIL válido cargado en su ficha." };
@@ -334,7 +334,7 @@ export async function emitirNotaCreditoElectronica(req: FeCreditReq): Promise<Fe
 }
 
 /** ¿Está configurada la facturación electrónica? (para la UI) */
-export function feReadyInfo(): { ready: boolean; missing: string[] } {
-  const c = feConfigCheck();
+export async function feReadyInfo(): Promise<{ ready: boolean; missing: string[] }> {
+  const c = await feConfigCheck();
   return { ready: c.ready, missing: c.missing };
 }

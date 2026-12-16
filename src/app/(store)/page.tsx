@@ -35,11 +35,11 @@ const CALCULATORS = [
 ];
 
 export default async function HomePage() {
-  const categories = listCategories();
-  const features = getAllFeatures();
-  const featured = listProducts({ featured: true, limit: 8 }).items;
-  const newest = listProducts({ sort: "nuevos", limit: 8 }).items;
-  const totalProducts = listProducts({ limit: 1 }).total;
+  const categories = await listCategories();
+  const features = await getAllFeatures();
+  const featured = (await listProducts({ featured: true, limit: 8 })).items;
+  const newest = (await listProducts({ sort: "nuevos", limit: 8 })).items;
+  const totalProducts = (await listProducts({ limit: 1 })).total;
 
   return (
     <>

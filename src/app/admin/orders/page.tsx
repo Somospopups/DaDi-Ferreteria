@@ -13,7 +13,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const isVendor = session.role === "vendor";
   const storeId = isVendor ? session.storeId : null;
 
-  const rows = listOrdersPanel(storeId, { status: sp.status, limit: 200 });
+  const rows = await listOrdersPanel(storeId, { status: sp.status, limit: 200 });
 
   return (
     <div className="space-y-5">

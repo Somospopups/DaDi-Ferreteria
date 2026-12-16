@@ -11,20 +11,16 @@ export const metadata = { title: "Clientes — Admin" };
 export default async function AdminClientesPage() {
   const session = await requirePanel();
   if (session.role !== "admin") redirect("/admin");
-  const db = getDb();
+  const db = await getDb();
 
-  const rows = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.phone, u.city, u.cuit, u.created_at,
+  const rows = await db.all(`SELECT u.id, u.name, u.email, u.phone, u.city, u.cuit, u.created_at,
               (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS orders_count,
               COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id AND o.status != 'cancelado'),0) AS orders_total,
               (SELECT MAX(o.created_at) FROM orders o WHERE o.user_id = u.id) AS last_order,
               (SELECT COUNT(*) FROM customer_notes n WHERE n.user_id = u.id) AS notes_count,
               COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id AND o.status != 'cancelado' AND COALESCE(o.paid,0) = 0),0) AS debt_total,
               (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id AND o.status != 'cancelado' AND COALESCE(o.paid,0) = 0) AS debt_count
-       FROM users u WHERE u.role = 'buyer' ORDER BY u.name COLLATE NOCASE`
-    )
-    .all() as CustomerRow[];
+       FROM users u WHERE u.role = 'buyer' ORDER BY u.name COLLATE NOCASE`) as CustomerRow[];
 
   return (
     <div className="space-y-5">

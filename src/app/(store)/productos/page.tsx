@@ -27,9 +27,9 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
   const sort = sp.sort ?? "";
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
-  const categories = listCategories();
-  const stores = listStores();
-  const { items, total } = listProducts({ q, category: cat || undefined, store: store || undefined, sort, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const categories = await listCategories();
+  const stores = await listStores();
+  const { items, total } = await listProducts({ q, category: cat || undefined, store: store || undefined, sort, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   // Find active category info

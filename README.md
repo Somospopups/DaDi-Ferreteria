@@ -2,7 +2,7 @@
 
 Tienda online y marketplace de **DA-DI Ferretería** (San Juan 441, Mattaldi, Córdoba): ferretería, materiales de construcción e implementos agrícolas. Los **fabricantes y distribuidores** tienen su tienda propia, los **compradores** cotizan y compran con una cuenta única, y un **panel de administración** gestiona todo.
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-green) ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38bdf8)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Turso](https://img.shields.io/badge/DB-SQLite%20(Turso%20%2F%20libSQL)-green) ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38bdf8)
 
 ## 🚀 Ver la demo online
 
@@ -10,9 +10,13 @@ Tienda online y marketplace de **DA-DI Ferretería** (San Juan 441, Mattaldi, C�
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Somospopups/DaDi-Ferreteria)
 
-> El repo incluye `vercel.json` con un **install command custom** que compila `better-sqlite3` para el runtime de Vercel (Node 20.x), así funciona sin tocar código. La base SQLite vive en `/tmp` (el seed se regenera solo en cada instancia en frío): perfecto para una demo; para producción real, migrar a Postgres.
+> **Para que lo cargado/importado PERSISTA en producción (v24):** conectá una base **Turso** (SQLite en la nube, gratis) al proyecto de Vercel.
 >
-> ⚠️ En el dashboard de Vercel: **Settings → Functions → Node.js Version → 20.x** (necesario para `better-sqlite3`).
+> 1. En Vercel: **Marketplace → Turso Cloud → Connect to project** (te crea la base y setea las variables `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`; si preferís a mano, cargalas en *Settings → Environment Variables*).
+> 2. Redeploy (Vercel lo dispara solo al conectar la integración).
+> 3. Listo: la app detecta las variables y usa Turso; en el primer arranque crea las tablas y siembra la demo.
+>
+> Sin esas variables la app sigue andando con un archivo SQLite local (`data/dadi.db` en tu máquina; `/tmp/dadi.db` en Vercel), pero ahí los datos son efímeros.
 
 ### Opción B — Railway / Render / Fly.io / VPS (Docker, con SQLite persistente)
 
@@ -27,7 +31,6 @@ npm run dev        # http://localhost:3000
 npm run build && npm start
 ```
 
-> En Windows, si `npm install` falla en `better-sqlite3`, usá **Node 20 LTS** (o instalá *Visual Studio Build Tools*). También podés usar `npx --yes create-next-app`… no, simplemente asegurate de tener Node 20.
 
 La base de datos (SQLite en `data/dadi.db`) se crea y puebla sola en el primer arranque: **10 tiendas, 40 categorías, 74 productos, 16 pedidos históricos** y un presupuesto de ejemplo. Para volver al estado inicial: `npm run db:reset`.
 
@@ -74,7 +77,7 @@ También podés registrar compradores nuevos desde `/cuenta/registro` y crear ve
 | Framework | Next.js 15 (App Router, Server Components, Server Actions) |
 | Lenguaje | TypeScript |
 | Estilos | Tailwind CSS v4 (paleta DA-DI: verde `#23a915`, amarillo `#fdd613`, ámbar `#a16207`, negro `#131313`, hueso `#faf7f2`) |
-| Base de datos | SQLite (`better-sqlite3`) con seed automático |
+| Base de datos | SQLite (Turso / libSQL con `@libsql/client`) con seed automático |
 | Auth | Sesión JWT (`jose`) en cookie httpOnly + contraseñas con `bcryptjs` |
 | Iconos | lucide-react |
 
@@ -86,8 +89,7 @@ src/
 │  ├─ (store)/          # tienda pública (layout con header/footer)
 │  │  ├─ page.tsx       # home
 │  │  ├─ productos/     # catálogo y ficha
-│  │  ├─ tiendas/       # tiendas oficiales
-│  │  ├─ carrito/, checkout/
+│  │  │  ├─ carrito/, checkout/
 │  │  ├─ cuenta/        # login, registro, mis compras
 │  │  └─ presupuestos/  # presupuestos del comprador
 │  ├─ login/            # login del panel (estilo admin)
@@ -110,10 +112,10 @@ src/
 - **Envío**: `FREE_SHIPPING_FROM` y `SHIPPING_COST` en `src/lib/format.ts`.
 - **Imágenes**: `public/img/products/*.jpg` (reemplazables por fotos reales; también se puede pegar una URL en el formulario de producto).
 - **Pagos**: la demo registra el pedido como `pendiente`; para cobrar de verdad hay que integrar Mercado Pago en `src/lib/actions/orders.ts` (`placeOrderAction`).
-- **Producción**: definí `AUTH_SECRET` en el entorno; para serverless (Vercel) conviene migrar de SQLite a Postgres (Neon/Supabase) cambiando solo `src/lib/db.ts` y `src/lib/queries.ts`.
+- **Producción**: definí `AUTH_SECRET` en el entorno y conectá Turso con `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` (ver arriba).
 
 ## 🩺 Notas
 
-- En Vercel la base SQLite se guarda en `/tmp/dadi.db` (escritura efímera): ideal para demo, no para producción.
+- En Vercel, **sin Turso**, la base SQLite se guarda en `/tmp/dadi.db` (escritura efímera y por instancia): ideal para demo, no para producción. Con Turso conectado los datos persisten.
 - El túnel temporal (`tunnel.sh`, srv.us) sirve para compartir una instancia corriendo en una máquina local/sandbox sin deploy.
 EOF

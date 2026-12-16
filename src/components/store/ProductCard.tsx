@@ -20,8 +20,8 @@ export type ProductCardData = {
   store_color: string;
 };
 
-export default function ProductCard({ p }: { p: ProductCardData }) {
-  const canBuy = isFeatureOn("compras_online");
+export default async function ProductCard({ p }: { p: ProductCardData }) {
+  const canBuy = await isFeatureOn("compras_online");
   return (
     <div className="group card flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-yellow/60 hover:shadow-md">
       <div className="banda-dadi h-1 w-full opacity-0 transition group-hover:opacity-100" />

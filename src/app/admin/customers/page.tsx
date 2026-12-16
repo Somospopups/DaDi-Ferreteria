@@ -16,17 +16,13 @@ type Row = {
 export default async function AdminCustomersPage() {
   const session = await requirePanel();
   if (session.role !== "admin") redirect("/admin");
-  const db = getDb();
+  const db = await getDb();
 
-  const rows = db
-    .prepare(
-      `SELECT u.*,
+  const rows = await db.all(`SELECT u.*,
               (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id) AS orders_count,
               COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id AND o.status != 'cancelado'),0) AS orders_total,
               (SELECT s.name FROM stores s WHERE s.owner_user_id = u.id LIMIT 1) AS store_name
-       FROM users u ORDER BY u.id`
-    )
-    .all() as Row[];
+       FROM users u ORDER BY u.id`) as Row[];
 
   const buyers = rows.filter((r) => r.role === "buyer");
   const vendors = rows.filter((r) => r.role === "vendor");

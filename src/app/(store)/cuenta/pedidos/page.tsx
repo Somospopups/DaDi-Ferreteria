@@ -12,9 +12,15 @@ export const metadata = { title: "Mis compras" };
 export default async function MisPedidosPage() {
   const session = await requireUser("/cuenta/pedidos");
   if (session.role !== "buyer") redirect("/admin");
-  const orders = listOrdersByUser(session.uid);
-  const db = getDb();
-  const countStmt = db.prepare("SELECT COUNT(*) AS c FROM order_items WHERE order_id = ?");
+  const orders = await listOrdersByUser(session.uid);
+  const db = await getDb();
+  const counts = new Map<number, number>();
+  await Promise.all(
+    orders.map(async (o) => {
+      const r = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM order_items WHERE order_id = ?", o.id);
+      counts.set(o.id, r?.c ?? 0);
+    })
+  );
 
   return (
     <div className="container-x py-8">
@@ -48,7 +54,7 @@ export default async function MisPedidosPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {orders.map((o) => {
-                  const itemsCount = (countStmt.get(o.id) as { c: number }).c;
+                  const itemsCount = counts.get(o.id) ?? 0;
                   return (
                     <tr key={o.id} className="hover:bg-gray-50/60">
                       <td className="px-4 py-3 font-bold text-gray-900">#{o.id}</td>

@@ -16,10 +16,10 @@ export default async function EditProductPage({
   const { id } = await params;
   const sp = await searchParams;
   const session = await requirePanel();
-  const db = getDb();
+  const db = await getDb();
   const isVendor = session.role === "vendor";
 
-  const product = db.prepare("SELECT * FROM products WHERE id = ?").get(Number(id)) as
+  const product = await db.get("SELECT * FROM products WHERE id = ?", Number(id)) as
     | {
         id: number; name: string; brand: string | null; description: string | null; price: number; unit: string;
         stock: number; image: string | null; category_id: number | null; store_id: number; featured: number; active: number;
@@ -29,19 +29,15 @@ export default async function EditProductPage({
   if (!product) notFound();
 
   if (isVendor) {
-    const owns = db.prepare("SELECT 1 FROM stores WHERE id = ? AND owner_user_id = ?").get(product.store_id, session.uid);
+    const owns = await db.get("SELECT 1 FROM stores WHERE id = ? AND owner_user_id = ?", product.store_id, session.uid);
     if (!owns) redirect("/admin/products");
   }
 
   const stores = isVendor
-    ? (db.prepare("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name").all(session.uid) as { id: number; name: string }[])
-    : (db.prepare("SELECT id, name FROM stores ORDER BY name").all() as { id: number; name: string }[]);
+    ? (await db.all("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name", session.uid) as { id: number; name: string }[])
+    : (await db.all("SELECT id, name FROM stores ORDER BY name") as { id: number; name: string }[]);
 
-  const categories = db
-    .prepare(
-      `SELECT c.id, c.name, p.name AS parentName FROM categories c LEFT JOIN categories p ON p.id = c.parent_id ORDER BY COALESCE(c.parent_id, c.id), c.parent_id IS NOT NULL, c.name`
-    )
-    .all() as { id: number; name: string; parentName?: string }[];
+  const categories = await db.all(`SELECT c.id, c.name, p.name AS parentName FROM categories c LEFT JOIN categories p ON p.id = c.parent_id ORDER BY COALESCE(c.parent_id, c.id), c.parent_id IS NOT NULL, c.name`) as { id: number; name: string; parentName?: string }[];
 
   return (
     <div>

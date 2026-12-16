@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { Db } from "./db";
 import bcrypt from "bcryptjs";
 import { slugify, shippingFor } from "./format";
 
@@ -399,108 +399,88 @@ const PRODUCTS: SeedProduct[] = [
   { store: "abba-contenedores", cat: "alquiler-de-contenedores", name: "Alquiler contenedor 10 m³ — Zona 0 a 10 km (7 días)", brand: "Abba", price: 164000, unit: "servicio", stock: 999, image: "/img/products/contenedor.jpg", description: "Alquiler de contenedor de 10 m³ por 7 días con entrega, retiro y disposición final de residuos incluidos. Zona Verde 0–10 km." },
 ];
 
-export function seed(db: Database.Database) {
+export async function seed(db: Db) {
+  // Se ejecuta UNA vez, sobre la base vacía. Armamos todas las sentencias con ids
+  // explícitos (1, 2, 3...) y las aplicamos en lote: 1–2 viajes en vez de ~250.
   const nowIso = () => new Date().toISOString().slice(0, 19).replace("T", " ");
   const hash = (pw: string) => bcrypt.hashSync(pw, 10);
+  const stmts: { sql: string; args: unknown[] }[] = [];
+  const add = (sql: string, ...args: unknown[]) => stmts.push({ sql, args });
 
   // ---- Users ----
-  const insUser = db.prepare(
-    "INSERT INTO users (name, email, password_hash, role, phone, created_at) VALUES (?,?,?,?,?,?)"
-  );
-  const uAdmin = insUser.run("Administrador DA-DI", "admin@dadiferreteria.com.ar", hash("admin123"), "admin", "5491100000001", "2025-11-01 10:00:00").lastInsertRowid as number;
-  const uVendor = insUser.run("Gonzalo Pérez", "vendedor@dadiferreteria.com.ar", hash("vendedor123"), "vendor", "5491140819660", "2025-12-10 09:30:00").lastInsertRowid as number;
-  const uCentrosec = insUser.run("Marina Suárez", "centrosec@dadiferreteria.com.ar", hash("vendedor123"), "vendor", "5491145678901", "2026-01-15 11:00:00").lastInsertRowid as number;
-  const uAceros = insUser.run("Hernán Quiroga", "aceros@dadiferreteria.com.ar", hash("vendedor123"), "vendor", "5493514567890", "2026-02-03 12:15:00").lastInsertRowid as number;
-  const uBuyer = insUser.run("Lucía Fernández", "comprador@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514001122", "2026-03-05 15:20:00").lastInsertRowid as number;
-  const uBuyer2 = insUser.run("Estudio Arq. Ríos", "estudio@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514003344", "2026-04-12 10:05:00").lastInsertRowid as number;
-  const uBuyer3 = insUser.run("Constructora Llanos SRL", "constructora@dadiferreteria.com.ar", hash("comprador123"), "buyer", "5493514005566", "2026-05-20 16:45:00").lastInsertRowid as number;
+  const uAdmin = 1, uVendor = 2, uCentrosec = 3, uAceros = 4, uBuyer = 5, uBuyer2 = 6, uBuyer3 = 7;
+  const users: [number, string, string, string, string, string | null, string][] = [
+    [uAdmin, "Administrador DA-DI", "admin@dadiferreteria.com.ar", "admin123", "admin", "5491100000001", "2025-11-01 10:00:00"],
+    [uVendor, "Gonzalo Pérez", "vendedor@dadiferreteria.com.ar", "vendedor123", "vendor", "5491140819660", "2025-12-10 09:30:00"],
+    [uCentrosec, "Marina Suárez", "centrosec@dadiferreteria.com.ar", "vendedor123", "vendor", "5491145678901", "2026-01-15 11:00:00"],
+    [uAceros, "Hernán Quiroga", "aceros@dadiferreteria.com.ar", "vendedor123", "vendor", "5493514567890", "2026-02-03 12:15:00"],
+    [uBuyer, "Lucía Fernández", "comprador@dadiferreteria.com.ar", "comprador123", "buyer", "5493514001122", "2026-03-05 15:20:00"],
+    [uBuyer2, "Estudio Arq. Ríos", "estudio@dadiferreteria.com.ar", "comprador123", "buyer", "5493514003344", "2026-04-12 10:05:00"],
+    [uBuyer3, "Constructora Llanos SRL", "constructora@dadiferreteria.com.ar", "comprador123", "buyer", "5493514005566", "2026-05-20 16:45:00"],
+  ];
+  for (const [id, name, email, pw, role, phone, created] of users) {
+    add("INSERT INTO users (id, name, email, password_hash, role, phone, created_at) VALUES (?,?,?,?,?,?,?)", id, name, email, hash(pw), role, phone, created);
+  }
 
   // Datos de ficha para la sección Clientes (direcciones y CUIT de ejemplo)
-  const updCustomer = db.prepare("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?");
-  updCustomer.run("Av. Rafael Núñez 4250", "Córdoba", "Córdoba", "5147", null, uBuyer);
-  updCustomer.run("Belgrano 1120, Piso 3", "Córdoba", "Córdoba", "5000", "20-28456789-8", uBuyer2);
-  updCustomer.run("Ruta 20 Km 12, Lote 44", "Villa Allende", "Córdoba", "5105", "30-71234567-1", uBuyer3);
+  add("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?", "Av. Rafael Núñez 4250", "Córdoba", "Córdoba", "5147", null, uBuyer);
+  add("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?", "Belgrano 1120, Piso 3", "Córdoba", "Córdoba", "5000", "20-28456789-8", uBuyer2);
+  add("UPDATE users SET address = ?, city = ?, province = ?, zip = ?, cuit = ? WHERE id = ?", "Ruta 20 Km 12, Lote 44", "Villa Allende", "Córdoba", "5105", "30-71234567-1", uBuyer3);
   // Condición frente al IVA: 5 = Consumidor Final, 1 = Responsable Inscripto
-  const updIva = db.prepare("UPDATE users SET iva_cond = ? WHERE id = ?");
-  updIva.run(5, uBuyer);
-  updIva.run(1, uBuyer2);
-  updIva.run(1, uBuyer3);
+  add("UPDATE users SET iva_cond = ? WHERE id = ?", 5, uBuyer);
+  add("UPDATE users SET iva_cond = ? WHERE id = ?", 1, uBuyer2);
+  add("UPDATE users SET iva_cond = ? WHERE id = ?", 1, uBuyer3);
 
   // ---- Stores ----
-  const insStore = db.prepare(
-    "INSERT INTO stores (owner_user_id, name, slug, type, description, city, province, phone, rating, color, active, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?)"
-  );
   const storeIdBySlug: Record<string, number> = {};
   const ownerByEmail: Record<string, number> = {
     "vendedor@dadiferreteria.com.ar": uVendor,
     "centrosec@dadiferreteria.com.ar": uCentrosec,
     "aceros@dadiferreteria.com.ar": uAceros,
   };
-  STORES.forEach((s, i) => {
+  for (let i = 0; i < STORES.length; i++) {
+    const s = STORES[i];
     const created = `2026-0${(i % 6) + 1}-1${i % 9} 10:00:00`;
-    const id = insStore.run(
-      s.owner ? ownerByEmail[s.owner] : null,
-      s.name,
-      s.slug,
-      s.type,
-      s.description,
-      s.city,
-      s.province,
-      s.phone,
-      s.rating,
-      s.color,
-      created
-    ).lastInsertRowid as number;
+    const id = i + 1;
     storeIdBySlug[s.slug] = id;
-  });
+    add(
+      "INSERT INTO stores (id, owner_user_id, name, slug, type, description, city, province, phone, rating, color, active, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)",
+      id, s.owner ? ownerByEmail[s.owner] : null,
+      s.name, s.slug, s.type, s.description, s.city, s.province, s.phone, s.rating, s.color, created
+    );
+  }
 
   // ---- Categories ----
-  const insCat = db.prepare("INSERT INTO categories (name, slug, parent_id, icon) VALUES (?,?,?,?)");
   const catIdBySlug: Record<string, number> = {};
+  let catSeq = 0;
   for (const c of CATEGORIES) {
-    const topId = insCat.run(c.name, c.slug, null, c.icon).lastInsertRowid as number;
+    const topId = ++catSeq;
     catIdBySlug[c.slug] = topId;
+    add("INSERT INTO categories (id, name, slug, parent_id, icon) VALUES (?,?,?,?,?)", topId, c.name, c.slug, null, c.icon);
     for (const sub of c.children) {
-      const subId = insCat.run(sub.name, sub.slug, topId, null).lastInsertRowid as number;
+      const subId = ++catSeq;
       catIdBySlug[sub.slug] = subId;
+      add("INSERT INTO categories (id, name, slug, parent_id, icon) VALUES (?,?,?,?,?)", subId, sub.name, sub.slug, topId, null);
     }
   }
 
   // ---- Products ----
-  const insProduct = db.prepare(
-    "INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)"
-  );
   const productRows: { id: number; store_id: number; price: number; name: string; unit: string; image: string | null }[] = [];
-  PRODUCTS.forEach((p, i) => {
+  for (let i = 0; i < PRODUCTS.length; i++) {
+    const p = PRODUCTS[i];
     const slug = slugify(p.name);
     const daysAgo = 5 + ((i * 7) % 170);
     const created = new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 19).replace("T", " ");
-    const id = insProduct.run(
-      storeIdBySlug[p.store],
-      catIdBySlug[p.cat],
-      p.name,
-      slug,
-      p.brand,
-      p.description,
-      p.price,
-      p.unit,
-      p.stock,
-      p.image,
-      p.featured ? 1 : 0,
-      created
-    ).lastInsertRowid as number;
+    const id = i + 1;
+    add(
+      "INSERT INTO products (id, store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?)",
+      id, storeIdBySlug[p.store], catIdBySlug[p.cat], p.name, slug, p.brand, p.description, p.price, p.unit, p.stock, p.image, p.featured ? 1 : 0, created
+    );
     productRows.push({ id, store_id: storeIdBySlug[p.store], price: p.price, name: p.name, unit: p.unit, image: p.image });
-  });
+  }
 
   // ---- Orders ----
   const rng = mulberry32(20261215);
-  const insOrder = db.prepare(
-    "INSERT INTO orders (user_id, status, subtotal, shipping, total, payment_method, delivery_method, address, city, province, zip, phone, notes, paid, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
-  );
-  const insItem = db.prepare(
-    "INSERT INTO order_items (order_id, product_id, store_id, product_name, unit, image, unit_price, quantity, line_total) VALUES (?,?,?,?,?,?,?,?,?)"
-  );
-
   const buyers = [uBuyer, uBuyer2, uBuyer3, uBuyer];
   const buyerInfo: Record<number, { name: string; addr: string; city: string; prov: string; zip: string; phone: string }> = {
     [uBuyer as number]: { name: "Lucía Fernández", addr: "Av. Rafael Núñez 4250", city: "Córdoba", prov: "Córdoba", zip: "5147", phone: "5493514001122" },
@@ -514,7 +494,9 @@ export function seed(db: Database.Database) {
   const payments = ["Mercado Pago", "Transferencia bancaria", "Tarjeta de crédito", "Efectivo"];
   const notesPool = [null, null, "Entregar en obra antes de las 12 hs.", null, "Llamar antes de llegar.", null, "Dejar en portería.", null];
 
-  statuses.forEach((status, i) => {
+  let itemSeq = 0;
+  for (let i = 0; i < statuses.length; i++) {
+    const status = statuses[i];
     const daysAgo = Math.floor((i / statuses.length) * 175) + 1; // spread over ~6 months, newest first
     const created = new Date(Date.now() - daysAgo * 86400000 - Math.floor(rng() * 8) * 3600000).toISOString().slice(0, 19).replace("T", " ");
     const buyer = buyers[i % buyers.length] as number;
@@ -546,64 +528,49 @@ export function seed(db: Database.Database) {
         ? 1
         : 0;
 
-    const orderId = insOrder.run(
-      buyer,
-      status,
-      subtotal,
-      shipping,
-      total,
-      payment,
-      delivery,
+    const orderId = i + 1;
+    add(
+      "INSERT INTO orders (id, user_id, status, subtotal, shipping, total, payment_method, delivery_method, address, city, province, zip, phone, notes, paid, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      orderId, buyer, status, subtotal, shipping, total, payment, delivery,
       delivery === "envio" ? info.addr : null,
-      info.city,
-      info.prov,
-      info.zip,
-      info.phone,
-      notesPool[i % notesPool.length],
-      paid,
-      created
-    ).lastInsertRowid as number;
+      info.city, info.prov, info.zip, info.phone, notesPool[i % notesPool.length], paid, created
+    );
     for (const { p, qty } of items) {
-      insItem.run(orderId, p.id, p.store_id, p.name, p.unit, p.image, p.price, qty, p.price * qty);
+      add(
+        "INSERT INTO order_items (id, order_id, product_id, store_id, product_name, unit, image, unit_price, quantity, line_total) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ++itemSeq, orderId, p.id, p.store_id, p.name, p.unit, p.image, p.price, qty, p.price * qty
+      );
     }
-  });
+  }
 
   // ---- Quote (presupuesto) for the demo buyer ----
-  const quoteId = db
-    .prepare("INSERT INTO quotes (user_id, name, status, created_at) VALUES (?,?,?,?)")
-    .run(uBuyer, "Presupuesto — Casa quinta, Etapa 1", "borrador", nowIso()).lastInsertRowid as number;
-  const insQuoteItem = db.prepare("INSERT INTO quote_items (quote_id, product_id, quantity) VALUES (?,?,?)");
+  add("INSERT INTO quotes (id, user_id, name, status, created_at) VALUES (?,?,?,?,?)", 1, uBuyer, "Presupuesto — Casa quinta, Etapa 1", "borrador", nowIso());
   const pick = (name: string) => productRows.find((p) => p.name === name)?.id;
   const q1 = pick("Cemento CPC 40 — bolsa de 50 kg");
   const q2 = pick("Ladrillo hueco 18×18×33 cm");
   const q3 = pick("Hierro nervado 8 mm × 12 m (A500)");
-  if (q1) insQuoteItem.run(quoteId, q1, 40);
-  if (q2) insQuoteItem.run(quoteId, q2, 1500);
-  if (q3) insQuoteItem.run(quoteId, q3, 60);
+  let qiSeq = 0;
+  if (q1) add("INSERT INTO quote_items (id, quote_id, product_id, quantity) VALUES (?,?,?,?)", ++qiSeq, 1, q1, 40);
+  if (q2) add("INSERT INTO quote_items (id, quote_id, product_id, quantity) VALUES (?,?,?,?)", ++qiSeq, 1, q2, 1500);
+  if (q3) add("INSERT INTO quote_items (id, quote_id, product_id, quantity) VALUES (?,?,?,?)", ++qiSeq, 1, q3, 60);
 
   // ---- CRM de clientes: anotaciones, remitos y notas de crédito de ejemplo ----
-  const insCNote = db.prepare("INSERT INTO customer_notes (user_id, body, created_at) VALUES (?,?,?)");
-  insCNote.run(uBuyer, "Cliente de confianza. Prefiere que le avisemos por WhatsApp antes de despachar.", "2026-06-02 11:00:00");
-  insCNote.run(uBuyer, "Pagó siempre en término. Consultó por precio de tejas para el techo (pendiente).", "2026-07-18 16:20:00");
-  insCNote.run(uBuyer2, "Estudio de arquitectura: pide siempre factura A y presupuesto formal.", "2026-05-30 10:10:00");
-  insCNote.run(uBuyer3, "Obra en Villa Allende: entregar en portón lateral, avisar 1 día antes.", "2026-06-14 09:40:00");
+  add("INSERT INTO customer_notes (id, user_id, body, created_at) VALUES (?,?,?,?)", 1, uBuyer, "Cliente de confianza. Prefiere que le avisemos por WhatsApp antes de despachar.", "2026-06-02 11:00:00");
+  add("INSERT INTO customer_notes (id, user_id, body, created_at) VALUES (?,?,?,?)", 2, uBuyer, "Pagó siempre en término. Consultó por precio de tejas para el techo (pendiente).", "2026-07-18 16:20:00");
+  add("INSERT INTO customer_notes (id, user_id, body, created_at) VALUES (?,?,?,?)", 3, uBuyer2, "Estudio de arquitectura: pide siempre factura A y presupuesto formal.", "2026-05-30 10:10:00");
+  add("INSERT INTO customer_notes (id, user_id, body, created_at) VALUES (?,?,?,?)", 4, uBuyer3, "Obra en Villa Allende: entregar en portón lateral, avisar 1 día antes.", "2026-06-14 09:40:00");
 
-  const insDNote = db.prepare("INSERT INTO delivery_notes (user_id, order_id, number, description, status, amount, created_at) VALUES (?,?,?,?,?,?,?)");
-  const dn1 = insDNote.run(uBuyer, 1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", "entregado", 201000, "2026-12-01 10:30:00").lastInsertRowid as number;
-  const dn2 = insDNote.run(uBuyer2, 2, "R-0001-0002", "Hierro nervado 8 mm x 20 unidades", "entregado", 198000, "2026-12-02 12:00:00").lastInsertRowid as number;
+  add("INSERT INTO delivery_notes (id, user_id, order_id, number, description, status, amount, created_at) VALUES (?,?,?,?,?,?,?,?)", 1, uBuyer, 1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", "entregado", 201000, "2026-12-01 10:30:00");
+  add("INSERT INTO delivery_notes (id, user_id, order_id, number, description, status, amount, created_at) VALUES (?,?,?,?,?,?,?,?)", 2, uBuyer2, 2, "R-0001-0002", "Hierro nervado 8 mm x 20 unidades", "entregado", 198000, "2026-12-02 12:00:00");
 
   // Factura de ejemplo: agrupa el remito R-0001-0001 de Lucía
-  const inv1 = db
-    .prepare("INSERT INTO invoices (user_id, number, total, created_at) VALUES (?,?,?,?)")
-    .run(uBuyer, "F-0001-0001", 201000, "2026-12-04 09:00:00").lastInsertRowid as number;
-  db.prepare("INSERT INTO invoice_items (invoice_id, delivery_note_id, remito_number, description, amount) VALUES (?,?,?,?,?)").run(
-    inv1, dn1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", 201000
-  );
-  db.prepare("UPDATE delivery_notes SET invoice_id = ? WHERE id = ?").run(inv1, dn1);
-  void dn2;
+  add("INSERT INTO invoices (id, user_id, number, total, created_at) VALUES (?,?,?,?,?)", 1, uBuyer, "F-0001-0001", 201000, "2026-12-04 09:00:00");
+  add("INSERT INTO invoice_items (id, invoice_id, delivery_note_id, remito_number, description, amount) VALUES (?,?,?,?,?,?)", 1, 1, 1, "R-0001-0001", "Cemento CPC40 x 10 bolsas + ladrillos", 201000);
+  add("UPDATE delivery_notes SET invoice_id = ? WHERE id = ?", 1, 1);
 
-  const insCredit = db.prepare("INSERT INTO credit_notes (user_id, order_id, number, amount, reason, created_at) VALUES (?,?,?,?,?,?)");
-  insCredit.run(uBuyer, 1, "NC-0001-0001", 12900, "Devolución de 1 bolsa de cemento (bolsa rota)", "2026-12-03 15:45:00");
+  add("INSERT INTO credit_notes (id, user_id, order_id, number, amount, reason, created_at) VALUES (?,?,?,?,?,?,?)", 1, uBuyer, 1, "NC-0001-0001", 12900, "Devolución de 1 bolsa de cemento (bolsa rota)", "2026-12-03 15:45:00");
+
+  await db.batch(stmts);
 
   void uAdmin;
 }

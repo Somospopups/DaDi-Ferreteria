@@ -12,9 +12,9 @@ export const metadata = { title: "Super Admin · Control de funciones" };
 export default async function ControlPage() {
   const session = await requirePanel();
   if (session.role !== "admin") redirect("/admin");
-  const features = getAllFeatures();
-  const arca = getArcaConfig();
-  const fe = feConfigCheck();
+  const features = await getAllFeatures();
+  const arca = await getArcaConfig();
+  const fe = await feConfigCheck();
   return (
     <>
       <ControlPanel features={features} groups={FEATURES} />

@@ -13,7 +13,7 @@ export async function setFeatureAction(key: string, on: boolean): Promise<Toggle
   if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
   if (!(FEATURE_KEYS as string[]).includes(key)) return { ok: false, error: "Interruptor desconocido." };
 
-  setFeature(key as FeatureKey, on);
+  await setFeature(key as FeatureKey, on);
 
   // refrescar las pantallas afectadas
   revalidatePath("/admin/control");
@@ -47,11 +47,11 @@ export async function saveArcaConfigAction(input: {
   if (apiKey && apiKey.length < 12) return { ok: false, error: "La API key parece incompleta." };
 
   // Clave vacía = conservar la guardada; clearKey = borrarla
-  if (input.clearKey) setSetting("arca_api_key", "");
-  else if (apiKey) setSetting("arca_api_key", apiKey);
+  if (input.clearKey) await setSetting("arca_api_key", "");
+  else if (apiKey) await setSetting("arca_api_key", apiKey);
 
-  setSetting("arca_representada", rep ? formatCuit(rep) : "");
-  setSetting("arca_env", env);
+  await setSetting("arca_representada", rep ? formatCuit(rep) : "");
+  await setSetting("arca_env", env);
   revalidatePath("/admin/control");
   return { ok: true };
 }
@@ -85,17 +85,17 @@ export async function saveFeConfigAction(input: {
   if (key && !/BEGIN (RSA |EC )?PRIVATE KEY/.test(key)) return { ok: false, error: "La clave privada debe ser el archivo .key (empieza con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----)." };
 
   if (input.clearCert) {
-    setSetting("arca_cert", "");
-    setSetting("arca_key", "");
+    await setSetting("arca_cert", "");
+    await setSetting("arca_key", "");
   } else {
-    if (cert) setSetting("arca_cert", cert);
-    if (key) setSetting("arca_key", key);
+    if (cert) await setSetting("arca_cert", cert);
+    if (key) await setSetting("arca_key", key);
   }
 
-  setSetting("arca_cuit", cuit ? formatCuit(cuit) : "");
-  setSetting("arca_pto_vta", ptoVta);
-  setSetting("arca_emisor_cond", emisorCond);
-  setSetting("arca_env", env);
+  await setSetting("arca_cuit", cuit ? formatCuit(cuit) : "");
+  await setSetting("arca_pto_vta", ptoVta);
+  await setSetting("arca_emisor_cond", emisorCond);
+  await setSetting("arca_env", env);
   revalidatePath("/admin/control");
   return { ok: true };
 }

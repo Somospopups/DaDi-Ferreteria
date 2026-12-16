@@ -8,7 +8,7 @@ export const metadata = { title: "Checkout" };
 
 export default async function CheckoutPage() {
   const session = await requireUser("/checkout");
-  const f = getAllFeatures();
+  const f = await getAllFeatures();
   if (!f.compras_online) {
     return (
       <div className="container-x flex flex-col items-center py-20 text-center">

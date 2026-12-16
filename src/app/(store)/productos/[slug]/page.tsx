@@ -13,12 +13,12 @@ export const dynamic = "force-dynamic";
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const p = getProductBySlug(slug);
+  const p = await getProductBySlug(slug);
   if (!p || !p.active) notFound();
 
-  const related = relatedProducts(p, 4);
+  const related = await relatedProducts(p, 4);
   const inStock = p.stock > 0;
-  const features = getAllFeatures();
+  const features = await getAllFeatures();
 
   return (
     <div className="container-x py-8">

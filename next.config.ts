@@ -16,7 +16,8 @@ const nextConfig: NextConfig = {
     },
   },
   // pdfkit y qrcode leen archivos propios (fuentes, AFM): que webpack no los empaquete
-  serverExternalPackages: ["pdfkit", "qrcode"],
+  // @libsql/client y libsql traen binarios nativos (v24: base en Turso): tampoco se empaquetan
+  serverExternalPackages: ["pdfkit", "qrcode", "@libsql/client", "libsql"],
   // pdfkit 0.21 carga sus fuentes estándar (Helvetica, etc.) con require dinámico
   // (./standard-fonts/*.cjs) → el trazado de archivos de Vercel no las detecta y el
   // PDF da 500 en producción. Las incluimos a mano en el paquete de las funciones.

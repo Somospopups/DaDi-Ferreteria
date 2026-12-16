@@ -51,15 +51,15 @@ export type ProductCard = ProductRow & {
   category_slug: string | null;
 };
 
-export function listCategories(): CategoryWithChildren[] {
-  const db = getDb();
-  const rows = db.prepare("SELECT * FROM categories ORDER BY id").all() as Category[];
+export async function listCategories(): Promise<CategoryWithChildren[]> {
+  const db = await getDb();
+  const rows = await db.all<Category>("SELECT * FROM categories ORDER BY id");
   const tops = rows.filter((c) => c.parent_id === null);
   return tops.map((t) => ({ ...t, children: rows.filter((c) => c.parent_id === t.id) }));
 }
 
-export function getCategoryBySlug(slug: string): Category | undefined {
-  return getDb().prepare("SELECT * FROM categories WHERE slug = ?").get(slug) as Category | undefined;
+export async function getCategoryBySlug(slug: string): Promise<Category | undefined> {
+  return (await getDb()).get<Category>("SELECT * FROM categories WHERE slug = ?", slug);
 }
 
 const PRODUCT_SELECT = `
@@ -70,7 +70,7 @@ const PRODUCT_SELECT = `
   LEFT JOIN categories c ON c.id = p.category_id
 `;
 
-export function listProducts(opts: {
+export async function listProducts(opts: {
   q?: string;
   category?: string;
   store?: string;
@@ -78,8 +78,8 @@ export function listProducts(opts: {
   featured?: boolean;
   limit?: number;
   offset?: number;
-}): { items: ProductCard[]; total: number } {
-  const db = getDb();
+}): Promise<{ items: ProductCard[]; total: number }> {
+  const db = await getDb();
   const where: string[] = ["p.active = 1", "s.active = 1"];
   const params: unknown[] = [];
 
@@ -106,55 +106,54 @@ export function listProducts(opts: {
   if (opts.sort === "nuevos") order = "p.created_at DESC";
 
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const total = (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS c FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id ${whereSql}`
-      )
-      .get(...params) as { c: number }
-  ).c;
+  const totalRow = await db.get<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id ${whereSql}`,
+    ...params
+  );
+  const total = totalRow?.c ?? 0;
 
   const limit = opts.limit ?? 24;
   const offset = opts.offset ?? 0;
-  const items = db
-    .prepare(`${PRODUCT_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset) as ProductCard[];
+  const items = await db.all<ProductCard>(
+    `${PRODUCT_SELECT} ${whereSql} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ...params, limit, offset
+  );
 
   return { items, total };
 }
 
-export function getProductBySlug(slug: string): ProductCard | undefined {
-  return getDb().prepare(`${PRODUCT_SELECT} WHERE p.slug = ?`).get(slug) as ProductCard | undefined;
+export async function getProductBySlug(slug: string): Promise<ProductCard | undefined> {
+  return (await getDb()).get<ProductCard>(`${PRODUCT_SELECT} WHERE p.slug = ?`, slug);
 }
 
-export function getProductById(id: number): ProductCard | undefined {
-  return getDb().prepare(`${PRODUCT_SELECT} WHERE p.id = ?`).get(id) as ProductCard | undefined;
+export async function getProductById(id: number): Promise<ProductCard | undefined> {
+  return (await getDb()).get<ProductCard>(`${PRODUCT_SELECT} WHERE p.id = ?`, id);
 }
 
-export function relatedProducts(p: ProductCard, limit = 4): ProductCard[] {
+export async function relatedProducts(p: ProductCard, limit = 4): Promise<ProductCard[]> {
   if (!p.category_id) return [];
-  return getDb()
-    .prepare(
-      `${PRODUCT_SELECT} WHERE p.active = 1 AND p.category_id = ? AND p.id != ? ORDER BY p.featured DESC, RANDOM() LIMIT ?`
-    )
-    .all(p.category_id, p.id, limit) as ProductCard[];
+  const db = await getDb();
+  return db.all<ProductCard>(
+    `${PRODUCT_SELECT} WHERE p.active = 1 AND p.category_id = ? AND p.id != ? ORDER BY p.featured DESC, RANDOM() LIMIT ?`,
+    p.category_id, p.id, limit
+  );
 }
 
-export function getStoreBySlug(slug: string): StoreRow | undefined {
-  return getDb().prepare("SELECT * FROM stores WHERE slug = ?").get(slug) as StoreRow | undefined;
+export async function getStoreBySlug(slug: string): Promise<StoreRow | undefined> {
+  return (await getDb()).get<StoreRow>("SELECT * FROM stores WHERE slug = ?", slug);
 }
 
-export function listStores(): (StoreRow & { product_count: number })[] {
-  return getDb()
-    .prepare(
-      `SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.active = 1) AS product_count
-       FROM stores s WHERE s.active = 1 ORDER BY s.name`
-    )
-    .all() as (StoreRow & { product_count: number })[];
+export async function listStores(): Promise<(StoreRow & { product_count: number })[]> {
+  const db = await getDb();
+  return db.all<StoreRow & { product_count: number }>(
+    `SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.active = 1) AS product_count
+     FROM stores s WHERE s.active = 1 ORDER BY s.name`
+  );
 }
 
-export function listStoresForUser(userId: number): StoreRow[] {
-  return getDb().prepare("SELECT * FROM stores WHERE owner_user_id = ? ORDER BY id").all(userId) as StoreRow[];
+export async function listStoresForUser(userId: number): Promise<StoreRow[]> {
+  const db = await getDb();
+  return db.all<StoreRow>("SELECT * FROM stores WHERE owner_user_id = ? ORDER BY id", userId);
 }
 
 export type OrderRow = {
@@ -192,23 +191,22 @@ export type OrderItemRow = {
   store_slug?: string;
 };
 
-export function listOrdersByUser(userId: number): OrderRow[] {
-  return getDb().prepare("SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC, id DESC").all(userId) as OrderRow[];
+export async function listOrdersByUser(userId: number): Promise<OrderRow[]> {
+  const db = await getDb();
+  return db.all<OrderRow>("SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC, id DESC", userId);
 }
 
-export function getOrderWithItems(orderId: number): { order: OrderRow; items: OrderItemRow[] } | undefined {
-  const db = getDb();
-  const order = db
-    .prepare(
-      `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?`
-    )
-    .get(orderId) as OrderRow | undefined;
+export async function getOrderWithItems(orderId: number): Promise<{ order: OrderRow; items: OrderItemRow[] } | undefined> {
+  const db = await getDb();
+  const order = await db.get<OrderRow>(
+    `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?`,
+    orderId
+  );
   if (!order) return undefined;
-  const items = db
-    .prepare(
-      `SELECT oi.*, s.name AS store_name, s.slug AS store_slug FROM order_items oi LEFT JOIN stores s ON s.id = oi.store_id WHERE oi.order_id = ?`
-    )
-    .all(orderId) as OrderItemRow[];
+  const items = await db.all<OrderItemRow>(
+    `SELECT oi.*, s.name AS store_name, s.slug AS store_slug FROM order_items oi LEFT JOIN stores s ON s.id = oi.store_id WHERE oi.order_id = ?`,
+    orderId
+  );
   return { order, items };
 }
 
@@ -216,188 +214,186 @@ export function getOrderWithItems(orderId: number): { order: OrderRow; items: Or
 export type QuoteRow = { id: number; user_id: number; name: string; status: string; created_at: string };
 export type QuoteItemRow = { id: number; quote_id: number; product_id: number; quantity: number; p_name: string; p_slug: string; p_price: number; p_unit: string; p_image: string | null; store_name: string | null; store_slug: string | null; store_color: string | null };
 
-export function listQuotesByUser(userId: number): QuoteRow[] {
-  return getDb().prepare("SELECT * FROM quotes WHERE user_id = ? ORDER BY id DESC").all(userId) as QuoteRow[];
+export async function listQuotesByUser(userId: number): Promise<QuoteRow[]> {
+  const db = await getDb();
+  return db.all<QuoteRow>("SELECT * FROM quotes WHERE user_id = ? ORDER BY id DESC", userId);
 }
 
-export function getQuoteWithItems(quoteId: number) {
-  const db = getDb();
-  const quote = db.prepare("SELECT * FROM quotes WHERE id = ?").get(quoteId) as QuoteRow | undefined;
+export async function getQuoteWithItems(quoteId: number) {
+  const db = await getDb();
+  const quote = await db.get<QuoteRow>("SELECT * FROM quotes WHERE id = ?", quoteId);
   if (!quote) return undefined;
-  const items = db
-    .prepare(
-      `SELECT qi.*, p.name AS p_name, p.slug AS p_slug, p.price AS p_price, p.unit AS p_unit, p.image AS p_image,
-              s.name AS store_name, s.slug AS store_slug, s.color AS store_color
-       FROM quote_items qi JOIN products p ON p.id = qi.product_id
-       LEFT JOIN stores s ON s.id = p.store_id
-       WHERE qi.quote_id = ? ORDER BY qi.id`
-    )
-    .all(quoteId) as QuoteItemRow[];
+  const items = await db.all<QuoteItemRow>(
+    `SELECT qi.*, p.name AS p_name, p.slug AS p_slug, p.price AS p_price, p.unit AS p_unit, p.image AS p_image,
+            s.name AS store_name, s.slug AS store_slug, s.color AS store_color
+     FROM quote_items qi JOIN products p ON p.id = qi.product_id
+     LEFT JOIN stores s ON s.id = p.store_id
+     WHERE qi.quote_id = ? ORDER BY qi.id`,
+    quoteId
+  );
   return { quote, items };
 }
 
-export function getDefaultQuote(userId: number): QuoteRow | undefined {
-  const db = getDb();
-  let quote = db.prepare("SELECT * FROM quotes WHERE user_id = ? ORDER BY id LIMIT 1").get(userId) as QuoteRow | undefined;
+export async function getDefaultQuote(userId: number): Promise<QuoteRow | undefined> {
+  const db = await getDb();
+  let quote = await db.get<QuoteRow>("SELECT * FROM quotes WHERE user_id = ? ORDER BY id LIMIT 1", userId);
   if (!quote) {
-    const id = db
-      .prepare("INSERT INTO quotes (user_id, name, status) VALUES (?,?,?)")
-      .run(userId, "Mi presupuesto", "borrador").lastInsertRowid as number;
-    quote = db.prepare("SELECT * FROM quotes WHERE id = ?").get(id) as QuoteRow;
+    const res = await db.run("INSERT INTO quotes (user_id, name, status) VALUES (?,?,?)", userId, "Mi presupuesto", "borrador");
+    quote = await db.get<QuoteRow>("SELECT * FROM quotes WHERE id = ?", res.lastInsertRowid);
   }
   return quote;
 }
 
 /** Dashboard aggregates scoped by role */
-export function panelStats(role: string, storeId: number | null) {
-  const db = getDb();
+export async function panelStats(role: string, storeId: number | null) {
+  const db = await getDb();
   const isVendor = role === "vendor" && storeId;
   const today = new Date().toISOString().slice(0, 10);
 
   if (isVendor) {
-    const sales = db
-      .prepare(
-        `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE oi.store_id = ? AND o.status != 'cancelado'`
-      )
-      .get(storeId) as { total: number };
-    const month = db
-      .prepare(
-        `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE oi.store_id = ? AND o.status != 'cancelado' AND substr(o.created_at,1,7) = ?`
-      )
-      .get(storeId, today.slice(0, 7)) as { total: number };
-    const orders = db
-      .prepare(
-        `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi WHERE oi.store_id = ?`
-      )
-      .get(storeId) as { c: number };
-    const pending = db
-      .prepare(
-        `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE oi.store_id = ? AND o.status IN ('pendiente','confirmado','en_preparacion')`
-      )
-      .get(storeId) as { c: number };
-    const products = db
-      .prepare("SELECT COUNT(*) AS c, COALESCE(SUM(stock),0) AS s FROM products WHERE store_id = ? AND active = 1")
-      .get(storeId) as { c: number; s: number };
-    const lowStock = db
-      .prepare("SELECT COUNT(*) AS c FROM products WHERE store_id = ? AND active = 1 AND stock < 30")
-      .get(storeId) as { c: number };
+    const sales = await db.get<{ total: number }>(
+      `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado'`,
+      storeId
+    );
+    const month = await db.get<{ total: number }>(
+      `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado' AND substr(o.created_at,1,7) = ?`,
+      storeId, today.slice(0, 7)
+    );
+    const orders = await db.get<{ c: number }>(
+      `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi WHERE oi.store_id = ?`,
+      storeId
+    );
+    const pending = await db.get<{ c: number }>(
+      `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status IN ('pendiente','confirmado','en_preparacion')`,
+      storeId
+    );
+    const products = await db.get<{ c: number; s: number }>(
+      "SELECT COUNT(*) AS c, COALESCE(SUM(stock),0) AS s FROM products WHERE store_id = ? AND active = 1",
+      storeId
+    );
+    const lowStock = await db.get<{ c: number }>(
+      "SELECT COUNT(*) AS c FROM products WHERE store_id = ? AND active = 1 AND stock < 30",
+      storeId
+    );
     return {
-      salesTotal: sales.total,
-      salesMonth: month.total,
-      ordersCount: orders.c,
-      pendingOrders: pending.c,
-      productsCount: products.c,
-      stockUnits: products.s,
-      lowStock: lowStock.c,
+      salesTotal: sales?.total ?? 0,
+      salesMonth: month?.total ?? 0,
+      ordersCount: orders?.c ?? 0,
+      pendingOrders: pending?.c ?? 0,
+      productsCount: products?.c ?? 0,
+      stockUnits: products?.s ?? 0,
+      lowStock: lowStock?.c ?? 0,
       customersCount: 0,
       isVendor: true,
     };
   }
 
-  const sales = db
-    .prepare("SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado'")
-    .get() as { total: number };
-  const month = db
-    .prepare(
-      "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado' AND substr(created_at,1,7) = ?"
-    )
-    .get(today.slice(0, 7)) as { total: number };
-  const orders = db.prepare("SELECT COUNT(*) AS c FROM orders").get() as { c: number };
-  const pending = db
-    .prepare("SELECT COUNT(*) AS c FROM orders WHERE status IN ('pendiente','confirmado','en_preparacion')")
-    .get() as { c: number };
-  const products = db.prepare("SELECT COUNT(*) AS c FROM products WHERE active = 1").get() as { c: number };
-  const customers = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'buyer'").get() as { c: number };
-  const vendors = db.prepare("SELECT COUNT(*) AS c FROM stores WHERE active = 1").get() as { c: number };
+  const sales = await db.get<{ total: number }>("SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado'");
+  const month = await db.get<{ total: number }>(
+    "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado' AND substr(created_at,1,7) = ?",
+    today.slice(0, 7)
+  );
+  const orders = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM orders");
+  const pending = await db.get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM orders WHERE status IN ('pendiente','confirmado','en_preparacion')"
+  );
+  const products = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM products WHERE active = 1");
+  const customers = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM users WHERE role = 'buyer'");
+  const vendors = await db.get<{ c: number }>("SELECT COUNT(*) AS c FROM stores WHERE active = 1");
   return {
-    salesTotal: sales.total,
-    salesMonth: month.total,
-    ordersCount: orders.c,
-    pendingOrders: pending.c,
-    productsCount: products.c,
+    salesTotal: sales?.total ?? 0,
+    salesMonth: month?.total ?? 0,
+    ordersCount: orders?.c ?? 0,
+    pendingOrders: pending?.c ?? 0,
+    productsCount: products?.c ?? 0,
     stockUnits: 0,
     lowStock: 0,
-    customersCount: customers.c,
-    vendorsCount: vendors.c,
+    customersCount: customers?.c ?? 0,
+    vendorsCount: vendors?.c ?? 0,
     isVendor: false,
   };
 }
 
-export function salesByMonth(storeId: number | null): { month: string; total: number }[] {
-  const db = getDb();
+export async function salesByMonth(storeId: number | null): Promise<{ month: string; total: number }[]> {
+  const db = await getDb();
   let rows: { month: string; total: number }[];
   if (storeId) {
-    rows = db
-      .prepare(
-        `SELECT substr(o.created_at,1,7) AS month, COALESCE(SUM(oi.line_total),0) AS total
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE oi.store_id = ? AND o.status != 'cancelado'
-         GROUP BY month ORDER BY month`
-      )
-      .all(storeId) as { month: string; total: number }[];
+    rows = await db.all<{ month: string; total: number }>(
+      `SELECT substr(o.created_at,1,7) AS month, COALESCE(SUM(oi.line_total),0) AS total
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado'
+       GROUP BY month ORDER BY month`,
+      storeId
+    );
   } else {
-    rows = db
-      .prepare(
-        `SELECT substr(created_at,1,7) AS month, COALESCE(SUM(total),0) AS total
-         FROM orders WHERE status != 'cancelado' GROUP BY month ORDER BY month`
-      )
-      .all() as { month: string; total: number }[];
+    rows = await db.all<{ month: string; total: number }>(
+      `SELECT substr(created_at,1,7) AS month, COALESCE(SUM(total),0) AS total
+       FROM orders WHERE status != 'cancelado' GROUP BY month ORDER BY month`
+    );
   }
   return rows.slice(-8);
 }
 
-export function topProducts(storeId: number | null, limit = 5) {
-  const db = getDb();
+export async function topProducts(storeId: number | null, limit = 5) {
+  const db = await getDb();
   if (storeId) {
-    return db
-      .prepare(
-        `SELECT oi.product_name AS name, SUM(oi.quantity) AS qty, SUM(oi.line_total) AS total
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE oi.store_id = ? AND o.status != 'cancelado'
-         GROUP BY oi.product_name ORDER BY total DESC LIMIT ?`
-      )
-      .all(storeId, limit) as { name: string; qty: number; total: number }[];
+    return db.all<{ name: string; qty: number; total: number }>(
+      `SELECT oi.product_name AS name, SUM(oi.quantity) AS qty, SUM(oi.line_total) AS total
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado'
+       GROUP BY oi.product_name ORDER BY total DESC LIMIT ?`,
+      storeId, limit
+    );
   }
-  return db
-    .prepare(
-      `SELECT product_name AS name, SUM(quantity) AS qty, SUM(line_total) AS total
-       FROM order_items GROUP BY product_name ORDER BY total DESC LIMIT ?`
-    )
-    .all(limit) as { name: string; qty: number; total: number }[];
+  return db.all<{ name: string; qty: number; total: number }>(
+    `SELECT product_name AS name, SUM(quantity) AS qty, SUM(line_total) AS total
+     FROM order_items GROUP BY product_name ORDER BY total DESC LIMIT ?`,
+    limit
+  );
 }
 
-export function listOrdersPanel(storeId: number | null, opts: { status?: string; limit?: number } = {}) {
-  const db = getDb();
+export async function listOrdersPanel(storeId: number | null, opts: { status?: string; limit?: number } = {}) {
+  const db = await getDb();
   const limit = opts.limit ?? 100;
   if (storeId) {
     const where = opts.status ? "AND o.status = ?" : "";
-    const params: unknown[] = [storeId];
-    if (opts.status) params.push(opts.status);
-    const rows = db
-      .prepare(
+    if (opts.status) {
+      return db.all<OrderRow>(
         `SELECT o.*, u.name AS user_name, u.email AS user_email,
                 COALESCE((SELECT SUM(oi.line_total) FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = ?),0) AS total
          FROM orders o JOIN users u ON u.id = o.user_id
-         WHERE 1=1 ${where.replace("o.status", "o.status")} AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = ?)
-         ORDER BY o.created_at DESC LIMIT ?`
-      )
-      .all(...(opts.status ? [storeId, opts.status, storeId, limit] : [storeId, storeId, limit])) as OrderRow[];
-    return rows;
+         WHERE 1=1 ${where} AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = ?)
+         ORDER BY o.created_at DESC LIMIT ?`,
+        storeId, opts.status, storeId, limit
+      );
+    }
+    return db.all<OrderRow>(
+      `SELECT o.*, u.name AS user_name, u.email AS user_email,
+              COALESCE((SELECT SUM(oi.line_total) FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = ?),0) AS total
+       FROM orders o JOIN users u ON u.id = o.user_id
+       WHERE 1=1 AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.store_id = ?)
+       ORDER BY o.created_at DESC LIMIT ?`,
+      storeId, storeId, limit
+    );
   }
   const where = opts.status ? "WHERE o.status = ?" : "";
-  return db
-    .prepare(
-      `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id ${where} ORDER BY o.created_at DESC LIMIT ?`
-    )
-    .all(...(opts.status ? [opts.status, limit] : [limit])) as OrderRow[];
+  if (opts.status) {
+    return db.all<OrderRow>(
+      `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id ${where} ORDER BY o.created_at DESC LIMIT ?`,
+      opts.status, limit
+    );
+  }
+  return db.all<OrderRow>(
+    `SELECT o.*, u.name AS user_name, u.email AS user_email FROM orders o JOIN users u ON u.id = o.user_id ${where} ORDER BY o.created_at DESC LIMIT ?`,
+    limit
+  );
 }
 
 /** For the vendor order detail, items limited to their store */
-export function storeItemsOfOrder(orderId: number, storeId: number): OrderItemRow[] {
-  return getDb()
-    .prepare("SELECT * FROM order_items WHERE order_id = ? AND store_id = ?")
-    .all(orderId, storeId) as OrderItemRow[];
+export async function storeItemsOfOrder(orderId: number, storeId: number): Promise<OrderItemRow[]> {
+  const db = await getDb();
+  return db.all<OrderItemRow>("SELECT * FROM order_items WHERE order_id = ? AND store_id = ?", orderId, storeId);
 }

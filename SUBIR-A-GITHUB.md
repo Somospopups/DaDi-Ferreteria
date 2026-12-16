@@ -42,7 +42,7 @@ Cualquiera entra por internet con un link fijo, sin túneles.
 
 1. Subí el repo como en el Camino 1.
 2. Entrá a https://vercel.com/new → **Import Git Repository** → elegí tu repo.
-3. Antes de Deploy, abrí **Settings → Functions → Node.js Version → 20.x** (el proyecto lo pide por `better-sqlite3`).
+3. Antes de Deploy, abrí **Settings → Functions → Node.js Version → 20.x**.
 4. **Deploy**. En ~2 minutos tenés algo como `https://dadi-ferreteria.vercel.app`.
 5. En **Settings → Environment Variables** agregá `AUTH_SECRET` con cualquier frase larga (firma de sesiones).
 6. Listo: compartí el link. La base de datos demo se crea sola con el seed en cada arranque en frío

@@ -14,17 +14,17 @@ async function panelGuard() {
 }
 
 /** Which store ids can this user manage? admin → all, vendor → own */
-function manageableStoreIds(session: { role: string; storeId: number | null; uid: number }): number[] | "all" {
+async function manageableStoreIds(session: { role: string; storeId: number | null; uid: number }): Promise<number[] | "all"> {
   if (session.role === "admin") return "all";
-  const db = getDb();
-  const rows = db.prepare("SELECT id FROM stores WHERE owner_user_id = ?").all(session.uid) as { id: number }[];
+  const db = await getDb();
+  const rows = await db.all("SELECT id FROM stores WHERE owner_user_id = ?", session.uid) as { id: number }[];
   return rows.map((r) => r.id);
 }
 
 export async function saveProductAction(formData: FormData): Promise<FormResult> {
   const session = await panelGuard();
   if (!session) return { ok: false, error: "No autorizado." };
-  const db = getDb();
+  const db = await getDb();
 
   const id = Number(formData.get("id") || 0);
   const name = String(formData.get("name") ?? "").trim();
@@ -43,7 +43,7 @@ export async function saveProductAction(formData: FormData): Promise<FormResult>
   if (!(price > 0)) return { ok: false, error: "El precio debe ser mayor a cero." };
   if (stock < 0) return { ok: false, error: "El stock no puede ser negativo." };
 
-  const scope = manageableStoreIds(session);
+  const scope = await manageableStoreIds(session);
   // Vendor can only operate on own stores
   if (scope !== "all") {
     if (!storeId) storeId = scope[0] ?? null;
@@ -54,27 +54,21 @@ export async function saveProductAction(formData: FormData): Promise<FormResult>
   try {
     if (id) {
       // Verify ownership
-      const current = db.prepare("SELECT store_id FROM products WHERE id = ?").get(id) as { store_id: number } | undefined;
+      const current = await db.get("SELECT store_id FROM products WHERE id = ?", id) as { store_id: number } | undefined;
       if (!current) return { ok: false, error: "Producto inexistente." };
       if (scope !== "all" && !scope.includes(current.store_id)) return { ok: false, error: "No autorizado." };
 
-      db.prepare(
-        `UPDATE products SET store_id=?, category_id=?, name=?, brand=?, description=?, price=?, unit=?, stock=?, image=?, featured=?, active=? WHERE id=?`
-      ).run(storeId, categoryId, name, brand || null, description || null, price, unit, stock, image, featured, active, id);
+      await db.run(`UPDATE products SET store_id=?, category_id=?, name=?, brand=?, description=?, price=?, unit=?, stock=?, image=?, featured=?, active=? WHERE id=?`, storeId, categoryId, name, brand || null, description || null, price, unit, stock, image, featured, active, id);
       revalidatePath("/admin/products");
       revalidatePath("/productos");
       return { ok: true, id };
     }
     // New product
     let slug = slugify(name);
-    const exists = db.prepare("SELECT id FROM products WHERE slug = ?").get(slug);
+    const exists = await db.get("SELECT id FROM products WHERE slug = ?", slug);
     if (exists) slug = `${slug}-${Date.now().toString(36)}`;
-    const res = db
-      .prepare(
-        `INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-      )
-      .run(storeId, categoryId, name, slug, brand || null, description || null, price, unit, stock, image, featured, active);
+    const res = await db.run(`INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, storeId, categoryId, name, slug, brand || null, description || null, price, unit, stock, image, featured, active);
     revalidatePath("/admin/products");
     revalidatePath("/productos");
     return { ok: true, id: Number(res.lastInsertRowid) };
@@ -86,12 +80,12 @@ export async function saveProductAction(formData: FormData): Promise<FormResult>
 export async function deleteProductAction(id: number): Promise<FormResult> {
   const session = await panelGuard();
   if (!session) return { ok: false, error: "No autorizado." };
-  const db = getDb();
-  const scope = manageableStoreIds(session);
-  const current = db.prepare("SELECT store_id FROM products WHERE id = ?").get(id) as { store_id: number } | undefined;
+  const db = await getDb();
+  const scope = await manageableStoreIds(session);
+  const current = await db.get("SELECT store_id FROM products WHERE id = ?", id) as { store_id: number } | undefined;
   if (!current) return { ok: false, error: "Producto inexistente." };
   if (scope !== "all" && !scope.includes(current.store_id)) return { ok: false, error: "No autorizado." };
-  db.prepare("UPDATE products SET active = 0 WHERE id = ?").run(id);
+  await db.run("UPDATE products SET active = 0 WHERE id = ?", id);
   revalidatePath("/admin/products");
   revalidatePath("/productos");
   return { ok: true };
@@ -100,12 +94,12 @@ export async function deleteProductAction(id: number): Promise<FormResult> {
 export async function toggleProductActiveAction(id: number, active: boolean): Promise<FormResult> {
   const session = await panelGuard();
   if (!session) return { ok: false, error: "No autorizado." };
-  const db = getDb();
-  const scope = manageableStoreIds(session);
-  const current = db.prepare("SELECT store_id FROM products WHERE id = ?").get(id) as { store_id: number } | undefined;
+  const db = await getDb();
+  const scope = await manageableStoreIds(session);
+  const current = await db.get("SELECT store_id FROM products WHERE id = ?", id) as { store_id: number } | undefined;
   if (!current) return { ok: false, error: "Producto inexistente." };
   if (scope !== "all" && !scope.includes(current.store_id)) return { ok: false, error: "No autorizado." };
-  db.prepare("UPDATE products SET active = ? WHERE id = ?").run(active ? 1 : 0, id);
+  await db.run("UPDATE products SET active = ? WHERE id = ?", active ? 1 : 0, id);
   revalidatePath("/admin/products");
   revalidatePath("/productos");
   return { ok: true };
@@ -117,15 +111,13 @@ export async function updateOrderStatusAction(orderId: number, status: string): 
   if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) {
     return { ok: false, error: "Estado inválido." };
   }
-  const db = getDb();
-  const scope = manageableStoreIds(session);
+  const db = await getDb();
+  const scope = await manageableStoreIds(session);
   if (scope !== "all") {
-    const has = db
-      .prepare("SELECT 1 FROM order_items WHERE order_id = ? AND store_id IN (SELECT id FROM stores WHERE owner_user_id = ?)")
-      .get(orderId, session.uid);
+    const has = await db.get("SELECT 1 FROM order_items WHERE order_id = ? AND store_id IN (SELECT id FROM stores WHERE owner_user_id = ?)", orderId, session.uid);
     if (!has) return { ok: false, error: "No autorizado." };
   }
-  db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, orderId);
+  await db.run("UPDATE orders SET status = ? WHERE id = ?", status, orderId);
   revalidatePath("/admin/orders");
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/cuenta/pedidos");
@@ -135,7 +127,7 @@ export async function updateOrderStatusAction(orderId: number, status: string): 
 export async function saveStoreAction(formData: FormData): Promise<FormResult> {
   const session = await panelGuard();
   if (!session) return { ok: false, error: "No autorizado." };
-  const db = getDb();
+  const db = await getDb();
   const id = Number(formData.get("id") || 0);
   const name = String(formData.get("name") ?? "").trim();
   const type = String(formData.get("type") ?? "distribuidor");
@@ -151,30 +143,24 @@ export async function saveStoreAction(formData: FormData): Promise<FormResult> {
 
   let ownerId: number | null = null;
   if (ownerEmail) {
-    const owner = db.prepare("SELECT id, role FROM users WHERE email = ?").get(ownerEmail) as { id: number; role: string } | undefined;
+    const owner = await db.get("SELECT id, role FROM users WHERE email = ?", ownerEmail) as { id: number; role: string } | undefined;
     if (!owner) return { ok: false, error: "No existe un usuario con ese correo. Creá primero la cuenta del vendedor." };
     ownerId = owner.id;
   }
 
   try {
     if (id) {
-      const current = db.prepare("SELECT owner_user_id FROM stores WHERE id = ?").get(id) as { owner_user_id: number | null } | undefined;
+      const current = await db.get("SELECT owner_user_id FROM stores WHERE id = ?", id) as { owner_user_id: number | null } | undefined;
       if (!current) return { ok: false, error: "Tienda inexistente." };
       if (session.role !== "admin" && current.owner_user_id !== session.uid) return { ok: false, error: "No autorizado." };
-      db.prepare(
-        `UPDATE stores SET name=?, type=?, description=?, city=?, province=?, phone=?, color=?, active=?, owner_user_id=? WHERE id=?`
-      ).run(name, type, description || null, city || null, province || null, phone || null, color, active, session.role === "admin" ? ownerId : current.owner_user_id, id);
+      await db.run(`UPDATE stores SET name=?, type=?, description=?, city=?, province=?, phone=?, color=?, active=?, owner_user_id=? WHERE id=?`, name, type, description || null, city || null, province || null, phone || null, color, active, session.role === "admin" ? ownerId : current.owner_user_id, id);
       return { ok: true, id };
     }
     let slug = slugify(name);
-    const exists = db.prepare("SELECT id FROM stores WHERE slug = ?").get(slug);
+    const exists = await db.get("SELECT id FROM stores WHERE slug = ?", slug);
     if (exists) slug = `${slug}-${Date.now().toString(36)}`;
-    const res = db
-      .prepare(
-        `INSERT INTO stores (owner_user_id, name, slug, type, description, city, province, phone, color, active)
-         VALUES (?,?,?,?,?,?,?,?,?,?)`
-      )
-      .run(ownerId, name, slug, type, description || null, city || null, province || null, phone || null, color, active);
+    const res = await db.run(`INSERT INTO stores (owner_user_id, name, slug, type, description, city, province, phone, color, active)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`, ownerId, name, slug, type, description || null, city || null, province || null, phone || null, color, active);
     return { ok: true, id: Number(res.lastInsertRowid) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error inesperado." };
@@ -184,30 +170,25 @@ export async function saveStoreAction(formData: FormData): Promise<FormResult> {
 export async function toggleStoreActiveAction(id: number, active: boolean): Promise<FormResult> {
   const session = await panelGuard();
   if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
-  getDb().prepare("UPDATE stores SET active = ? WHERE id = ?").run(active ? 1 : 0, id);
+  await (await getDb()).run("UPDATE stores SET active = ? WHERE id = ?", active ? 1 : 0, id);
   return { ok: true };
 }
 
 export async function createVendorUserAction(formData: FormData): Promise<FormResult> {
   const session = await panelGuard();
   if (!session || session.role !== "admin") return { ok: false, error: "No autorizado." };
-  const db = getDb();
+  const db = await getDb();
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (name.length < 2) return { ok: false, error: "Ingresá el nombre del vendedor." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "Correo inválido." };
   if (password.length < 6) return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
-  if (db.prepare("SELECT id FROM users WHERE email = ?").get(email)) {
+  if (await db.get("SELECT id FROM users WHERE email = ?", email)) {
     return { ok: false, error: "Ya existe un usuario con ese correo." };
   }
   const bcrypt = (await import("bcryptjs")).default;
-  db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?,?,?,?)").run(
-    name,
-    email,
-    bcrypt.hashSync(password, 10),
-    "vendor"
-  );
+  await db.run("INSERT INTO users (name, email, password_hash, role) VALUES (?,?,?,?)", name, email, bcrypt.hashSync(password, 10), "vendor");
   revalidatePath("/admin/customers");
   return { ok: true };
 }

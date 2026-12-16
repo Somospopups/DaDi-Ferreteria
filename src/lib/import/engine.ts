@@ -1,5 +1,5 @@
 import "server-only";
-import type Database from "better-sqlite3";
+import type { Db } from "@/lib/db";
 import { parsePriceFile, type ParsedFile } from "./parse";
 import {
   detectHeaderRow,
@@ -164,7 +164,7 @@ export type CommitResult = {
 };
 
 /** Aplica la lista a la base: crea lo nuevo, actualiza por código de artículo (store + sku). */
-export function runCommit(db: Database.Database, storeId: number, parsed: ParsedFile, spec: ImportSpec): CommitResult {
+export async function runCommit(db: Db, storeId: number, parsed: ParsedFile, spec: ImportSpec): Promise<CommitResult> {
   const { items, options } = extractAll(parsed, spec);
   const good = items.filter((i) => i.ok && i.price != null);
 
@@ -172,24 +172,19 @@ export function runCommit(db: Database.Database, storeId: number, parsed: Parsed
   const bySku = new Map<string, ImportItem>();
   for (const it of good) bySku.set(it.sku, it);
 
-  const existing = db
-    .prepare("SELECT id, sku FROM products WHERE store_id = ? AND sku IS NOT NULL AND sku <> ''")
-    .all(storeId) as { id: number; sku: string }[];
+  const existing = await db.all<{ id: number; sku: string }>(
+    "SELECT id, sku FROM products WHERE store_id = ? AND sku IS NOT NULL AND sku <> ''",
+    storeId
+  );
   const existingBySku = new Map(existing.map((e) => [e.sku, e.id]));
 
-  const slugTaken = new Set(
-    (db.prepare("SELECT slug FROM products").all() as { slug: string }[]).map((r) => r.slug)
-  );
+  const slugTaken = new Set((await db.all<{ slug: string }>("SELECT slug FROM products")).map((r) => r.slug));
 
-  const update = db.prepare(
-    `UPDATE products SET name = ?, brand = COALESCE(?, brand), supplier_code = COALESCE(?, supplier_code),
+  const UPDATE_SQL = `UPDATE products SET name = ?, brand = COALESCE(?, brand), supplier_code = COALESCE(?, supplier_code),
        cost = ?, margin = COALESCE(?, margin), iva = COALESCE(?, iva), discounts = COALESCE(?, discounts),
-       unit = ?, price = ? WHERE id = ?`
-  );
-  const insert = db.prepare(
-    `INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active, sku, supplier_code, cost, margin, iva, discounts)
-     VALUES (?, NULL, ?, ?, ?, NULL, ?, ?, ?, NULL, 0, 1, ?, ?, ?, ?, ?, ?)`
-  );
+       unit = ?, price = ? WHERE id = ?`;
+  const INSERT_SQL = `INSERT INTO products (store_id, category_id, name, slug, brand, description, price, unit, stock, image, featured, active, sku, supplier_code, cost, margin, iva, discounts)
+     VALUES (?, NULL, ?, ?, ?, NULL, ?, ?, ?, NULL, 0, 1, ?, ?, ?, ?, ?, ?)`;
 
   let created = 0;
   let updated = 0;
@@ -204,31 +199,40 @@ export function runCommit(db: Database.Database, storeId: number, parsed: Parsed
     return slug;
   };
 
-  const tx = db.transaction(() => {
-    for (const it of bySku.values()) {
-      const id = existingBySku.get(it.sku);
-      if (id) {
-        update.run(it.name, it.brand, it.supplierCode, it.cost, it.margin, it.iva, it.discounts, it.unit, it.price, id);
-        updated++;
-      } else {
-        insert.run(
+  // Armamos todas las sentencias y las aplicamos en tandas dentro de UNA transacción
+  // (batch atómico de libSQL: rápido y todo-o-nada).
+  const stmts: { sql: string; args: unknown[] }[] = [];
+  for (const it of bySku.values()) {
+    const id = existingBySku.get(it.sku);
+    if (id) {
+      stmts.push({ sql: UPDATE_SQL, args: [it.name, it.brand, it.supplierCode, it.cost, it.margin, it.iva, it.discounts, it.unit, it.price, id] });
+      updated++;
+    } else {
+      stmts.push({
+        sql: INSERT_SQL,
+        args: [
           storeId, it.name, freshSlug(it.name, it.sku), it.brand, it.price, it.unit,
-          Math.max(0, Math.round(options.initialStock)), it.sku, it.supplierCode, it.cost, it.margin, it.iva, it.discounts
-        );
-        created++;
-      }
+          Math.max(0, Math.round(options.initialStock)), it.sku, it.supplierCode, it.cost, it.margin, it.iva, it.discounts,
+        ],
+      });
+      created++;
     }
-    if (spec.options?.deactivateMissing) {
-      const fileSkus = new Set(bySku.keys());
-      const toDeactivate = [...existingBySku.entries()].filter(([sku]) => !fileSkus.has(sku)).map(([, id]) => id);
-      for (let i = 0; i < toDeactivate.length; i += 400) {
-        const chunk = toDeactivate.slice(i, i + 400);
-        db.prepare(`UPDATE products SET active = 0 WHERE id IN (${chunk.map(() => "?").join(",")})`).run(...chunk);
-      }
-      deactivated = toDeactivate.length;
+  }
+  if (spec.options?.deactivateMissing) {
+    const fileSkus = new Set(bySku.keys());
+    const toDeactivate = [...existingBySku.entries()].filter(([sku]) => !fileSkus.has(sku)).map(([, id]) => id);
+    for (let i = 0; i < toDeactivate.length; i += 400) {
+      const chunk = toDeactivate.slice(i, i + 400);
+      stmts.push({ sql: `UPDATE products SET active = 0 WHERE id IN (${chunk.map(() => "?").join(",")})`, args: chunk });
     }
-  });
-  tx();
+    deactivated = toDeactivate.length;
+  }
+
+  if (stmts.length) {
+    await db.tx(async (t) => {
+      await t.batch(stmts);
+    });
+  }
 
   const st = statsOf(items);
   return { ok: true, created, updated, deactivated, skipped: st.skipped, reasons: st.reasons, storeId, total: st.total };

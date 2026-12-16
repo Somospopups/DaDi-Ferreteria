@@ -14,15 +14,15 @@ export default async function ComprobantePublico({ params }: { params: Promise<{
   const { token } = await params;
   if (!/^[a-f0-9]{20,64}$/.test(token)) notFound();
 
-  const db = getDb();
-  const inv = db.prepare("SELECT id FROM invoices WHERE share_token = ?").get(token) as { id: number } | undefined;
+  const db = await getDb();
+  const inv = await db.get("SELECT id FROM invoices WHERE share_token = ?", token) as { id: number } | undefined;
   if (inv) {
     const c = await getComprobanteFactura(inv.id);
     if (!c) notFound();
     return <PublicComprobante c={c} pdfUrl={`/comprobante/${token}/pdf`} token={token} />;
   }
 
-  const cn = db.prepare("SELECT id FROM credit_notes WHERE share_token = ?").get(token) as { id: number } | undefined;
+  const cn = await db.get("SELECT id FROM credit_notes WHERE share_token = ?", token) as { id: number } | undefined;
   if (cn) {
     const c = await getComprobanteNotaCredito(cn.id);
     if (!c) notFound();

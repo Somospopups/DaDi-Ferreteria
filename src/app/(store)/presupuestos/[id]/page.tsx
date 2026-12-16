@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function QuoteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await requireUser(`/presupuestos/${id}`);
-  const data = getQuoteWithItems(Number(id));
+  const data = await getQuoteWithItems(Number(id));
   if (!data || data.quote.user_id !== session.uid) notFound();
 
   return (

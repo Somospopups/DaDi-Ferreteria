@@ -20,7 +20,7 @@ export default async function OrderDetailPage({
   const session = await requireUser(`/cuenta/pedidos/${id}`);
   if (session.role !== "buyer") redirect("/admin");
 
-  const data = getOrderWithItems(Number(id));
+  const data = await getOrderWithItems(Number(id));
   if (!data || data.order.user_id !== session.uid) notFound();
   const { order, items } = data;
 

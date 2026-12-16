@@ -7,6 +7,6 @@ export const metadata = { title: "Carrito" };
 
 export default async function CarritoPage() {
   const session = await getSession();
-  const comprasOnline = isFeatureOn("compras_online");
+  const comprasOnline = await isFeatureOn("compras_online");
   return <CartView loggedIn={Boolean(session)} comprasOnline={comprasOnline} />;
 }

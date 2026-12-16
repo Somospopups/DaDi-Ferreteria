@@ -3,7 +3,7 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 
-# herramientas para compilar better-sqlite3
+# herramientas de compilacion por si alguna dependencia nativa lo pide
 RUN apk add --no-cache python3 make g++
 
 COPY package.json package-lock.json ./

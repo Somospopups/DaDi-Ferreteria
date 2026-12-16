@@ -20,15 +20,15 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
 
   if (!email || !password) return { error: "Ingresá tu correo y contraseña.", email };
 
-  const db = getDb();
-  const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
+  const db = await getDb();
+  const user = await db.get("SELECT * FROM users WHERE email = ?", email) as UserRow | undefined;
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return { error: "Credenciales inválidas. Verificá tu correo y contraseña.", email };
   }
 
   let storeId: number | null = null;
   if (user.role === "vendor") {
-    const store = db.prepare("SELECT id FROM stores WHERE owner_user_id = ? ORDER BY id LIMIT 1").get(user.id) as { id: number } | undefined;
+    const store = await db.get("SELECT id FROM stores WHERE owner_user_id = ? ORDER BY id LIMIT 1", user.id) as { id: number } | undefined;
     storeId = store?.id ?? null;
   }
 
@@ -47,7 +47,7 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
 }
 
 export async function registerAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
-  if (!isFeatureOn("registro_clientes")) {
+  if (!(await isFeatureOn("registro_clientes"))) {
     return { error: "El registro de cuentas nuevas está pausado. Escribinos por WhatsApp y te creamos la cuenta." };
   }
   const name = String(formData.get("name") ?? "").trim();
@@ -62,14 +62,12 @@ export async function registerAction(_prev: AuthState, formData: FormData): Prom
   if (password.length < 6) return { error: "La contraseña debe tener al menos 6 caracteres." };
   if (password !== password2) return { error: "Las contraseñas no coinciden." };
 
-  const db = getDb();
-  const exists = db.prepare("SELECT id FROM users WHERE email = ?").get(email);
+  const db = await getDb();
+  const exists = await db.get("SELECT id FROM users WHERE email = ?", email);
   if (exists) return { error: "Ya existe una cuenta con ese correo. Probá iniciar sesión." };
 
   const hash = bcrypt.hashSync(password, 10);
-  const id = db
-    .prepare("INSERT INTO users (name, email, password_hash, role, phone) VALUES (?,?,?,?,?)")
-    .run(name, email, hash, "buyer", phone || null).lastInsertRowid as number;
+  const id = (await db.run("INSERT INTO users (name, email, password_hash, role, phone) VALUES (?,?,?,?,?)", name, email, hash, "buyer", phone || null)).lastInsertRowid as number;
 
   await createSessionCookie({ uid: id, name, email, role: "buyer", storeId: null }, true);
   redirect(next && next.startsWith("/") ? next : "/cuenta");

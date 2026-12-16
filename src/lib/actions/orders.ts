@@ -24,20 +24,20 @@ type P = { id: number; store_id: number; name: string; unit: string; image: stri
 export async function placeOrderAction(payload: PlaceOrderPayload): Promise<PlaceOrderResult> {
   const session = await getSession();
   if (!session) return { ok: false, error: "Tenés que iniciar sesión para confirmar el pedido." };
-  if (!isFeatureOn("compras_online")) return { ok: false, error: "Las compras online están pausadas en este momento." };
+  if (!(await isFeatureOn("compras_online"))) return { ok: false, error: "Las compras online están pausadas en este momento." };
   if (!payload.items.length) return { ok: false, error: "Tu carrito está vacío." };
   if (!payload.paymentMethod) return { ok: false, error: "Elegí un medio de pago." };
-  if (payload.deliveryMethod === "envio" && !isFeatureOn("envio_domicilio")) {
+  if (payload.deliveryMethod === "envio" && !(await isFeatureOn("envio_domicilio"))) {
     return { ok: false, error: "El envío a domicilio está pausado. Elegí retiro en el local." };
   }
-  if (payload.deliveryMethod === "retiro" && !isFeatureOn("retiro_local")) {
+  if (payload.deliveryMethod === "retiro" && !(await isFeatureOn("retiro_local"))) {
     return { ok: false, error: "El retiro en el local está pausado. Elegí envío a domicilio." };
   }
   const payAllowed: Record<string, boolean> = {
-    "Mercado Pago": isFeatureOn("pago_mercado_pago"),
-    "Transferencia bancaria": isFeatureOn("pago_transferencia"),
-    "Tarjeta de crédito": isFeatureOn("pago_tarjeta"),
-    "Efectivo": isFeatureOn("pago_efectivo"),
+    "Mercado Pago": await isFeatureOn("pago_mercado_pago"),
+    "Transferencia bancaria": await isFeatureOn("pago_transferencia"),
+    "Tarjeta de crédito": await isFeatureOn("pago_tarjeta"),
+    "Efectivo": await isFeatureOn("pago_efectivo"),
   };
   if (payAllowed[payload.paymentMethod] === false) {
     return { ok: false, error: "Ese medio de pago no está disponible. Elegí otro." };
@@ -46,12 +46,11 @@ export async function placeOrderAction(payload: PlaceOrderPayload): Promise<Plac
     return { ok: false, error: "Completá la dirección y la ciudad de entrega." };
   }
 
-  const db = getDb();
-  const getProduct = db.prepare("SELECT * FROM products WHERE id = ? AND active = 1");
+  const db = await getDb();
 
   const lines: { p: P; qty: number }[] = [];
   for (const it of payload.items) {
-    const p = getProduct.get(it.productId) as P | undefined;
+    const p = (await db.get("SELECT * FROM products WHERE id = ? AND active = 1", it.productId)) as P | undefined;
     if (!p) return { ok: false, error: "Uno de los productos del carrito ya no está disponible." };
     const qty = Math.max(1, Math.floor(it.qty));
     if (p.stock < qty) return { ok: false, error: `Stock insuficiente para "${p.name}" (disponible: ${p.stock}).` };
@@ -62,41 +61,27 @@ export async function placeOrderAction(payload: PlaceOrderPayload): Promise<Plac
   const shipping = shippingFor(subtotal, payload.deliveryMethod);
   const total = subtotal + shipping;
 
-  const tx = db.transaction(() => {
-    const orderId = db
-      .prepare(
+  const orderId = await db.tx(async (t) => {
+    const id = (
+      await t.run(
         `INSERT INTO orders (user_id, status, subtotal, shipping, total, payment_method, delivery_method, address, city, province, zip, phone, notes)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-      )
-      .run(
-        session.uid,
-        "pendiente",
-        subtotal,
-        shipping,
-        total,
-        payload.paymentMethod,
-        payload.deliveryMethod,
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        session.uid, "pendiente", subtotal, shipping, total, payload.paymentMethod, payload.deliveryMethod,
         payload.deliveryMethod === "envio" ? payload.address.trim() : null,
-        payload.city.trim() || null,
-        payload.province.trim() || null,
-        payload.zip.trim() || null,
-        payload.phone.trim() || null,
-        payload.notes.trim() || null
-      ).lastInsertRowid as number;
-
-    const insItem = db.prepare(
-      `INSERT INTO order_items (order_id, product_id, store_id, product_name, unit, image, unit_price, quantity, line_total)
-       VALUES (?,?,?,?,?,?,?,?,?)`
-    );
-    const decStock = db.prepare("UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?");
+        payload.city.trim() || null, payload.province.trim() || null, payload.zip.trim() || null,
+        payload.phone.trim() || null, payload.notes.trim() || null
+      )
+    ).lastInsertRowid;
     for (const { p, qty } of lines) {
-      insItem.run(orderId, p.id, p.store_id, p.name, p.unit, p.image, p.price, qty, p.price * qty);
-      decStock.run(qty, p.id);
+      await t.run(
+        `INSERT INTO order_items (order_id, product_id, store_id, product_name, unit, image, unit_price, quantity, line_total)
+         VALUES (?,?,?,?,?,?,?,?,?)`,
+        id, p.id, p.store_id, p.name, p.unit, p.image, p.price, qty, p.price * qty
+      );
+      await t.run("UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?", qty, p.id);
     }
-    return orderId;
+    return id;
   });
-
-  const orderId = tx();
   return { ok: true, orderId };
 }
 
@@ -104,46 +89,38 @@ export type QuoteResult = { ok: true; quoteId: number } | { ok: false; error: st
 
 /** Add a product (or set qty) in the user's default presupuesto */
 export async function addToQuoteAction(productId: number, qty = 1): Promise<QuoteResult> {
-  if (!isFeatureOn("presupuestos")) return { ok: false, error: "Los presupuestos están desactivados por el momento." };
+  if (!(await isFeatureOn("presupuestos"))) return { ok: false, error: "Los presupuestos están desactivados por el momento." };
   const session = await getSession();
   if (!session) return { ok: false, error: "necesita_login" };
-  const db = getDb();
-  const p = db.prepare("SELECT id FROM products WHERE id = ? AND active = 1").get(productId);
+  const db = await getDb();
+  const p = await db.get("SELECT id FROM products WHERE id = ? AND active = 1", productId);
   if (!p) return { ok: false, error: "Producto no disponible." };
 
-  let quote = db.prepare("SELECT id FROM quotes WHERE user_id = ? ORDER BY id LIMIT 1").get(session.uid) as { id: number } | undefined;
+  let quote = await db.get("SELECT id FROM quotes WHERE user_id = ? ORDER BY id LIMIT 1", session.uid) as { id: number } | undefined;
   if (!quote) {
-    const id = db
-      .prepare("INSERT INTO quotes (user_id, name, status) VALUES (?,?,?)")
-      .run(session.uid, "Mi presupuesto", "borrador").lastInsertRowid as number;
+    const id = (await db.run("INSERT INTO quotes (user_id, name, status) VALUES (?,?,?)", session.uid, "Mi presupuesto", "borrador")).lastInsertRowid as number;
     quote = { id };
   }
-  db.prepare(
-    `INSERT INTO quote_items (quote_id, product_id, quantity) VALUES (?,?,?)
-     ON CONFLICT(quote_id, product_id) DO UPDATE SET quantity = quantity + excluded.quantity`
-  ).run(quote.id, productId, Math.max(1, qty));
+  await db.run(`INSERT INTO quote_items (quote_id, product_id, quantity) VALUES (?,?,?)
+     ON CONFLICT(quote_id, product_id) DO UPDATE SET quantity = quantity + excluded.quantity`, quote.id, productId, Math.max(1, qty));
   return { ok: true, quoteId: quote.id };
 }
 
 export async function updateQuoteItemAction(quoteItemId: number, qty: number) {
   const session = await getSession();
   if (!session) return { ok: false as const, error: "No autorizado" };
-  const db = getDb();
-  const row = db
-    .prepare("SELECT qi.id, q.user_id FROM quote_items qi JOIN quotes q ON q.id = qi.quote_id WHERE qi.id = ?")
-    .get(quoteItemId) as { id: number; user_id: number } | undefined;
+  const db = await getDb();
+  const row = await db.get("SELECT qi.id, q.user_id FROM quote_items qi JOIN quotes q ON q.id = qi.quote_id WHERE qi.id = ?", quoteItemId) as { id: number; user_id: number } | undefined;
   if (!row || row.user_id !== session.uid) return { ok: false as const, error: "No autorizado" };
-  if (qty <= 0) db.prepare("DELETE FROM quote_items WHERE id = ?").run(quoteItemId);
-  else db.prepare("UPDATE quote_items SET quantity = ? WHERE id = ?").run(qty, quoteItemId);
+  if (qty <= 0) await db.run("DELETE FROM quote_items WHERE id = ?", quoteItemId);
+  else await db.run("UPDATE quote_items SET quantity = ? WHERE id = ?", qty, quoteItemId);
   return { ok: true as const };
 }
 
 export async function requestQuoteAction(quoteId: number) {
   const session = await getSession();
   if (!session) return { ok: false as const, error: "No autorizado" };
-  const db = getDb();
-  const res = db
-    .prepare("UPDATE quotes SET status = 'solicitado' WHERE id = ? AND user_id = ?")
-    .run(quoteId, session.uid);
+  const db = await getDb();
+  const res = await db.run("UPDATE quotes SET status = 'solicitado' WHERE id = ? AND user_id = ?", quoteId, session.uid);
   return { ok: res.changes > 0 } as { ok: boolean };
 }

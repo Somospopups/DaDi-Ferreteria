@@ -26,15 +26,11 @@ export type ComprobanteFull = ComprobanteData & {
 
 /** Arma los datos de una factura (por id) lista para pantalla/PDF. null si no existe. */
 export async function getComprobanteFactura(invoiceId: number, opts?: { userId?: number }): Promise<ComprobanteFull | null> {
-  const db = getDb();
-  const inv = db
-    .prepare(
-      `SELECT i.id, i.user_id, i.number, i.total, i.created_at, i.estado, i.cae, i.cae_vto, i.cbte_tipo, i.cbte_nro, i.pto_vta, i.qr_url,
+  const db = await getDb();
+  const inv = await db.get(`SELECT i.id, i.user_id, i.number, i.total, i.created_at, i.estado, i.cae, i.cae_vto, i.cbte_tipo, i.cbte_nro, i.pto_vta, i.qr_url,
               i.neto, i.iva, i.transp_iva, i.transp_otros, i.anulada_por,
               u.name AS user_name, u.cuit AS user_cuit, u.iva_cond AS user_iva, u.address, u.city, u.province, u.zip
-       FROM invoices i JOIN users u ON u.id = i.user_id WHERE i.id = ?`
-    )
-    .get(invoiceId) as
+       FROM invoices i JOIN users u ON u.id = i.user_id WHERE i.id = ?`, invoiceId) as
     | {
         id: number; user_id: number; number: string; total: number; created_at: string; estado: string;
         cae: string | null; cae_vto: string | null; cbte_tipo: number | null; cbte_nro: number | null; pto_vta: number | null; qr_url: string | null;
@@ -45,10 +41,10 @@ export async function getComprobanteFactura(invoiceId: number, opts?: { userId?:
   if (!inv) return null;
   if (opts?.userId && inv.user_id !== opts.userId) return null;
 
-  const items = db.prepare("SELECT remito_number, description, amount FROM invoice_items WHERE invoice_id = ? ORDER BY id").all(invoiceId) as
+  const items = await db.all("SELECT remito_number, description, amount FROM invoice_items WHERE invoice_id = ? ORDER BY id", invoiceId) as
     { remito_number: string | null; description: string | null; amount: number }[];
   const anuladaPor = inv.anulada_por
-    ? (db.prepare("SELECT number FROM credit_notes WHERE id = ?").get(inv.anulada_por) as { number: string } | undefined)?.number ?? null
+    ? (await db.get("SELECT number FROM credit_notes WHERE id = ?", inv.anulada_por) as { number: string } | undefined)?.number ?? null
     : null;
 
   const emitida = inv.estado === "emitida";
@@ -102,15 +98,11 @@ export async function getComprobanteFactura(invoiceId: number, opts?: { userId?:
 
 /** Arma los datos de una nota de crédito (por id). null si no existe. */
 export async function getComprobanteNotaCredito(creditId: number, opts?: { userId?: number }): Promise<ComprobanteFull | null> {
-  const db = getDb();
-  const c = db
-    .prepare(
-      `SELECT c.id, c.user_id, c.number, c.amount, c.reason, c.created_at, c.cae, c.cae_vto, c.cbte_tipo, c.cbte_nro, c.pto_vta, c.qr_url,
+  const db = await getDb();
+  const c = await db.get(`SELECT c.id, c.user_id, c.number, c.amount, c.reason, c.created_at, c.cae, c.cae_vto, c.cbte_tipo, c.cbte_nro, c.pto_vta, c.qr_url,
               c.factura_id, c.neto, c.iva, c.transp_iva, c.transp_otros,
               u.name AS user_name, u.cuit AS user_cuit, u.iva_cond AS user_iva, u.address, u.city, u.province, u.zip
-       FROM credit_notes c JOIN users u ON u.id = c.user_id WHERE c.id = ?`
-    )
-    .get(creditId) as
+       FROM credit_notes c JOIN users u ON u.id = c.user_id WHERE c.id = ?`, creditId) as
     | {
         id: number; user_id: number; number: string; amount: number; reason: string | null; created_at: string;
         cae: string | null; cae_vto: string | null; cbte_tipo: number | null; cbte_nro: number | null; pto_vta: number | null; qr_url: string | null;
@@ -121,14 +113,14 @@ export async function getComprobanteNotaCredito(creditId: number, opts?: { userI
   if (!c) return null;
   if (opts?.userId && c.user_id !== opts.userId) return null;
 
-  const items = db.prepare("SELECT remito_number, description, amount FROM credit_note_items WHERE credit_note_id = ? ORDER BY id").all(creditId) as
+  const items = await db.all("SELECT remito_number, description, amount FROM credit_note_items WHERE credit_note_id = ? ORDER BY id", creditId) as
     { remito_number: string | null; description: string | null; amount: number }[];
   const emitida = !!c.cae;
   const letra = c.cbte_tipo ? NC_LETRA[c.cbte_tipo] ?? "" : "";
   const direccion = [c.address, c.city, c.province, c.zip ? `CP ${c.zip}` : null].filter(Boolean).join(", ");
   const qrDataUrl = emitida && c.qr_url ? await qrPngDataUrl(c.qr_url) : null;
   const facturaNum = c.factura_id
-    ? (db.prepare("SELECT number FROM invoices WHERE id = ?").get(c.factura_id) as { number: string } | undefined)?.number ?? null
+    ? (await db.get("SELECT number FROM invoices WHERE id = ?", c.factura_id) as { number: string } | undefined)?.number ?? null
     : null;
   const transp =
     emitida && c.cbte_tipo === 8 && c.transp_iva !== null
