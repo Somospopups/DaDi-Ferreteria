@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   IdCard, MessageCircle, Phone, MapPin, ClipboardList, Truck, ReceiptText, FileText, FileX, StickyNote,
@@ -125,90 +125,10 @@ export default function CustomerFicha({
     if (!allowed) setPanel("datos");
   }, [panel, perms.facturacion]);
 
-  // ---------- dock de la cabecera: animación sutil (halo amarillo + elevación leve + luz que sigue al mouse)
-  //            y pastilla con el nombre que se desliza de ícono en ícono por debajo del dock.
-  //            Todo se calcula por GEOMETRÍA (nunca por hit-test), limitado a un frame (rAF) y el
-  //            resaltado se aplica con transform/opacity: sin repintados de blur ni saltos. ----------
-  const dockRef = useRef<HTMLDivElement>(null);
-  const dockTipRef = useRef<HTMLSpanElement>(null);
-  const dockSpotRef = useRef<HTMLSpanElement>(null);
-  const dockTipIdx = useRef(-1);
-  const dockRaf = useRef(0);
-  const dockPending = useRef<{ x: number; y: number } | null>(null);
-  const dockItems = () => Array.from(dockRef.current?.querySelectorAll<HTMLElement>(".dock-item") ?? []);
-  function moveDockTip(idx: number) {
-    const tip = dockTipRef.current;
-    if (!tip) return;
-    const items = dockItems();
-    const target = items[idx];
-    if (!target || idx === dockTipIdx.current) return;
-    const first = dockTipIdx.current === -1;
-    dockTipIdx.current = idx;
-    const cx = target.offsetLeft + target.offsetWidth / 2;
-    const label = target.getAttribute("data-dock") ?? "";
-    if (first) {
-      tip.classList.remove("show");
-      tip.style.transition = "none";
-      tip.style.setProperty("--tx", `${cx}px`);
-      tip.textContent = label;
-      void tip.offsetWidth; // reflow: que la primera aparición no viaje desde el ícono anterior
-      tip.style.transition = "";
-      requestAnimationFrame(() => tip.classList.add("show"));
-    } else {
-      tip.style.setProperty("--tx", `${cx}px`);
-      tip.textContent = label;
-      tip.classList.add("show");
-    }
-  }
-  function applyDockPointer() {
-    dockRaf.current = 0;
-    const p = dockPending.current;
-    dockPending.current = null;
-    const dock = dockRef.current;
-    if (!dock || !p) return;
-    const items = dockItems();
-    let best = 0;
-    let bestD = Infinity;
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      const cx = it.offsetLeft + it.offsetWidth / 2;
-      const d = Math.abs(p.x - cx);
-      const t = Math.exp(-(d * d) / (2 * 46 * 46));
-      it.style.setProperty("--halo", t.toFixed(3));
-      it.style.setProperty("--k", (1 + t * 0.1).toFixed(3));
-      it.style.transform = `translateY(${(-t * 4).toFixed(2)}px) scale(${(1 + t * 0.1).toFixed(3)})`;
-      if (d < bestD) { bestD = d; best = i; }
-    }
-    // luz amarilla: un solo elemento que se MUEVE con transform (no se repinta el gradiente)
-    const spot = dockSpotRef.current;
-    if (spot) {
-      spot.style.opacity = "1";
-      spot.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-    }
-    // el nombre corresponde al ícono cuyo centro está más cerca del cursor
-    moveDockTip(best);
-  }
-  function onDockMove(e: React.MouseEvent) {
-    const dock = dockRef.current;
-    if (!dock) return;
-    const dr = dock.getBoundingClientRect();
-    dockPending.current = { x: e.clientX - dr.left, y: e.clientY - dr.top };
-    if (!dockRaf.current) dockRaf.current = requestAnimationFrame(applyDockPointer);
-  }
-  function onDockLeave() {
-    if (dockRaf.current) { cancelAnimationFrame(dockRaf.current); dockRaf.current = 0; }
-    dockPending.current = null;
-    const spot = dockSpotRef.current;
-    if (spot) spot.style.opacity = "0";
-    for (const it of dockItems()) {
-      it.style.transform = "";
-      it.style.setProperty("--halo", "0");
-      it.style.setProperty("--k", "1");
-    }
-    const tip = dockTipRef.current;
-    if (tip) tip.classList.remove("show");
-    dockTipIdx.current = -1;
-  }
+  // ---------- pestañas de la ficha (v32) ----------
+  // Antes era un dock de iconos sin texto que obligaba a adivinar qué hacía cada uno.
+  // Ahora cada pestaña muestra su nombre: se entiende de un vistazo y sin pasar el mouse.
+  const [hoverTab, setHoverTab] = useState<string | null>(null);
 
   // ---------- navegación interna (todo dentro de la misma pantalla) ----------
   const panelLabel = (k: PanelKey) => PANELS.find((p) => p.key === k)?.label ?? "la ficha";
@@ -433,12 +353,12 @@ export default function CustomerFicha({
     nc: 0,
     notas: notes.length,
   };
-  const PANELS_ALL: { key: PanelKey; label: string; icon: React.ReactNode; tile: string; badge: number; badgeTone?: "alert" | "info" }[] = [
+  const PANELS_ALL: { key: PanelKey; label: string; short?: string; icon: React.ReactNode; tile: string; badge: number; badgeTone?: "alert" | "info" }[] = [
     { key: "datos", label: "Datos del cliente", icon: <IdCard className="h-[17px] w-[17px]" />, tile: "t-yellow", badge: pending.datos },
     { key: "pedidos", label: "Pedidos", icon: <ClipboardList className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.pedidos },
     { key: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, tile: "t-white", badge: pending.remitos },
     { key: "facturas", label: "Facturación ARCA", icon: <ReceiptText className="h-[17px] w-[17px]" />, tile: "t-yellow", badge: pending.facturas },
-    { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.negro },
+    { key: "negro", label: "Facturación en negro", icon: <FileMinus2 className="h-[17px] w-[17px]" />, tile: "t-dark", badge: pending.negro, short: "En negro" },
     { key: "nc", label: "Notas de crédito", icon: <FileX className="h-[17px] w-[17px]" />, tile: "t-rose", badge: pending.nc },
     { key: "notas", label: "Anotaciones", icon: <StickyNote className="h-[17px] w-[17px]" />, tile: "t-bone", badge: pending.notas, badgeTone: "info" },
   ];
@@ -487,30 +407,30 @@ export default function CustomerFicha({
             </p>
           </div>
 
-          {/* DOCK sutil: en la cabecera, sin zoom grande; halo amarillo + elevación leve que siguen al mouse */}
-          <div className="order-last w-full min-w-0 overflow-x-auto pb-1 thin-scroll sm:order-none sm:ml-auto sm:mr-[24px] sm:w-auto sm:flex-none sm:overflow-visible">
+          {/* v32: pestañas con NOMBRE. Cada sección de la ficha se lee de un vistazo:
+              icono + nombre + globito de pendientes. Misma cápsula, mismo orden, mismos colores. */}
+          <div className="order-last w-full min-w-0 overflow-x-auto pb-1 thin-scroll sm:order-none sm:ml-auto sm:mr-[6px] sm:w-auto sm:overflow-visible">
             <div
-              ref={dockRef}
               data-testid="ficha-dock"
-              onMouseMove={onDockMove}
-              onMouseLeave={onDockLeave}
-              className="dock-bar relative mx-auto flex w-max max-w-full items-center gap-[4px] rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-[6px] sm:w-max"
+              role="tablist"
+              aria-label="Secciones de la ficha"
+              className="dock-bar mx-auto flex w-max max-w-full items-center gap-[4px] rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-[6px] sm:flex-wrap sm:justify-center"
               style={{ boxShadow: "0 6px 16px -10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.85)" }}
             >
-              <span className="dock-spot pointer-events-none absolute inset-0 overflow-hidden rounded-[15px]">
-                <span
-                  ref={dockSpotRef}
-                  className="pointer-events-none absolute left-0 top-0 h-[150px] w-[150px] rounded-full opacity-0 transition-opacity duration-200"
-                  style={{ background: "radial-gradient(closest-side, rgba(253,214,19,.38), rgba(253,214,19,.14) 55%, transparent 75%)", willChange: "transform" }}
+              {PANELS.map((p) => (
+                <DockItem
+                  key={p.key}
+                  label={p.label}
+                  short={p.short}
+                  icon={p.icon}
+                  tile={p.tile}
+                  badge={p.badge}
+                  badgeTone={p.badgeTone}
+                  active={panel === p.key}
+                  hovered={hoverTab === p.key}
+                  onHover={setHoverTab}
+                  onPick={() => go(p.key)}
                 />
-              </span>
-              <span ref={dockTipRef} className="dock-tip hidden sm:block" data-testid="dock-tip" aria-hidden="true" />
-              {PANELS.slice(0, 1).map((p) => (
-                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} badge={p.badge} badgeTone={p.badgeTone} active={panel === p.key} onPick={() => go(p.key)} />
-              ))}
-              <span className="h-5 w-px shrink-0 bg-black/15" />
-              {PANELS.slice(1).map((p) => (
-                <DockItem key={p.key} label={p.label} icon={p.icon} tile={p.tile} badge={p.badge} badgeTone={p.badgeTone} active={panel === p.key} onPick={() => go(p.key)} />
               ))}
             </div>
           </div>
@@ -1245,14 +1165,18 @@ function Empty({ icon, title, sub }: { icon: React.ReactNode; title: string; sub
 }
 
 function DockItem({
-  label, icon, tile, badge = 0, badgeTone = "alert", active, onPick,
+  label, short, icon, tile, badge = 0, badgeTone = "alert", active, hovered, onHover, onPick,
 }: {
   label: string;
+  /** nombre corto visible en la pestaña (si no viene, se usa label) */
+  short?: string;
   icon: React.ReactNode;
   tile: string;
   badge?: number;
   badgeTone?: "alert" | "info";
   active: boolean;
+  hovered: boolean;
+  onHover: (key: string | null) => void;
   onPick: () => void;
 }) {
   const tileBg: Record<string, string> = {
@@ -1264,35 +1188,49 @@ function DockItem({
     "t-rose": "bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-white",
     "t-bone": "bg-gradient-to-b from-[#fff8e6] to-[#fdeec2] text-amber border border-black/5",
   };
+  const text = short ?? label;
+  // v32: pestaña con nombre visible. Activa = pastilla navy con letras blancas.
+  // (se mantienen las clases .dock-item, data-dock y data-badge que usan las pruebas)
   return (
     <button
       type="button"
+      role="tab"
+      aria-selected={active}
       onClick={onPick}
+      onMouseEnter={() => onHover(label)}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(label)}
+      onBlur={() => onHover(null)}
       data-dock={label}
-      style={{ transformOrigin: "50% 100%", transition: "transform .18s ease-out", ["--k" as string]: "1", ["--halo" as string]: "0" }}
-      className="dock-item group relative flex h-[37px] w-[36px] shrink-0 flex-col items-center justify-end"
+      title={label}
+      style={{ transformOrigin: "50% 100%" }}
+      className={`dock-item group relative flex shrink-0 items-center gap-[7px] rounded-[11px] px-[9px] py-[5px] transition-[transform,background-color,color] duration-150 hover:[transform:scale(1.04)] ${
+        active
+          ? "bg-navy text-white shadow-[0_2px_6px_rgba(0,0,0,.25)]"
+          : hovered
+            ? "bg-black/[0.055] text-gray-900"
+            : "text-gray-600"
+      }`}
     >
       <span
-        className={`flex h-[33px] w-[33px] items-center justify-center rounded-[10px] transition-[box-shadow] duration-150 ${tileBg[tile] ?? tileBg["t-white"]}`}
-        style={{
-          boxShadow: active
-            ? "0 0 0 2.5px #fdd613, 0 2px 4px rgba(0,0,0,.22)"
-            : "0 0 0 calc(var(--halo, 0) * 2.5px) rgba(253,214,19, calc(var(--halo, 0) * 0.95)), 0 0 calc(var(--halo, 0) * 14px) rgba(253,214,19, calc(var(--halo, 0) * 0.6)), 0 2px 4px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.35)",
-        }}
+        className={`relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] ${tileBg[tile] ?? tileBg["t-white"]} ${
+          active ? "" : "shadow-[0_1px_3px_rgba(0,0,0,.18),inset_0_1px_0_rgba(255,255,255,.35)]"
+        }`}
       >
         {icon}
+        {badge > 0 && (
+          <span
+            data-badge={badge}
+            data-tone={badgeTone}
+            className={`pointer-events-none absolute -right-[7px] -top-[6px] z-10 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-[3px] text-[9px] font-black leading-none shadow-[0_1px_3px_rgba(0,0,0,.35)] ring-2 ring-white ${
+              badgeTone === "info" ? "bg-amber text-white" : "bg-[#e11d48] text-white"
+            }`}
+          >
+            {badge > 99 ? "99+" : badge}
+          </span>
+        )}
       </span>
-      {badge > 0 && (
-        <span
-          data-badge={badge}
-          data-tone={badgeTone}
-          className={`pointer-events-none absolute -right-[5px] -top-[4px] z-10 flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-[3px] text-[9px] font-black leading-none shadow-[0_1px_3px_rgba(0,0,0,.35)] ring-2 ring-white ${badgeTone === "info" ? "bg-amber text-white" : "bg-[#e11d48] text-white"}`}
-          style={{ transform: "scale(calc(1 / var(--k, 1)))", transformOrigin: "50% 100%" }}
-        >
-          {badge > 99 ? "99+" : badge}
-        </span>
-      )}
-      <span className={`absolute -bottom-[5px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-ink ${active ? "opacity-100" : "opacity-0"}`} />
+      <span className={`whitespace-nowrap text-[12px] leading-none ${active ? "font-extrabold" : "font-bold"}`}>{text}</span>
     </button>
   );
 }
