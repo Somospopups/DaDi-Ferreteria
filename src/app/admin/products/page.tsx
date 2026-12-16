@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search, Pencil, PackageX, Upload } from "lucide-react";
+import { Plus, Search, Pencil, PackageX, Upload, ChevronLeft, ChevronRight } from "lucide-react";
 import { requirePanel } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { fmtARS } from "@/lib/format";
@@ -28,10 +28,11 @@ type Row = {
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; store?: string; state?: string; low?: string }>;
+  searchParams: Promise<{ q?: string; store?: string; state?: string; low?: string; page?: string }>;
 }) {
   const session = await requirePanel();
   const sp = await searchParams;
+  const PAGE_SIZE = 100;
   const isVendor = session.role === "vendor";
   const db = await getDb();
 
@@ -46,8 +47,8 @@ export default async function AdminProductsPage({
     params.push(session.uid);
   }
   if (sp.q) {
-    where.push("(p.name LIKE ? OR p.brand LIKE ?)");
-    params.push(`%${sp.q}%`, `%${sp.q}%`);
+    where.push("(p.name LIKE ? OR p.brand LIKE ? OR p.sku LIKE ?)");
+    params.push(`%${sp.q}%`, `%${sp.q}%`, `%${sp.q}%`);
   }
   if (sp.store) {
     where.push("p.store_id = ?");
@@ -57,18 +58,39 @@ export default async function AdminProductsPage({
   if (sp.state === "inactivos") where.push("p.active = 0");
   if (sp.low === "1") where.push("p.stock < 30");
 
+  const whereSql = where.join(" AND ");
+  const fromSql = "FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id";
+  const total = (await db.get<{ c: number }>(`SELECT COUNT(*) AS c ${fromSql} WHERE ${whereSql}`, ...params))?.c ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(Math.max(1, Number(sp.page ?? 1) || 1), pages);
+  const offset = (page - 1) * PAGE_SIZE;
   const rows = await db.all(`SELECT p.id, p.name, p.brand, p.sku, p.price, p.unit, p.stock, p.image, p.active, p.featured, p.store_id,
               s.name AS store_name, c.name AS category_name
-       FROM products p JOIN stores s ON s.id = p.store_id LEFT JOIN categories c ON c.id = p.category_id
-       WHERE ${where.join(" AND ")} ORDER BY p.id DESC LIMIT 300`, ...params) as Row[];
+       ${fromSql}
+       WHERE ${whereSql} ORDER BY p.id DESC LIMIT ? OFFSET ?`, ...params, PAGE_SIZE, offset) as Row[];
 
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { q: sp.q, store: sp.store, state: sp.state, low: sp.low, ...patch };
+    // los filtros conservan la página actual solo si el patch no la toca; al cambiar filtros se vuelve a la 1
+    const merged = { q: sp.q, store: sp.store, state: sp.state, low: sp.low, page: undefined, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/admin/products?${s}` : "/admin/products";
   };
+  // números de página visibles: 1 … (ventana de 5 alrededor de la actual) … última
+  const pageItems: (number | "…")[] = (() => {
+    if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+    const out: (number | "…")[] = [1];
+    const from = Math.max(2, page - 1);
+    const to = Math.min(pages - 1, page + 1);
+    if (from > 2) out.push("…");
+    for (let n = from; n <= to; n++) out.push(n);
+    if (to < pages - 1) out.push("…");
+    out.push(pages);
+    return out;
+  })();
+  const firstShown = total === 0 ? 0 : offset + 1;
+  const lastShown = Math.min(offset + rows.length, total);
 
   return (
     <div className="space-y-5">
@@ -76,7 +98,9 @@ export default async function AdminProductsPage({
         <div>
           <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Productos</h2>
           <p className="text-sm text-gray-500">
-            {rows.length} productos {isVendor ? "de tu tienda" : "en el ecosistema"} · {sp.low === "1" ? "con stock bajo" : "gestión de catálogo"}
+            {total.toLocaleString("es-AR")} productos {isVendor ? "de tu tienda" : "en el ecosistema"}
+            {pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""} ·{" "}
+            {sp.low === "1" ? "con stock bajo" : "gestión de catálogo"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -176,6 +200,50 @@ export default async function AdminProductsPage({
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <div data-testid="pager" className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3">
+            <p data-testid="pager-info" className="text-xs text-gray-500">
+              Página <b className="text-gray-700">{page.toLocaleString("es-AR")}</b> de {pages.toLocaleString("es-AR")} ·{" "}
+              {firstShown.toLocaleString("es-AR")}–{lastShown.toLocaleString("es-AR")} de {total.toLocaleString("es-AR")}
+            </p>
+            <div className="flex flex-wrap items-center gap-1">
+              {page > 1 ? (
+                <Link href={qs({ page: page - 1 > 1 ? String(page - 1) : undefined })} className="btn-outline px-2.5 py-1.5 text-xs" aria-label="Página anterior">
+                  <ChevronLeft className="h-3.5 w-3.5" /> Anterior
+                </Link>
+              ) : (
+                <span className="btn-outline pointer-events-none px-2.5 py-1.5 text-xs opacity-40" aria-disabled="true">
+                  <ChevronLeft className="h-3.5 w-3.5" /> Anterior
+                </span>
+              )}
+              {pageItems.map((it, i) =>
+                it === "…" ? (
+                  <span key={`e${i}`} className="px-1.5 text-xs text-gray-400">…</span>
+                ) : (
+                  <Link
+                    key={it}
+                    href={qs({ page: it > 1 ? String(it) : undefined })}
+                    aria-current={it === page ? "page" : undefined}
+                    className={`min-w-[30px] rounded-lg px-2.5 py-1.5 text-center text-xs font-bold transition ${
+                      it === page ? "bg-brand text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}
+                  >
+                    {it}
+                  </Link>
+                )
+              )}
+              {page < pages ? (
+                <Link href={qs({ page: String(page + 1) })} className="btn-outline px-2.5 py-1.5 text-xs" aria-label="Página siguiente">
+                  Siguiente <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : (
+                <span className="btn-outline pointer-events-none px-2.5 py-1.5 text-xs opacity-40" aria-disabled="true">
+                  Siguiente <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
