@@ -1,23 +1,46 @@
-import Link from "next/link";
-import { ChevronRight, SlidersHorizontal } from "lucide-react";
 import { listCategories, listProducts, listStores } from "@/lib/queries";
-import ProductCard from "@/components/store/ProductCard";
-import { CategoryIcon } from "@/components/icons";
-import { fmtNumber } from "@/lib/format";
+import { isFeatureOn } from "@/lib/settings";
+import Mostrador, { type MostradorItem, type MostradorPill } from "@/components/store/Mostrador";
 
 export const dynamic = "force-dynamic";
 
 type SP = Promise<{ q?: string; cat?: string; store?: string; sort?: string; page?: string }>;
 
-const SORTS: { v: string; label: string }[] = [
-  { v: "", label: "Relevancia" },
-  { v: "precio_asc", label: "Menor precio" },
-  { v: "precio_desc", label: "Mayor precio" },
-  { v: "nombre", label: "Nombre A-Z" },
-  { v: "nuevos", label: "Más nuevos" },
+const PAGE_SIZE = 24;
+
+/**
+ * El mostrador (v39) — atajos de INTENCIÓN.
+ * El cliente escribe lo que quiere hacer ("pintar un cuarto", "hacer una vereda")
+ * y acá lo traducimos a la categoría que ya existe. No cambia datos ni queries:
+ * es solo a qué categoría apuntamos con la misma función listProducts().
+ */
+const INTENCIONES: { re: RegExp; cat: string; label: string }[] = [
+  { re: /\b(pintar|pintura|latex|esmalte|pincel|rodillo|enduido)\b/, cat: "pinturas-y-decoracion", label: "Pintura" },
+  { re: /\b(vereda|hormigon|contrapiso|losa|mezcla|cemento|cal|revoque)\b/, cat: "cementos-hormigones", label: "Obra y corralón" },
+  { re: /\b(pared|ladrillo|block|mamposteria|tabique)\b/, cat: "ladrillos-ceramicos", label: "Obra y corralón" },
+  { re: /\b(techo|chapa|cubierta|zinc|teja|policarbonato)\b/, cat: "chapas-y-techos", label: "Obra y corralón" },
+  { re: /\b(tornillo|tarugo|repisa|colgar|arreglo|arreglar|fijacion|clavo)\b/, cat: "tornillos-fijaciones", label: "Arreglos rápidos" },
+  { re: /\b(ceramico|porcelanato|piso|revestimiento|azulejo)\b/, cat: "pisos-y-revestimientos", label: "Pisos y revestimientos" },
+  { re: /\b(puerta|ventana|abertura|cerradura)\b/, cat: "puertas-y-ventanas", label: "Puertas y ventanas" },
+  { re: /\b(taladro|amoladora|herramienta|maquina|sierra|hidrolavadora)\b/, cat: "herramientas-electricas", label: "Herramientas" },
+  { re: /\b(madera|placa|osb|fenolico|tirante)\b/, cat: "maderas-fenolicos-osb", label: "Maderas" },
+  { re: /\b(aislante|lana|eps|telgopor|membrana)\b/, cat: "aislantes", label: "Aislantes" },
 ];
 
-const PAGE_SIZE = 24;
+const fold = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const PILLS: MostradorPill[] = [
+  { label: "Obra y Corralón", slug: "construccion" },
+  { label: "Arreglos rápidos", slug: "tornillos-fijaciones" },
+  { label: "Pintura", slug: "pinturas-y-decoracion" },
+  { label: "Herramientas", slug: "herramientas-electricas" },
+];
 
 export default async function ProductosPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -27,148 +50,67 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
   const sort = sp.sort ?? "";
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
-  const categories = await listCategories();
-  const stores = await listStores();
-  const { items, total } = await listProducts({ q, category: cat || undefined, store: store || undefined, sort, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  // Find active category info
-  let activeCat: { name: string; parent?: string } | null = null;
-  for (const c of categories) {
-    if (c.slug === cat) activeCat = { name: c.name };
-    for (const s of c.children) if (s.slug === cat) activeCat = { name: s.name, parent: c.name };
+  // Intención: si el cliente escribió una acción, apuntamos a la categoría.
+  let catEfectiva = cat;
+  let qEfectiva = q;
+  let intentLabel = "";
+  if (!cat && q) {
+    const hit = INTENCIONES.find((i) => i.re.test(fold(q)));
+    if (hit) {
+      catEfectiva = hit.cat;
+      qEfectiva = "";
+      intentLabel = hit.label;
+    }
   }
+
+  const [categories, stores, comprasOnline, { items, total }] = await Promise.all([
+    listCategories(),
+    listStores(),
+    isFeatureOn("compras_online"),
+    listProducts({
+      q: qEfectiva,
+      category: catEfectiva || undefined,
+      store: store || undefined,
+      sort,
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    }),
+  ]);
+
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const activeStore = stores.find((s) => s.slug === store);
 
-  const qs = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams();
-    const merged = { q: q || undefined, cat: cat || undefined, store: store || undefined, sort: sort || undefined, ...patch };
-    for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
-    const s = p.toString();
-    return s ? `/productos?${s}` : "/productos";
-  };
+  const payload: MostradorItem[] = items.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    price: p.price,
+    unit: p.unit,
+    image: p.image,
+    brand: p.brand,
+    stock: p.stock,
+    description: p.description,
+    catName: p.category_name,
+    storeName: p.store_name,
+  }));
 
   return (
-    <div className="container-x py-8">
-      {/* Breadcrumb */}
-      <nav className="mb-4 flex items-center gap-1 text-xs text-gray-500">
-        <Link href="/" className="hover:text-brand">Inicio</Link>
-        <ChevronRight className="h-3 w-3" />
-        <Link href="/productos" className="hover:text-brand">Productos</Link>
-        {activeCat && (
-          <>
-            <ChevronRight className="h-3 w-3" />
-            <span className="font-semibold text-gray-800">{activeCat.name}</span>
-          </>
-        )}
-        {activeStore && (
-          <>
-            <ChevronRight className="h-3 w-3" />
-            <span className="font-semibold text-gray-800">{activeStore.name}</span>
-          </>
-        )}
-      </nav>
-
-      <div className="grid gap-8 lg:grid-cols-[270px_1fr]">
-        {/* Sidebar filters */}
-        <aside className="space-y-6">
-          <div className="card p-4">
-            <p className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-900">
-              <SlidersHorizontal className="h-4 w-4 text-brand" /> Categorías
-            </p>
-            <div className="space-y-1 text-sm">
-              <Link href={qs({ cat: undefined, page: undefined })} className={`block rounded-md px-2 py-1.5 ${!cat ? "bg-brand-light font-bold text-brand" : "text-gray-600 hover:bg-gray-50"}`}>
-                Todas las categorías
-              </Link>
-              {categories.map((c) => (
-                <div key={c.id}>
-                  <Link
-                    href={qs({ cat: c.slug, page: undefined })}
-                    className={`flex items-center gap-2 rounded-md px-2 py-1.5 font-semibold ${cat === c.slug ? "bg-brand-light text-brand" : "text-navy hover:bg-gray-50"}`}
-                  >
-                    <CategoryIcon name={c.icon} className="h-4 w-4 text-brand" /> {c.name}
-                  </Link>
-                  <div className="ml-4 border-l border-gray-100 pl-2">
-                    {c.children.map((s) => (
-                      <Link
-                        key={s.id}
-                        href={qs({ cat: s.slug, page: undefined })}
-                        className={`block rounded-md px-2 py-1 text-[12.5px] ${cat === s.slug ? "bg-brand-light font-semibold text-brand" : "text-gray-500 hover:text-brand"}`}
-                      >
-                        {s.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-        </aside>
-
-        {/* Results */}
-        <div>
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-gray-900">
-                {q ? `Resultados para “${q}”` : activeCat ? activeCat.name : activeStore ? activeStore.name : "Todos los productos"}
-              </h1>
-              <p className="text-sm text-gray-500">
-                {fmtNumber(total)} {total === 1 ? "producto" : "productos"}
-                {activeCat?.parent && !q ? ` en ${activeCat.parent}` : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-gray-500">Ordenar:</span>
-              <div className="flex flex-wrap gap-1">
-                {SORTS.map((s) => (
-                  <Link
-                    key={s.v}
-                    href={qs({ sort: s.v || undefined, page: undefined })}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${sort === s.v ? "bg-brand text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
-                  >
-                    {s.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {items.length === 0 ? (
-            <div className="card flex flex-col items-center justify-center gap-2 p-16 text-center">
-              <p className="text-lg font-bold text-gray-800">No encontramos productos</p>
-              <p className="max-w-sm text-sm text-gray-500">
-                Probá con otras palabras o quitá algunos filtros para ampliar la búsqueda dentro del catálogo.
-              </p>
-              <Link href="/productos" className="btn-primary mt-2">Ver todo el catálogo</Link>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
-                {items.map((p) => (
-                  <ProductCard key={p.id} p={p} />
-                ))}
-              </div>
-
-              {pages > 1 && (
-                <div className="mt-8 flex items-center justify-center gap-1">
-                  {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-                    <Link
-                      key={n}
-                      href={qs({ page: n > 1 ? String(n) : undefined })}
-                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-semibold ${
-                        n === page ? "bg-brand text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                      }`}
-                    >
-                      {n}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    <Mostrador
+      items={payload}
+      total={total}
+      page={page}
+      pages={pages}
+      q={q}
+      cat={store && !cat ? "" : catEfectiva}
+      sort={sort}
+      intentLabel={activeStore ? `${intentLabel} · ${activeStore.name}`.trim() : intentLabel}
+      comprasOnline={comprasOnline}
+      pills={PILLS}
+      categorias={categories.map((c) => ({
+        name: c.name,
+        slug: c.slug,
+        children: c.children.map((ch) => ({ name: ch.name, slug: ch.slug })),
+      }))}
+    />
   );
 }

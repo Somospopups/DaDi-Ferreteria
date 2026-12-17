@@ -394,3 +394,14 @@ html {
   .vid-img img, .vid-progress { transition: none; }
   .vid-img:hover img { transform: none; }
 }
+
+/* ===== El mostrador (v39) — vidriera pública de productos ===== */
+/* En la página del mostrador ocultamos el botón hamburguesa del header
+   (el menú de categorías vive dentro de la propia vidriera). La clase la
+   pone y la saca <Mostrador/> al montar/desmontar, así que ninguna otra
+   página se ve afectada. */
+@media (max-width: 1023px) {
+  body.mostrador header button[aria-label="Menú"] {
+    display: none;
+  }
+}
