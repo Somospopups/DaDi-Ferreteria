@@ -98,7 +98,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                   <div><span className="block text-[11px] font-bold uppercase tracking-wide text-gray-400">Sucursal / área</span><span className="font-semibold text-gray-700">{expense.area || "—"}</span></div>
                   <div><span className="block text-[11px] font-bold uppercase tracking-wide text-gray-400">Comprobante fiscal</span><span className="font-semibold text-gray-700">{expense.fiscal_type || expense.fiscal_number ? [expense.fiscal_type, expense.fiscal_number].filter(Boolean).join(" · ") : "—"}{expense.vendor_cuit ? ` · CUIT ${expense.vendor_cuit}` : ""}</span></div>
                 </div>
-                {(expense.notes || expense.admin_note) && <div className="space-y-2 px-5 pb-4 text-sm"><p className="text-gray-600">{expense.notes && <><b>Observaciones:</b> {expense.notes}</>}</p>{expense.admin_note && <p className="rounded-lg bg-gray-50 p-3 text-gray-700"><b>Nota del administrador:</b> {expense.admin_note}</p>}</div>}
+                {(expense.notes || expense.admin_note) && <div className="space-y-2 px-5 pb-4 text-sm"><p className="text-gray-600">{expense.notes && <><b>Detalle:</b> {expense.notes}</>}</p>{expense.admin_note && <p className="rounded-lg bg-gray-50 p-3 text-gray-700"><b>Nota del administrador:</b> {expense.admin_note}</p>}</div>}
                 <div className="flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 bg-gray-50/60 px-5 py-3">
                   <div className="text-xs text-gray-400">Enviada {fmtDate(expense.created_at)}</div>
                   <div className="flex flex-wrap items-center gap-3">
