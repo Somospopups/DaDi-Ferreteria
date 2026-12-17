@@ -131,3 +131,39 @@ export const MAQUINAS: MaquinaDef[] = [
     wa: "Hola DA-DI! Me interesa la Sierra circular. ¿Me pasan precio y disponibilidad?",
   },
 ];
+
+/**
+ * Recortes (fondo transparente) de las fotos de producto más usadas en la
+ * vidriera. Son las mismas fotos del catálogo, sin el fondo del estudio, para
+ * que el producto quede flotando sobre la ficha y no se vea el recuadro.
+ * Si un producto no tiene recorte, se muestra la foto original.
+ */
+const CON_RECORTE = new Set([
+  "herramienta",
+  "hierro",
+  "ladrillos",
+  "chapa",
+  "ceramica",
+  "aislante",
+  "membrana",
+  "tornillos",
+  "tanque",
+  "electricidad",
+  "perfil",
+  "madera",
+]);
+
+export function tieneRecorte(src: string | null): boolean {
+  if (!src) return false;
+  const m = src.match(/^\/img\/products\/([a-z_]+)\.jpg$/);
+  return !!m && CON_RECORTE.has(m[1]);
+}
+
+export function fotoProducto(src: string | null): { src: string | null; recorte: boolean } {
+  if (!src) return { src: null, recorte: false };
+  const m = src.match(/^\/img\/products\/([a-z_]+)\.jpg$/);
+  if (m && CON_RECORTE.has(m[1])) {
+    return { src: `/img/products/cut/${m[1]}.webp`, recorte: true };
+  }
+  return { src, recorte: false };
+}

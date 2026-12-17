@@ -5,7 +5,7 @@ import VidrieraVanguardia, {
   type MaquinaV,
   type RubroV,
 } from "@/components/store/VidrieraVanguardia";
-import { MAQUINAS } from "@/components/store/vidriera-data";
+import { MAQUINAS, tieneRecorte } from "@/components/store/vidriera-data";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +17,15 @@ export const dynamic = "force-dynamic";
  * base de datos, API, admin, carrito ni checkout.
  */
 export default async function HomePage() {
-  const [categories, features, featured, totalProducts, vidrieraCatalogo] = await Promise.all([
+  const conteo = await listProducts({ limit: 1 });
+
+  const [categories, features, featured, pool, vidrieraCatalogo] = await Promise.all([
     listCategories(),
     getAllFeatures(),
-    listProducts({ featured: true, limit: 11 }),
-    listProducts({ limit: 1 }),
+    listProducts({ featured: true, limit: 24 }),
+    // los productos con foto del catálogo están entre los primeros cargados,
+    // así que miramos el final del listado para encontrarlos
+    listProducts({ limit: 120, offset: Math.max(0, conteo.total - 120) }),
     getVidrieraCatalogo(),
   ]);
 
@@ -45,7 +49,19 @@ export default async function HomePage() {
     subs: c.children.length,
   }));
 
-  const destacados: DestacadoV[] = featured.items.map((p) => ({
+  // En la vidriera mostramos los productos cuya foto tiene recorte (fondo
+  // transparente): así el producto flota en la ficha y no se ve el recuadro
+  // ni el fondo del estudio. Primero los destacados y después el resto del
+  // catálogo, hasta completar la grilla.
+  const fotosVistas = new Set<string>();
+  const conRecorte = [...featured.items, ...pool.items].filter((p) => {
+    if (!tieneRecorte(p.image) || fotosVistas.has(p.image as string)) return false;
+    fotosVistas.add(p.image as string);
+    return true;
+  });
+  const elegidos = (conRecorte.length >= 8 ? conRecorte : featured.items).slice(0, 11);
+
+  const destacados: DestacadoV[] = elegidos.map((p) => ({
     id: p.id,
     slug: p.slug,
     name: p.name,
@@ -61,7 +77,7 @@ export default async function HomePage() {
       maquinas={maquinas}
       rubros={rubros}
       destacados={destacados}
-      totalProductos={totalProducts.total}
+      totalProductos={conteo.total}
       comprasOnline={!!features.compras_online}
     />
   );

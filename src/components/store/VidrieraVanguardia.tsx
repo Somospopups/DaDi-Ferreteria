@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Minus, Plus, ShoppingBag, Star, Truck, MapPin, Clock } from "lucide-react";
 import { fmtARS, fmtNumber } from "@/lib/format";
 import AddToCartButton from "./AddToCartButton";
+import { fotoProducto } from "./vidriera-data";
 
 /**
  * VIDRIERA VANGUARDIA (v42) — rediseño total de la home.
@@ -138,7 +139,7 @@ function Spotlight({ m, comprasOnline }: { m: MaquinaV; comprasOnline: boolean }
   return (
     <div className="relative">
       {/* aro girando + disco */}
-      <div className="relative mx-auto aspect-square w-full max-w-[380px]">
+      <div className="relative mx-auto aspect-square w-full max-w-[320px]">
         <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 50% 45%, ${YELLOW}22 0%, ${YELLOW}0 62%)` }} />
         <div className="vv-spin absolute inset-[3%] rounded-full border border-dashed" style={{ borderColor: `${YELLOW}55` }} />
         <div className="absolute inset-[9%] rounded-full" style={{ background: `linear-gradient(160deg, ${YELLOW} 0%, #E9C300 100%)` }} />
@@ -151,7 +152,7 @@ function Spotlight({ m, comprasOnline }: { m: MaquinaV; comprasOnline: boolean }
       </div>
 
       {/* precio, debajo del disco */}
-      <div className="mt-4 flex items-baseline justify-center gap-2 whitespace-nowrap">
+      <div className="mt-3 flex items-baseline justify-center gap-2 whitespace-nowrap">
         {m.hit ? (
           <>
             <span className="text-[clamp(1.7rem,2.6vw,2.3rem)] font-black leading-none tracking-[-0.04em]" style={{ color: YELLOW }}>
@@ -168,7 +169,7 @@ function Spotlight({ m, comprasOnline }: { m: MaquinaV; comprasOnline: boolean }
         )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
         {m.hit ? (
           comprasOnline ? (
             <>
@@ -274,7 +275,7 @@ export default function VidrieraVanguardia({
             </span>
           </div>
 
-          <div className="grid gap-10 pt-8 lg:grid-cols-12 lg:gap-6 lg:pt-12">
+          <div className="grid gap-8 pt-7 lg:grid-cols-12 lg:gap-6 lg:pt-9">
             {/* ---------- titular ---------- */}
             <div className="lg:col-span-7">
               <p className="text-[11px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}80` }}>
@@ -357,16 +358,16 @@ export default function VidrieraVanguardia({
                 </span>
               </div>
 
-              <div className="mx-auto mt-4 max-w-[420px]">
+              <div className="mx-auto mt-2 max-w-[380px]">
                 <Spotlight m={m} comprasOnline={comprasOnline} />
               </div>
 
-              <p className="mx-auto mt-5 max-w-[38ch] text-center text-[13px] leading-snug" style={{ color: `${BONE}99` }}>
+              <p className="mx-auto mt-3 max-w-[38ch] text-center text-[12.5px] leading-snug" style={{ color: `${BONE}99` }}>
                 {m.desc}
               </p>
 
               {/* specs */}
-              <div className="mt-5 grid grid-cols-3 gap-2 border-t pt-4" style={{ borderColor: `${BONE}1f` }}>
+              <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: `${BONE}1f` }}>
                 {m.specs.map((s) => (
                   <div key={s.l} className="text-center">
                     <p className="text-[15px] font-black leading-none" style={{ color: BONE }}>{s.v}</p>
@@ -459,14 +460,26 @@ export default function VidrieraVanguardia({
                 <Link
                   href={`/productos/${p.slug}`}
                   className="relative block aspect-square overflow-hidden"
-                  style={{ background: BONE, border: `1px solid ${BONE}14` }}
+                  style={{ background: BONE }}
                 >
                   {p.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={p.image}
+                      src={fotoProducto(p.image).src ?? p.image}
                       alt={p.name}
-                      className="h-full w-full object-cover transition duration-[700ms] ease-out group-hover:scale-[1.07]"
+                      className={
+                        fotoProducto(p.image).recorte
+                          ? "h-full w-full scale-[1.18] object-contain transition duration-[700ms] ease-out group-hover:scale-[1.26]"
+                          : "h-full w-full scale-[1.06] object-cover mix-blend-multiply transition duration-[700ms] ease-out group-hover:scale-[1.12]"
+                      }
+                      style={
+                        fotoProducto(p.image).recorte
+                          ? undefined
+                          : {
+                              WebkitMaskImage: "radial-gradient(ellipse 54% 54% at 50% 50%, #000 42%, transparent 88%)",
+                              maskImage: "radial-gradient(ellipse 54% 54% at 50% 50%, #000 42%, transparent 88%)",
+                            }
+                      }
                       loading="lazy"
                     />
                   ) : (
