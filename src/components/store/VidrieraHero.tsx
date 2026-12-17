@@ -7,9 +7,10 @@ import AddToCartButton from "./AddToCartButton";
 import { fmtARS } from "@/lib/format";
 
 /**
- * Vidriera v36 — hero blanco estilo FORM:
- * fondo blanco, tipografía negra gigante, el producto fotorrealista al centro
- * y ficha técnica abajo. Carrusel con las herramientas (tabs, flechas,
+ * Vidriera v37 — hero estilo FORM:
+ * tarjeta amarilla muy traslúcida sobre blanco, tipografía negra gigante,
+ * el producto recortado (PNG/WebP con alfa) flotando a la derecha y la
+ * ficha técnica + las pestañas dentro de la misma tarjeta. Carrusel con las herramientas (tabs, flechas,
  * swipe y teclado). Si la herramienta está en el catálogo real, muestra su
  * precio y el botón "Agregar al carrito"; si no, invita a consultar.
  */
@@ -232,7 +233,7 @@ export default function VidrieraHero({
       data-activo={p.id}
       aria-roledescription="carrusel"
       aria-label="Herramientas destacadas DA-DI"
-      className="relative w-full overflow-hidden border-b border-gray-100 bg-white text-black"
+      className="relative w-full overflow-hidden bg-white py-4 text-black sm:py-6"
     >
       {/* Aviso para lectores de pantalla */}
       <p className="sr-only" aria-live="polite">
@@ -240,164 +241,186 @@ export default function VidrieraHero({
       </p>
 
       <div className="container-x">
-        <div className="grid items-center gap-x-8 gap-y-4 py-6 lg:grid-cols-[1fr_1.05fr] lg:py-8">
-          {/* ——— Bloque A: eyebrow + titular gigante ——— */}
-          <div key={`a-${i}`} className="vid-txt order-1 self-end lg:self-center" style={dirStyle}>
-            <p className="flex items-center gap-2 text-[12px] font-semibold tracking-wide text-gray-500 sm:text-[13px]">
-              <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-yellow ring-2 ring-yellow/30" />
-              {eyebrow}
-            </p>
-            <h1 className="mt-3 text-[clamp(2.7rem,6.4vw,5.1rem)] font-black leading-[0.93] tracking-[-0.045em] text-black">
-              <span className="block">{p.titulo}</span>
-              <span className="block">{p.titulo2}</span>
-            </h1>
-          </div>
-
-          {/* ——— Bloque B: producto fotorrealista ——— */}
+        {/* ——— Tarjeta translúcida estilo FORM ——— */}
+        <div
+          data-testid="vidriera-card"
+          className="relative overflow-hidden rounded-[24px] border border-[rgba(19,19,19,0.06)] px-4 pb-1 pt-6 sm:rounded-[32px] sm:px-7 sm:pt-8 lg:px-10 lg:pt-9"
+          style={{ backgroundColor: "rgba(253, 214, 19, 0.14)" }}
+        >
+          {/* halos suaves: dan profundidad sin ensuciar el amarillo */}
           <div
-            className="vid-img order-2 row-span-2 select-none lg:col-start-2 lg:row-start-1"
-            style={dirStyle}
-            onPointerDown={onDown}
-            onPointerUp={onUp}
-            role="group"
-            aria-label="Producto (deslizá para cambiar)"
-          >
-            <div className="relative mx-auto flex aspect-square w-full max-w-[min(560px,82vw)] items-center justify-center touch-pan-y">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.img}
-                alt={p.alt}
-                draggable={false}
-                className="relative z-10 h-full w-full object-contain"
-                decoding="async"
-              />
-            </div>
-          </div>
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(75%_58%_at_92%_-12%,rgba(253,214,19,0.34),transparent_62%)]"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_-8%_108%,rgba(253,214,19,0.18),transparent_70%)]"
+          />
 
-          {/* ——— Bloque C: descripción + precio + botones ——— */}
-          <div key={`c-${i}`} className="vid-txt order-3 self-start lg:col-start-1" style={dirStyle}>
-            <p className="max-w-md text-[15px] leading-relaxed text-gray-500">{p.desc}</p>
-
-            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-              {cat ? (
-                <div className="leading-none">
-                  <p className="text-[28px] font-extrabold tracking-tight text-black sm:text-[32px]">{fmtARS(cat.price)}</p>
-                  <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">por {cat.unit}</p>
-                </div>
-              ) : (
-                <p className="text-[15px] font-bold text-gray-400">Precio a consultar</p>
-              )}
-
-              {cat && comprasOnline ? (
-                <AddToCartButton
-                  item={{
-                    productId: cat.id,
-                    slug: cat.slug,
-                    name: cat.name,
-                    price: cat.price,
-                    unit: cat.unit,
-                    image: cat.image,
-                    storeName: cat.storeName,
-                  }}
-                  label="Agregar al carrito"
-                  className="px-5 py-3 text-[15px] font-extrabold"
-                />
-              ) : (
-                <a
-                  href={waLink(p.wa)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-lg bg-yellow px-5 py-3 text-[15px] font-extrabold text-ink transition hover:bg-yellow-dark"
-                >
-                  <MessageCircle className="h-4 w-4" /> Consultar por WhatsApp
-                </a>
-              )}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-              {cat?.slug && (
-                <Link
-                  href={`/productos/${cat.slug}`}
-                  className="inline-flex items-center gap-1 font-semibold text-black underline-offset-4 hover:underline"
-                >
-                  Ver ficha completa <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
-              {!cat && (
-                <Link
-                  href="/productos?cat=herramientas-electricas"
-                  className="inline-flex items-center gap-1 font-semibold text-black underline-offset-4 hover:underline"
-                >
-                  Ver herramientas en el catálogo <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* ——— Ficha técnica (3 números grandes) + flechas ——— */}
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-gray-200 py-5">
-          <dl key={`s-${i}`} className="vid-txt grid flex-1 grid-cols-3 gap-x-4 sm:max-w-2xl sm:gap-x-10" style={dirStyle}>
-            {p.specs.map((s) => (
-              <div key={s.l}>
-                <dd className="text-[22px] font-extrabold leading-none tracking-tight text-black sm:text-[30px]">{s.v}</dd>
-                <dt className="mt-1.5 text-[11px] font-medium uppercase tracking-wide text-gray-400">{s.l}</dt>
+          <div className="relative">
+            <div className="grid items-center gap-x-6 gap-y-5 lg:grid-cols-[1fr_1.02fr]">
+              {/* ——— Bloque A: eyebrow + titular gigante ——— */}
+              <div key={`a-${i}`} className="vid-txt order-1 self-end lg:self-center" style={dirStyle}>
+                <p className="flex items-center gap-2 text-[12px] font-semibold tracking-wide text-[rgba(19,19,19,0.55)] sm:text-[13px]">
+                  <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-yellow ring-2 ring-[rgba(253,214,19,0.35)]" />
+                  {eyebrow}
+                </p>
+                <h1 className="mt-3 text-[clamp(2.6rem,6.2vw,5rem)] font-black leading-[0.9] tracking-[-0.05em] text-black">
+                  <span className="block">{p.titulo}</span>
+                  <span className="block">{p.titulo2}</span>
+                </h1>
               </div>
-            ))}
-          </dl>
 
-          <div className="flex items-center gap-2">
-            <span className="mr-1 text-xs font-semibold tabular-nums text-gray-400">
-              {String(i + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
-            </span>
-            <button
-              type="button"
-              onClick={prev}
-              aria-label="Herramienta anterior"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 text-black transition hover:border-black hover:bg-black hover:text-white"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={next}
-              aria-label="Herramienta siguiente"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-300 text-black transition hover:border-black hover:bg-black hover:text-white"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* ——— Selector de herramientas (tabs) ——— */}
-        <div className="sticky bottom-0 z-20 -mx-4 border-t border-gray-100 bg-white/95 px-4 backdrop-blur-sm sm:mx-0 sm:px-0">
-          <div
-            role="tablist"
-            aria-label="Elegí una herramienta"
-            className="flex gap-1.5 overflow-x-auto py-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {VIDRIERA_PRODUCTOS.map((x, k) => (
-              <button
-                key={x.id}
-                role="tab"
-                type="button"
-                aria-selected={k === i}
-                data-vid-tab={x.id}
-                onClick={() => go(k, k > i ? 1 : -1)}
-                className={
-                  k === i
-                    ? "shrink-0 snap-start rounded-full bg-black px-4 py-2 text-[13px] font-bold text-white transition"
-                    : "shrink-0 snap-start rounded-full px-4 py-2 text-[13px] font-semibold text-gray-500 transition hover:bg-gray-100 hover:text-black"
-                }
+              {/* ——— Bloque B: producto fotorrealista, recortado sin fondo ——— */}
+              <div
+                className="vid-img order-2 row-span-2 select-none lg:col-start-2 lg:row-start-1"
+                style={dirStyle}
+                onPointerDown={onDown}
+                onPointerUp={onUp}
+                role="group"
+                aria-label="Producto (deslizá para cambiar)"
               >
-                {x.corto}
-              </button>
-            ))}
+                <div className="relative mx-auto flex aspect-square w-full max-w-[min(500px,76vw)] items-center justify-center touch-pan-y">
+                  {/* resplandor blanco: el producto flota sobre el amarillo */}
+                  <span
+                    aria-hidden
+                    className="absolute inset-[13%] rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.72),rgba(255,255,255,0.34)_58%,rgba(255,255,255,0)_82%)]"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={p.img}
+                    alt={p.alt}
+                    draggable={false}
+                    className="relative z-10 h-full w-full object-contain"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+
+              {/* ——— Bloque C: descripción + precio + botones ——— */}
+              <div key={`c-${i}`} className="vid-txt order-3 self-start lg:col-start-1" style={dirStyle}>
+                <p className="max-w-md text-[15px] leading-relaxed text-[rgba(19,19,19,0.6)]">{p.desc}</p>
+
+                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+                  {cat ? (
+                    <div className="leading-none">
+                      <p className="text-[28px] font-extrabold tracking-tight text-black sm:text-[32px]">{fmtARS(cat.price)}</p>
+                      <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-[rgba(19,19,19,0.45)]">por {cat.unit}</p>
+                    </div>
+                  ) : (
+                    <p className="text-[15px] font-bold text-[rgba(19,19,19,0.5)]">Precio a consultar</p>
+                  )}
+
+                  {cat && comprasOnline ? (
+                    <AddToCartButton
+                      item={{
+                        productId: cat.id,
+                        slug: cat.slug,
+                        name: cat.name,
+                        price: cat.price,
+                        unit: cat.unit,
+                        image: cat.image,
+                        storeName: cat.storeName,
+                      }}
+                      label="Agregar al carrito"
+                      className="px-5 py-3 text-[15px] font-extrabold"
+                    />
+                  ) : (
+                    <a
+                      href={waLink(p.wa)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-lg bg-yellow px-5 py-3 text-[15px] font-extrabold text-ink transition hover:bg-yellow-dark"
+                    >
+                      <MessageCircle className="h-4 w-4" /> Consultar por WhatsApp
+                    </a>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                  {cat?.slug && (
+                    <Link
+                      href={`/productos/${cat.slug}`}
+                      className="inline-flex items-center gap-1 font-semibold text-black underline-offset-4 hover:underline"
+                    >
+                      Ver ficha completa <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                  {!cat && (
+                    <Link
+                      href="/productos?cat=herramientas-electricas"
+                      className="inline-flex items-center gap-1 font-semibold text-black underline-offset-4 hover:underline"
+                    >
+                      Ver herramientas en el catálogo <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ——— Ficha técnica (3 números grandes) + contador y flechas ——— */}
+            <div className="mt-6 flex flex-col gap-y-5 border-t border-[rgba(19,19,19,0.1)] pt-5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+              <dl key={`s-${i}`} className="vid-txt grid flex-1 grid-cols-[repeat(3,minmax(0,1fr))] gap-x-3 sm:max-w-2xl sm:gap-x-10" style={dirStyle}>
+                {p.specs.map((s) => (
+                  <div key={s.l}>
+                    <dd className="text-[19px] font-extrabold leading-none tracking-tight text-black sm:text-[30px]">{s.v}</dd>
+                    <dt className="mt-1.5 text-[10px] font-medium uppercase tracking-wide text-[rgba(19,19,19,0.45)] sm:text-[11px]">{s.l}</dt>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="flex items-center gap-2 self-end">
+                <span className="mr-1 text-xs font-semibold tabular-nums text-[rgba(19,19,19,0.45)]">
+                  {String(i + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
+                </span>
+                <button
+                  type="button"
+                  onClick={prev}
+                  aria-label="Herramienta anterior"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[rgba(19,19,19,0.18)] bg-white/40 text-black transition hover:border-black hover:bg-black hover:text-white"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={next}
+                  aria-label="Herramienta siguiente"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[rgba(19,19,19,0.18)] bg-white/40 text-black transition hover:border-black hover:bg-black hover:text-white"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* ——— Selector de herramientas (tabs centradas, con subrayado) ——— */}
+            <div className="mt-5 border-t border-[rgba(19,19,19,0.08)]">
+              <div className="flex overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div role="tablist" aria-label="Elegí una herramienta" className="mx-auto flex flex-wrap justify-center gap-x-0.5 sm:min-w-max sm:flex-nowrap sm:gap-x-2">
+                  {VIDRIERA_PRODUCTOS.map((x, k) => (
+                    <button
+                      key={x.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={k === i}
+                      data-vid-tab={x.id}
+                      onClick={() => go(k, k > i ? 1 : -1)}
+                      className={
+                        k === i
+                          ? "border-b-2 border-black px-2.5 py-3.5 text-[12px] font-bold text-black transition sm:shrink-0 sm:px-4 sm:py-4 sm:text-sm"
+                          : "border-b-2 border-transparent px-2.5 py-3.5 text-[12px] font-semibold text-[rgba(19,19,19,0.5)] transition hover:text-black sm:shrink-0 sm:px-4 sm:py-4 sm:text-sm"
+                      }
+                    >
+                      {x.corto}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Nota al pie */}
-        <p className="pb-3 text-[11px] leading-snug text-gray-400">
+        <p className="pb-1 pt-3 text-[11px] leading-snug text-[rgba(19,19,19,0.4)]">
           Imágenes y fichas ilustrativas. Consultá modelos y precios reales en el catálogo o por WhatsApp.
           {totalProductos > 0 && <> · +{new Intl.NumberFormat("es-AR").format(totalProductos)} productos en catálogo.</>}
         </p>
