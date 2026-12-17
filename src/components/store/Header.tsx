@@ -69,6 +69,7 @@ export default function Header({
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageLabels, setImageLabels] = useState<string[]>([]);
   const [imageMode, setImageMode] = useState(false);
+  const [compacto, setCompacto] = useState(false);
   const userRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const mobileSearchRef = useRef<HTMLDivElement>(null);
@@ -76,6 +77,24 @@ export default function Header({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const mobileImageInputRef = useRef<HTMLInputElement>(null);
+
+  // Al bajar, el encabezado se achica y queda SOLO la barra de búsqueda a la vista.
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        setCompacto(window.scrollY > 320);
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, []);
 
   useEffect(() => {
     const update = () => setCartItems(readCart());
@@ -412,9 +431,15 @@ export default function Header({
   }
 
   return (
-    <header className="sticky top-0 z-50 bg-white shadow-sm">
-      {/* Top strip */}
-      <div className="bg-navy text-white">
+    <header
+      className={`sticky top-0 z-50 bg-white transition-shadow duration-300 ${compacto ? "shadow-[0_10px_30px_rgba(0,0,0,.14)]" : "shadow-sm"}`}
+      data-compacto={compacto ? "si" : "no"}
+    >
+      {/* Top strip (se pliega al scrollear) */}
+      <div
+        className="overflow-hidden bg-navy text-white transition-[max-height,opacity] duration-400 ease-out"
+        style={{ maxHeight: compacto ? 0 : 40, opacity: compacto ? 0 : 1 }}
+      >
         <div className="container-x flex h-9 items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-4">
             <span className="hidden items-center gap-1.5 sm:flex">
@@ -441,7 +466,10 @@ export default function Header({
       </div>
 
       {/* Main bar */}
-      <div className="container-x flex h-[76px] items-center gap-4">
+      <div
+        className="container-x flex items-center gap-4 transition-[height] duration-300 ease-out"
+        style={{ height: compacto ? 58 : 76 }}
+      >
         <button
           className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
           onClick={() => setOpenMobile((v) => !v)}
@@ -452,7 +480,12 @@ export default function Header({
 
         <Link href="/" className="flex shrink-0 items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/img/brand/dadi-logo.png" alt="DA-DI Ferretería" className="h-[46px] w-auto" />
+          <img
+            src="/img/brand/dadi-logo.png"
+            alt="DA-DI Ferretería"
+            className="w-auto transition-[height] duration-300"
+            style={{ height: compacto ? 34 : 46 }}
+          />
         </Link>
 
         <div className="relative hidden flex-1 md:block" ref={searchRef}>
@@ -617,8 +650,11 @@ export default function Header({
         </form>
       </div>
 
-      {/* Category nav (desktop) */}
-      <nav className="hidden border-t border-gray-100 bg-white lg:block">
+      {/* Category nav (desktop, se pliega al scrollear) */}
+      <nav
+        className="hidden overflow-hidden border-t border-gray-100 bg-white transition-[max-height,opacity] duration-400 ease-out lg:block"
+        style={{ maxHeight: compacto ? 0 : 48, opacity: compacto ? 0 : 1 }}
+      >
         <div className="container-x flex h-12 items-center gap-1 text-[13.5px] font-medium text-gray-700">
           <Link href="/" className="rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber">
             Inicio

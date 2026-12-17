@@ -196,15 +196,17 @@ export default function CustomerFicha({
             <button onClick={onClose} className="ml-2 rounded border border-gray-300 px-2 py-1 text-xs">Volver al listado</button>
           </div>
         ) : (
-          <div className="animate-pulse px-3 py-3 sm:px-4">
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="h-8 w-28 shrink-0 rounded-lg bg-gray-200/70" />
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-[15px] border border-black/5 bg-[#fdfcf9] px-1.5 py-[6px]">
-                <div className="h-[30px] w-[90px] shrink-0 rounded-[9px] bg-gray-200/70" />
-                <div className="h-[30px] w-[70px] shrink-0 rounded-[9px] bg-gray-200/50" />
-                <div className="h-[30px] w-[70px] shrink-0 rounded-[9px] bg-gray-200/50" />
-                <div className="h-[30px] w-[110px] shrink-0 rounded-[9px] bg-gray-200/50" />
-              </div>
+          <div className="animate-pulse px-4 py-4 sm:px-5">
+            <div className="flex items-center gap-3">
+              <div className="h-7 w-24 rounded-lg bg-gray-200/70" />
+              <div className="h-4 w-48 rounded bg-gray-200/70" />
+              <div className="ml-auto h-8 w-8 rounded-full bg-gray-200/70" />
+            </div>
+            <div className="mx-auto mt-3 flex w-max max-w-full gap-1.5 rounded-[15px] border border-black/5 bg-[#fdfcf9] px-1.5 py-[6px]">
+              <div className="h-[30px] w-[90px] rounded-[9px] bg-gray-200/70" />
+              <div className="h-[30px] w-[70px] rounded-[9px] bg-gray-200/50" />
+              <div className="h-[30px] w-[70px] rounded-[9px] bg-gray-200/50" />
+              <div className="h-[30px] w-[110px] rounded-[9px] bg-gray-200/50" />
             </div>
             <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
               <div className="h-4 w-1/3 rounded bg-gray-200/60" />
@@ -416,43 +418,75 @@ export default function CustomerFicha({
 
   return (
     <div className={`card overflow-visible ${closing ? "ficha-leave" : "ficha-enter"}`} data-testid="ficha" id="ficha-cliente">
-      {/* v42.5: navegación de la ficha en una sola fila; se quita el resumen duplicado del cliente. */}
-      <div className="ficha-enter-soft flex min-w-0 items-center gap-2 rounded-t-xl bg-gradient-to-b from-[#fbfaf8] to-white px-3 py-2.5 sm:px-4">
-        <button
-          type="button"
-          onClick={closeFicha}
-          data-testid="ficha-close"
-          title="Volver al listado de clientes"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 transition hover:border-amber hover:text-amber"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Volver al listado
-        </button>
-
-        <div className="min-w-0 flex-1 overflow-x-auto pb-1 thin-scroll">
-          <div
-            data-testid="ficha-dock"
-            role="tablist"
-            aria-label="Secciones de la ficha"
-            className="dock-bar mx-auto flex w-max min-w-full items-center justify-between gap-[4px] rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-[6px]"
-            style={{ boxShadow: "0 6px 16px -10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.85)" }}
+      {/* v33: cabecera en dos filas — arriba: Volver + nombre + X para cerrar;
+          abajo: el DOCK con las pestañas, SIEMPRE centrado en la tarjeta. */}
+      <div className="ficha-enter-soft rounded-t-xl bg-gradient-to-b from-[#fbfaf8] to-white px-3 pb-3 pt-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3">
+          <button
+            type="button"
+            onClick={closeFicha}
+            data-testid="ficha-close"
+            title="Volver al listado de clientes"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 transition hover:border-amber hover:text-amber"
           >
-            {PANELS.map((p) => (
-              <DockItem
-                key={p.key}
-                label={p.label}
-                short={p.short}
-                icon={p.icon}
-                tile={p.tile}
-                badge={p.badge}
-                badgeTone={p.badgeTone}
-                active={panel === p.key}
-                hovered={hoverTab === p.key}
-                onHover={setHoverTab}
-                onPick={() => go(p.key)}
-              />
-            ))}
+            <ArrowLeft className="h-3.5 w-3.5" /> Volver al listado
+          </button>
+          <div className="min-w-0 flex-1 basis-[96px]">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h3 className="truncate text-base font-extrabold leading-tight text-gray-900" data-testid="ficha-title">{customer.name}</h3>
+              {customer.cuit && (
+                <span className="hidden shrink-0 rounded-full bg-gray-100 px-2 py-[3px] text-[10.5px] font-bold leading-none text-gray-600 sm:inline-block">CUIT {customer.cuit}</span>
+              )}
+              {ivaLabel && (
+                <span className="hidden shrink-0 rounded-full bg-gray-100 px-2 py-[3px] text-[10.5px] font-bold leading-none text-gray-600 md:inline-block">{ivaLabel}</span>
+              )}
+            </div>
+            <p className="truncate text-[11.5px] font-semibold text-gray-400">
+              {customer.email} · Cliente desde {fmtDate(customer.created_at)}
+            </p>
+          </div>
+          {/* v33: botón X para cerrar la ficha (misma animación de salida que la de entrada, al revés) */}
+          <button
+            type="button"
+            onClick={closeFicha}
+            data-testid="ficha-x"
+            aria-label="Cerrar la ficha del cliente"
+            title="Cerrar la ficha"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-300 bg-white text-gray-500 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* v33: pestañas con NOMBRE (v32), ahora CENTRADAS en su propia fila */}
+        <div className="mt-2.5 flex w-full min-w-0 justify-center">
+          <div className="min-w-0 max-w-full overflow-x-auto pb-1 thin-scroll">
+            <div
+              data-testid="ficha-dock"
+              role="tablist"
+              aria-label="Secciones de la ficha"
+              className="dock-bar mx-auto flex w-max max-w-full items-center gap-[4px] rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-[6px] sm:flex-wrap sm:justify-center"
+              style={{ boxShadow: "0 6px 16px -10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.85)" }}
+            >
+              {PANELS.map((p) => (
+                <DockItem
+                  key={p.key}
+                  label={p.label}
+                  short={p.short}
+                  icon={p.icon}
+                  tile={p.tile}
+                  badge={p.badge}
+                  badgeTone={p.badgeTone}
+                  active={panel === p.key}
+                  hovered={hoverTab === p.key}
+                  onHover={setHoverTab}
+                  onPick={() => go(p.key)}
+                />
+              ))}
+            </div>
           </div>
         </div>
+
       </div>
 
       {/* panel activo (o el comprobante / pedido abierto adentro) */}

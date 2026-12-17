@@ -10,7 +10,6 @@ import {
   Users,
   Contact,
   ReceiptText,
-  WalletCards,
   SlidersHorizontal,
   ExternalLink,
   LogOut,
@@ -39,7 +38,6 @@ const NAV: NavItem[] = [
   { href: "/admin/orders", label: "Pedidos", icon: ShoppingCart, perm: "pedidos" },
   { href: "/admin/clientes", label: "Clientes", icon: Contact, perm: "clientes" },
   { href: "/admin/facturacion", label: "Facturación", icon: ReceiptText, perm: "facturacion" },
-  { href: "/admin/gastos", label: "Rendición de gastos", icon: WalletCards, perm: "gastos" },
   { href: "/admin/customers", label: "Equipo", icon: Users, ownerOnly: true },
   { href: "/admin/control", label: "Super Admin", icon: SlidersHorizontal, ownerOnly: true },
 ];

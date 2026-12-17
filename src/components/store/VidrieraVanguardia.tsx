@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Minus, Plus, ShoppingBag, Star, Truck, MapPin, Clock } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, ShoppingBag, Star, Truck, MapPin, Clock } from "lucide-react";
 import { fmtARS, fmtNumber } from "@/lib/format";
 import AddToCartButton from "./AddToCartButton";
 import { fotoProducto } from "./vidriera-data";
@@ -69,6 +69,14 @@ const CSS = `
 @keyframes vv-spin { to { transform: rotate(360deg) } }
 @keyframes vv-float { 0%,100% { transform: translateY(0) rotate(-1deg) } 50% { transform: translateY(-14px) rotate(1deg) } }
 @keyframes vv-blink { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+@keyframes vv-trace { 0% { stroke-dashoffset: var(--len, 1200) } 55%, 100% { stroke-dashoffset: 0 } }
+@keyframes vv-scan { 0% { transform: translateY(-8%) } 100% { transform: translateY(108%) } }
+@keyframes vv-fadein { 0%, 100% { opacity: .25 } 50% { opacity: .9 } }
+.vv-trace { stroke-dasharray: var(--len, 1200); animation: vv-trace 9s cubic-bezier(.4,.1,.2,1) infinite; }
+.vv-trace--b { animation-duration: 13s; animation-delay: 1.2s; }
+.vv-trace--c { animation-duration: 16s; animation-delay: 2.6s; }
+.vv-scan { animation: vv-scan 20s linear infinite; }
+.vv-fadein { animation: vv-fadein 7s ease-in-out infinite; }
 .vv-marquee { display:flex; width:max-content; animation: vv-marquee 32s linear infinite; }
 .vv-marquee--slow { animation-duration: 55s; }
 .vv-marquee--rev { animation: vv-marquee-rev 44s linear infinite; }
@@ -81,7 +89,8 @@ const CSS = `
 .vv-line::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .35s ease; }
 .vv-line:hover::after { transform: scaleX(1); }
 @media (prefers-reduced-motion: reduce) {
-  .vv-marquee, .vv-marquee--rev, .vv-spin, .vv-float, .vv-blink { animation: none !important; }
+  .vv-marquee, .vv-marquee--rev, .vv-spin, .vv-float, .vv-blink, .vv-trace, .vv-scan, .vv-fadein { animation: none !important; }
+  .vv-trace { stroke-dashoffset: 0 !important; }
   [data-reveal] { opacity: 1; transform: none; }
 }
 `;
@@ -132,83 +141,216 @@ function Marquesa({ items, reverse = false, slow = false, className = "" }: { it
   );
 }
 
+
+/* ---------------------------- plano de fondo ---------------------------- */
+
+/**
+ * Plano técnico translúcido: se dibuja solo por detrás del hero, como si
+ * alguien estuviera midiendo el local. Opacidad muy baja para no ensuciar
+ * la lectura del titular.
+ */
+function Plano() {
+  const cotas = [
+    { x1: 96, x2: 566, y: 96, l: "470" },
+    { x1: 700, x2: 1340, y: 66, l: "640" },
+    { x1: 96, x2: 566, y: 692, l: "470" },
+  ];
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 opacity-[0.09]">
+        <svg viewBox="0 0 1440 780" preserveAspectRatio="xMidYMid slice" className="h-full w-full" fill="none" stroke={BONE} strokeWidth="1">
+          {/* muros del local */}
+          <g className="vv-trace" style={{ ["--len" as string]: 2400 }}>
+            <rect x="96" y="150" width="470" height="470" />
+            <rect x="700" y="120" width="640" height="560" />
+            <path d="M566 150 h134 M566 620 h134" />
+            <path d="M760 120 v-38 h180 v38" />
+          </g>
+
+          {/* cotas horizontales con numero */}
+          <g className="vv-trace vv-trace--b" style={{ ["--len" as string]: 1700 }} strokeWidth="0.9">
+            {cotas.map((c, i) => (
+              <g key={i}>
+                <path d={`M${c.x1} ${c.y} h${c.x2 - c.x1}`} />
+                <path d={`M${c.x1} ${c.y - 8} v16 M${c.x2} ${c.y - 8} v16`} />
+                <path d={`M${c.x1 + 6} ${c.y - 4} l-6 4 l6 4 M${c.x2 - 6} ${c.y - 4} l6 4 l-6 4`} strokeWidth="0.7" />
+              </g>
+            ))}
+          </g>
+
+          {/* cotas verticales */}
+          <g className="vv-trace vv-trace--c" style={{ ["--len" as string]: 1400 }} strokeWidth="0.9">
+            <path d="M40 150 v470 M32 150 h16 M32 620 h16" />
+            <path d="M648 120 v560 M640 120 h16 M640 680 h16" />
+          </g>
+
+          {/* círculo de eje y radios */}
+          <g className="vv-trace vv-trace--b" style={{ ["--len" as string]: 820 }} strokeWidth="0.8" opacity="0.9">
+            <circle cx="1010" cy="400" r="150" />
+            <circle cx="1010" cy="400" r="26" />
+            <path d="M860 400 h300 M1010 250 v300" strokeDasharray="3 5" />
+          </g>
+
+          {/* cruces de eje y regla inferior */}
+          <g opacity="0.9">
+            <path d="M1010 382 v36 M992 400 h36" strokeWidth="1.2" />
+            <path d="M340 385 v30 M325 400 h30" strokeWidth="1.2" />
+            <path d="M60 740 h1320" strokeWidth="0.6" opacity="0.6" />
+            {Array.from({ length: 46 }).map((_, i) => (
+              <line key={`t${i}`} x1={60 + i * 29} y1="740" x2={60 + i * 29} y2={i % 5 === 0 ? 754 : 747} strokeWidth="0.7" />
+            ))}
+          </g>
+
+          {/* numeros de cota */}
+          <g fill={BONE} stroke="none" fontSize="9" fontFamily="ui-monospace, monospace" letterSpacing="1.5" opacity="0.85">
+            <text x="300" y="88">470</text>
+            <text x="990" y="58">640</text>
+            <text x="300" y="684">470</text>
+            <text x="18" y="390" transform="rotate(-90 18 390)">470</text>
+            <text x="660" y="404" transform="rotate(-90 660 404)">560</text>
+            <text x="60" y="768" fontSize="8" opacity="0.7">0</text>
+            <text x="380" y="768" fontSize="8" opacity="0.7">100</text>
+            <text x="700" y="768" fontSize="8" opacity="0.7">200</text>
+            <text x="1020" y="768" fontSize="8" opacity="0.7">300 cm</text>
+            <text x="1010" y="404" fontSize="8" textAnchor="middle" opacity="0.7">Ø150</text>
+          </g>
+        </svg>
+      </div>
+
+      {/* barrido tenue */}
+      <div className="vv-scan absolute inset-x-0 top-0 h-[26%]" style={{ background: `linear-gradient(to bottom, transparent, ${BONE}0d, transparent)` }} />
+    </div>
+  );
+}
+
 /* ------------------------------- máquina ------------------------------- */
 
-function Spotlight({ m, comprasOnline }: { m: MaquinaV; comprasOnline: boolean }) {
-  const [qty, setQty] = useState(1);
+function Spotlight({
+  m,
+  maquinas,
+  sel,
+  onSel,
+}: {
+  m: MaquinaV;
+  maquinas: MaquinaV[];
+  sel: number;
+  onSel: (i: number) => void;
+}) {
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  const go = (dir: number) => onSel((sel + dir + maquinas.length) % maquinas.length);
+
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    drag.current = { x: e.clientX, y: e.clientY };
+    setDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    setDx(Math.max(-80, Math.min(80, e.clientX - drag.current.x)));
+  };
+  const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const from = drag.current;
+    drag.current = null;
+    setDragging(false);
+    setDx(0);
+    if (!from) return;
+    const d = e.clientX - from.x;
+    if (Math.abs(d) > 40) go(d < 0 ? 1 : -1);
+  };
+
+  // elegís la máquina y te lleva a los productos del mismo rubro
+  const similares = "/productos?cat=herramientas-electricas";
+
   return (
-    <div className="relative">
-      {/* aro girando + disco */}
-      <div className="relative mx-auto aspect-square w-full max-w-[320px]">
+    <div>
+      {/* ---------- disco: se puede arrastrar para pasar a la siguiente ---------- */}
+      <div
+        role="group"
+        aria-roledescription="carrusel"
+        aria-label="Máquinas destacadas: arrastrá para cambiar"
+        className="relative mx-auto aspect-square w-full max-w-[300px] cursor-grab touch-pan-y select-none active:cursor-grabbing"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={() => { drag.current = null; setDragging(false); setDx(0); }}
+      >
         <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 50% 45%, ${YELLOW}22 0%, ${YELLOW}0 62%)` }} />
         <div className="vv-spin absolute inset-[3%] rounded-full border border-dashed" style={{ borderColor: `${YELLOW}55` }} />
         <div className="absolute inset-[9%] rounded-full" style={{ background: `linear-gradient(160deg, ${YELLOW} 0%, #E9C300 100%)` }} />
         <div className="absolute inset-[9%] rounded-full opacity-25 vv-noise" />
-        <img
-          src={m.img}
-          alt={m.alt}
-          className="vv-float absolute left-1/2 top-1/2 w-[78%] -translate-x-1/2 -translate-y-1/2 object-contain drop-shadow-[0_30px_50px_rgba(0,0,0,.35)]"
-        />
+
+        <div className="vv-float absolute left-1/2 top-1/2 w-[80%] -translate-x-1/2 -translate-y-1/2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={m.img}
+            alt={m.alt}
+            draggable={false}
+            className="w-full object-contain drop-shadow-[0_30px_50px_rgba(0,0,0,.35)]"
+            style={{
+              transform: `translateX(${dx}px) rotate(${dx * 0.03}deg)`,
+              transition: dragging ? "none" : "transform .45s cubic-bezier(.2,.7,.2,1)",
+            }}
+          />
+        </div>
+
+        {/* flechas discretas para desktop */}
+        <button
+          type="button"
+          aria-label="Máquina anterior"
+          onClick={() => go(-1)}
+          className="absolute left-0 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border transition hover:bg-white/10 sm:flex"
+          style={{ borderColor: `${BONE}26`, color: `${BONE}aa` }}
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          aria-label="Máquina siguiente"
+          onClick={() => go(1)}
+          className="absolute right-0 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border transition hover:bg-white/10 sm:flex"
+          style={{ borderColor: `${BONE}26`, color: `${BONE}aa` }}
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
       </div>
 
-      {/* precio, debajo del disco */}
-      <div className="mt-3 flex items-baseline justify-center gap-2 whitespace-nowrap">
-        {m.hit ? (
-          <>
-            <span className="text-[clamp(1.7rem,2.6vw,2.3rem)] font-black leading-none tracking-[-0.04em]" style={{ color: YELLOW }}>
-              {fmtARS(m.hit.price)}
-            </span>
-            <span className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: `${BONE}80` }}>
-              / {m.hit.unit}
-            </span>
-          </>
-        ) : (
-          <span className="rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em]" style={{ borderColor: `${BONE}33`, color: BONE }}>
-            Consultar precio
-          </span>
-        )}
+      {/* ---------- selector: justo debajo del disco ---------- */}
+      <div className="mt-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mx-auto flex w-max gap-1">
+        {maquinas.map((mm, i) => (
+          <button
+            key={mm.id}
+            type="button"
+            onClick={() => onSel(i)}
+            aria-pressed={i === sel}
+            className="shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] transition"
+            style={
+              i === sel
+                ? { background: YELLOW, borderColor: YELLOW, color: INK }
+                : { borderColor: `${BONE}26`, color: `${BONE}aa` }
+            }
+          >
+            {mm.corto}
+          </button>
+        ))}
+        </div>
       </div>
+      <p className="mt-1.5 text-center text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `${BONE}55` }}>
+        Arrastrá la foto o tocá un nombre
+      </p>
 
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-        {m.hit ? (
-          comprasOnline ? (
-            <>
-              <div className="flex items-center rounded-full border" style={{ borderColor: `${BONE}33` }}>
-                <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Restar uno" className="flex h-11 w-10 items-center justify-center rounded-l-full transition hover:bg-white/10" style={{ color: BONE }}>
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span className="min-w-7 text-center text-[14px] font-black" style={{ color: BONE }}>{qty}</span>
-                <button type="button" onClick={() => setQty((q) => q + 1)} aria-label="Sumar uno" className="flex h-11 w-10 items-center justify-center rounded-r-full transition hover:bg-white/10" style={{ color: BONE }}>
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <AddToCartButton
-                qty={qty}
-                label={qty > 1 ? `Sumar ${qty}` : "Sumar al carrito"}
-                className="!h-11 !rounded-full !bg-[#FDD613] !px-5 !text-[13px] !font-black !uppercase !tracking-[0.08em] !text-[#0B0B0A] hover:!bg-[#e6b800]"
-                item={{
-                  productId: m.hit.id,
-                  slug: m.hit.slug,
-                  name: m.hit.name,
-                  price: m.hit.price,
-                  unit: m.hit.unit,
-                  image: m.hit.image,
-                  storeName: m.hit.store_name,
-                }}
-              />
-            </>
-          ) : (
-            <Link href={`/productos/${m.hit.slug}`} className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-[13px] font-black uppercase tracking-[0.08em]" style={{ background: YELLOW, color: INK }}>
-              Ver ficha <ArrowUpRight className="h-4 w-4" />
-            </Link>
-          )
-        ) : (
-          <a href={`https://wa.me/5493583404907?text=${encodeURIComponent(m.wa)}`} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-[13px] font-black uppercase tracking-[0.08em]" style={{ background: YELLOW, color: INK }}>
-            Consultar <ArrowUpRight className="h-4 w-4" />
-          </a>
-        )}
-        <Link href={m.hit ? `/productos/${m.hit.slug}` : "/productos"} className="inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[12px] font-bold uppercase tracking-[0.14em] transition hover:bg-white/10" style={{ borderColor: `${BONE}33`, color: BONE }}>
-          Ver ficha completa <ArrowRight className="h-3.5 w-3.5" />
+      {/* ---------- un solo botón: ver los productos de ese rubro ---------- */}
+      <div className="mt-3 flex justify-center">
+        <Link
+          href={similares}
+          className="group inline-flex h-11 items-center gap-2 rounded-full px-5 text-[11.5px] font-black uppercase tracking-[0.1em] transition hover:brightness-110"
+          style={{ background: YELLOW, color: INK }}
+        >
+          Ver productos similares
+          <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
         </Link>
       </div>
     </div>
@@ -251,6 +393,7 @@ export default function VidrieraVanguardia({
       {/* ------------------------------- HERO ------------------------------- */}
       <section className="relative">
         {/* hairline grid de fondo */}
+        <Plano />
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.16]">
           <div className="mx-auto flex h-full max-w-[1440px] justify-between px-4 sm:px-6">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -277,12 +420,12 @@ export default function VidrieraVanguardia({
 
           <div className="grid gap-8 pt-7 lg:grid-cols-12 lg:gap-6 lg:pt-9">
             {/* ---------- titular ---------- */}
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <p className="text-[11px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}80` }}>
                 Ferretería &amp; materiales — desde el mostrador de siempre
               </p>
 
-              <h1 className="mt-4 text-[clamp(2.7rem,7.4vw,6.4rem)] font-black uppercase leading-[0.84] tracking-[-0.055em]">
+              <h1 className="mt-4 text-[clamp(2.6rem,6.6vw,5.9rem)] font-black uppercase leading-[0.84] tracking-[-0.055em]">
                 <span className="block">Todo</span>
                 <span className="block">empieza</span>
                 <span className="block">
@@ -293,47 +436,30 @@ export default function VidrieraVanguardia({
                 </span>
               </h1>
 
-              <p className="mt-6 max-w-[46ch] text-[15px] leading-relaxed" style={{ color: `${BONE}cc` }}>
+              <p className="mt-5 max-w-[46ch] text-[14.5px] leading-relaxed" style={{ color: `${BONE}cc` }}>
                 {fmtNumber(totalProductos)} productos con precio final y stock de verdad: corralón, pintura, herramientas, electricidad y todo para el campo.
                 Sin vueltas, sin cuentas raras.
               </p>
 
-              {/* buscador protagonista */}
-              <form action="/productos" role="search" className="mt-7">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="relative flex-1">
-                    <input
-                      name="q"
-                      type="search"
-                      placeholder="¿Qué vas a hacer hoy?  “pintar un cuarto”, “hacer una vereda”…"
-                      aria-label="Buscar por lo que querés hacer"
-                      className="h-14 w-full rounded-full border bg-transparent pl-6 pr-4 text-[14px] outline-none transition placeholder:text-[13px] focus:border-[#FDD613]"
-                      style={{ borderColor: `${BONE}33`, color: BONE }}
-                    />
-                  </div>
-                  <button type="submit" className="inline-flex h-14 items-center justify-center gap-2 rounded-full px-7 text-[12.5px] font-black uppercase tracking-[0.14em] transition hover:brightness-110" style={{ background: YELLOW, color: INK }}>
-                    Buscar <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {[
-                    { l: "Pintar un cuarto", q: "pintura" },
-                    { l: "Hacer una vereda", q: "cemento" },
-                    { l: "Colgar una repisa", q: "tornillo" },
-                    { l: "Levantar un tabique", q: "ladrillo" },
-                    { l: "Arreglar una pérdida", q: "plomería" },
-                  ].map((c) => (
-                    <Link
-                      key={c.l}
-                      href={`/productos?q=${encodeURIComponent(c.q)}`}
-                      className="rounded-full border px-3 py-1.5 text-[11px] font-semibold transition hover:border-[#FDD613] hover:text-[#FDD613]"
-                      style={{ borderColor: `${BONE}26`, color: `${BONE}bb` }}
-                    >
-                      {c.l}
-                    </Link>
-                  ))}
-                </div>
-              </form>
+              {/* atajos de intención (el buscador vive solo en el encabezado) */}
+              <div className="mt-6 -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:px-0">
+                {[
+                  { l: "Pintar un cuarto", q: "pintura" },
+                  { l: "Hacer una vereda", q: "cemento" },
+                  { l: "Colgar una repisa", q: "tornillo" },
+                  { l: "Levantar un tabique", q: "ladrillo" },
+                  { l: "Arreglar una pérdida", q: "plomería" },
+                ].map((c) => (
+                  <Link
+                    key={c.l}
+                    href={`/productos?q=${encodeURIComponent(c.q)}`}
+                    className="shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] font-semibold transition hover:border-[#FDD613] hover:text-[#FDD613]"
+                    style={{ borderColor: `${BONE}26`, color: `${BONE}bb` }}
+                  >
+                    {c.l}
+                  </Link>
+                ))}
+              </div>
 
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-[10.5px] font-bold uppercase tracking-[0.2em]" style={{ color: `${BONE}70` }}>
                 <span className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" /> Envíos a la zona</span>
@@ -343,7 +469,7 @@ export default function VidrieraVanguardia({
             </div>
 
             {/* ---------- spotlight de máquina ---------- */}
-            <div className="relative overflow-hidden lg:col-span-5">
+            <div className="relative min-w-0 lg:col-span-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-[10.5px] font-bold uppercase tracking-[0.28em]" style={{ color: `${BONE}70` }}>
@@ -359,53 +485,25 @@ export default function VidrieraVanguardia({
               </div>
 
               <div className="mx-auto mt-2 max-w-[380px]">
-                <Spotlight m={m} comprasOnline={comprasOnline} />
+                <Spotlight m={m} maquinas={maquinas} sel={sel} onSel={setSel} />
               </div>
 
-              <p className="mx-auto mt-3 max-w-[38ch] text-center text-[12.5px] leading-snug" style={{ color: `${BONE}99` }}>
+              <p className="mx-auto mt-3 max-w-[40ch] text-center text-[12px] leading-snug" style={{ color: `${BONE}99` }}>
                 {m.desc}
               </p>
 
               {/* specs */}
-              <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: `${BONE}1f` }}>
-                {m.specs.map((s) => (
-                  <div key={s.l} className="text-center">
-                    <p className="text-[15px] font-black leading-none" style={{ color: BONE }}>{s.v}</p>
-                    <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em]" style={{ color: `${BONE}66` }}>{s.l}</p>
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: `${BONE}1f` }}>
+                {m.specs.map((sp) => (
+                  <div key={sp.l} className="text-center">
+                    <p className="text-[15px] font-black leading-none" style={{ color: BONE }}>{sp.v}</p>
+                    <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em]" style={{ color: `${BONE}66` }}>{sp.l}</p>
                   </div>
                 ))}
               </div>
             </div>
           </div>
 
-          {/* ---------- selector de máquinas ---------- */}
-          <div className="mt-9 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <div className="flex min-w-max gap-1.5">
-              {maquinas.map((mm, i) => (
-                <button
-                  key={mm.id}
-                  type="button"
-                  onClick={() => setSel(i)}
-                  aria-pressed={i === sel}
-                  className="rounded-full border px-4 py-2 text-[11.5px] font-bold uppercase tracking-[0.12em] transition"
-                  style={
-                    i === sel
-                      ? { background: YELLOW, borderColor: YELLOW, color: INK }
-                      : { borderColor: `${BONE}26`, color: `${BONE}aa` }
-                  }
-                >
-                  {mm.corto}
-                </button>
-              ))}
-              <Link
-                href="/productos?cat=herramientas-electricas"
-                className="ml-2 inline-flex items-center gap-1.5 px-2 py-2 text-[11.5px] font-bold uppercase tracking-[0.12em] underline decoration-1 underline-offset-4"
-                style={{ color: YELLOW }}
-              >
-                Todas las herramientas <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -429,21 +527,21 @@ export default function VidrieraVanguardia({
       </section>
 
       {/* ------------------- CUADRADITOS DE PRODUCTOS ------------------- */}
-      <section className="relative border-t" style={{ borderColor: `${BONE}1f`, background: "#0F0F0D" }}>
+      <section className="relative border-t" style={{ borderColor: "#E6E2D8", background: "#FFFFFF" }}>
         <div className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div data-reveal>
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}70` }}>
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.3em]" style={{ color: `${INK}80` }}>
                 Para arrancar hoy
               </p>
-              <h2 className="mt-2 text-[clamp(1.9rem,4.4vw,3.4rem)] font-black uppercase leading-[0.9] tracking-[-0.04em]">
+              <h2 className="mt-2 text-[clamp(1.9rem,4.4vw,3.4rem)] font-black uppercase leading-[0.9] tracking-[-0.04em]" style={{ color: INK }}>
                 Destacados de la semana
               </h2>
-              <p className="mt-2 max-w-[42ch] text-[12.5px]" style={{ color: `${BONE}80` }}>
+              <p className="mt-2 max-w-[42ch] text-[12.5px]" style={{ color: `${INK}99` }}>
                 Los cuadraditos del mostrador: tocá uno y lo sumás al carrito sin salir de acá.
               </p>
             </div>
-            <Link href="/productos" className="group inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.18em]" style={{ color: YELLOW }}>
+            <Link href="/productos" className="group inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.18em]" style={{ color: INK }}>
               <span className="vv-line relative">Ver catálogo completo</span>
               <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
@@ -460,7 +558,7 @@ export default function VidrieraVanguardia({
                 <Link
                   href={`/productos/${p.slug}`}
                   className="relative block aspect-square overflow-hidden"
-                  style={{ background: BONE }}
+                  style={{ background: "#F5F2EA" }}
                 >
                   {p.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -469,7 +567,7 @@ export default function VidrieraVanguardia({
                       alt={p.name}
                       className={
                         fotoProducto(p.image).recorte
-                          ? "h-full w-full scale-[1.18] object-contain transition duration-[700ms] ease-out group-hover:scale-[1.26]"
+                          ? "h-full w-full scale-[1.04] object-contain transition duration-[700ms] ease-out group-hover:scale-[1.12]"
                           : "h-full w-full scale-[1.06] object-cover mix-blend-multiply transition duration-[700ms] ease-out group-hover:scale-[1.12]"
                       }
                       style={
@@ -501,15 +599,15 @@ export default function VidrieraVanguardia({
                 </Link>
 
                 <div className="flex flex-1 flex-col pt-2.5">
-                  <Link href={`/productos/${p.slug}`} className="line-clamp-2 min-h-[2.7em] text-[12.5px] font-bold leading-snug hover:underline">
+                  <Link href={`/productos/${p.slug}`} className="line-clamp-2 min-h-[2.7em] text-[12.5px] font-bold leading-snug hover:underline" style={{ color: INK }}>
                     {p.name}
                   </Link>
-                  <p className="mt-1 truncate text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: `${BONE}60` }}>
+                  <p className="mt-1 truncate text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: `${INK}80` }}>
                     {p.unit}
                     {p.brand ? ` · ${p.brand}` : ""}
                   </p>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
-                    <span className="whitespace-nowrap text-[16px] font-black tracking-[-0.03em]" style={{ color: YELLOW }}>
+                    <span className="whitespace-nowrap text-[16px] font-black tracking-[-0.03em]" style={{ color: INK }}>
                       {fmtARS(p.price)}
                     </span>
                     {comprasOnline && (
@@ -531,7 +629,7 @@ export default function VidrieraVanguardia({
               style={{ background: YELLOW, color: INK, transitionDelay: `${Math.min(destacados.length * 70, 520)}ms` }}
               className="group flex aspect-square flex-col justify-between p-4 transition hover:brightness-105"
             >
-              <span className="text-[9.5px] font-black uppercase tracking-[0.2em]">3.125 referencias</span>
+              <span className="text-[9.5px] font-black uppercase tracking-[0.2em]">{fmtNumber(totalProductos)} referencias</span>
               <span className="text-[clamp(1.05rem,1.6vw,1.5rem)] font-black uppercase leading-[0.95] tracking-[-0.02em]">
                 Ver todo el catálogo
               </span>
