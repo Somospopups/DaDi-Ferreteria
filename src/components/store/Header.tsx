@@ -279,7 +279,7 @@ export default function Header({
     let pos = 0;
     merged.forEach((r, i) => {
       if (r[0] > pos) out.push(text.slice(pos, r[0]));
-      out.push(<mark key={i} className="rounded bg-yellow/40 px-0.5 text-inherit">{text.slice(r[0], r[1])}</mark>);
+      out.push(<mark key={i} className="rounded bg-[#4A5240]/40 px-0.5 text-inherit">{text.slice(r[0], r[1])}</mark>);
       pos = r[1];
     });
     if (pos < text.length) out.push(text.slice(pos));
@@ -293,20 +293,20 @@ export default function Header({
     return (
       <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl">
         {showImage && (
-          <div className="flex items-center gap-3 border-b border-gray-100 bg-amber-50/60 px-3 py-2">
+          <div className="flex items-center gap-3 border-b border-[#E8E5DF] bg-amber-50/60 px-3 py-2">
             {imagePreview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={imagePreview} alt="Foto buscada" className="h-12 w-12 rounded-lg border border-amber-200 object-cover" />
             ) : (
               <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-amber-200 bg-white">
-                <Camera className="h-5 w-5 text-amber" />
+                <Camera className="h-5 w-5 text-[#4A5240]" />
               </div>
             )}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-gray-900">
                 {imageSearching ? "Analizando foto..." : "Resultados por foto"}
               </p>
-              <p className="truncate text-xs text-gray-500">
+              <p className="truncate text-xs text-[#6E6C65]">
                 {imageSearching
                   ? "La IA está comparando la imagen con el catálogo (puede tardar la primera vez)."
                   : imageLabels.length > 0
@@ -317,7 +317,7 @@ export default function Header({
             <button
               type="button"
               onClick={clearImageSearch}
-              className="rounded-md px-2 py-1 text-xs font-semibold text-gray-500 hover:bg-white hover:text-gray-800"
+              className="rounded-md px-2 py-1 text-xs font-semibold text-[#6E6C65] hover:bg-white hover:text-gray-800"
             >
               Cerrar
             </button>
@@ -325,20 +325,20 @@ export default function Header({
         )}
 
         {imageSearching && results.length === 0 ? (
-          <div className="flex items-center gap-2 px-4 py-4 text-sm text-gray-500">
-            <Loader2 className="h-4 w-4 animate-spin text-amber" /> Buscando productos parecidos...
+          <div className="flex items-center gap-2 px-4 py-4 text-sm text-[#6E6C65]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#4A5240]" /> Buscando productos parecidos...
           </div>
         ) : searchLoading && results.length === 0 ? (
-          <div className="flex items-center gap-2 px-4 py-4 text-sm text-gray-500">
-            <Loader2 className="h-4 w-4 animate-spin text-amber" /> Buscando productos...
+          <div className="flex items-center gap-2 px-4 py-4 text-sm text-[#6E6C65]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#4A5240]" /> Buscando productos...
           </div>
         ) : imageError && results.length === 0 ? (
-          <div className="px-4 py-4 text-sm text-gray-600">
+          <div className="px-4 py-4 text-sm text-[#6E6C65]">
             <p className="font-medium text-gray-800">{imageError}</p>
-            <p className="mt-1 text-xs text-gray-500">Tip: acercá la cámara a la pieza, con buena luz y fondo simple.</p>
+            <p className="mt-1 text-xs text-[#6E6C65]">Tip: acercá la cámara a la pieza, con buena luz y fondo simple.</p>
           </div>
         ) : results.length === 0 ? (
-          <div className="px-4 py-4 text-sm text-gray-500">
+          <div className="px-4 py-4 text-sm text-[#6E6C65]">
             {showImage ? "No encontramos coincidencias para esta foto." : <>No encontramos resultados para <span className="font-semibold text-gray-800">“{term}”</span>.</>}
           </div>
         ) : (
@@ -349,7 +349,7 @@ export default function Header({
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                     Coincidencias sugeridas
                   </p>
-                  {imageError && <p className="mt-1 text-[11px] text-amber-700">{imageError}</p>}
+                  {imageError && <p className="mt-1 text-[11px] text-[#4A5240]-700">{imageError}</p>}
                 </div>
               )}
               {results.map((p) => (
@@ -357,9 +357,9 @@ export default function Header({
                   key={p.id}
                   href={`/productos/${p.slug}`}
                   onClick={() => { setSearchOpen(false); clearImageSearch(); }}
-                  className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-yellow/10"
+                  className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-[#4A5240]/10"
                 >
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-gray-100 bg-gray-50">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-[#E8E5DF] bg-[#FAF8F3]">
                     {p.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.image} alt={p.name} className="h-full w-full object-cover" loading="lazy" />
@@ -371,7 +371,7 @@ export default function Header({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-gray-900">{highlight(p.name, showImage ? "" : term)}</p>
-                    <p className="truncate text-xs text-gray-500">
+                    <p className="truncate text-xs text-[#6E6C65]">
                       {p.brand ? <>{highlight(p.brand, showImage ? "" : term)} · </> : null}
                       {p.category_name ?? p.store_name}
                     </p>
@@ -394,15 +394,15 @@ export default function Header({
                   setSearchOpen(false);
                   router.push(`/productos?q=${encodeURIComponent(term)}`);
                 }}
-                className="flex w-full items-center justify-between border-t border-gray-100 bg-gray-50 px-4 py-3 text-sm font-semibold text-amber hover:bg-yellow/10"
+                className="flex w-full items-center justify-between border-t border-[#E8E5DF] bg-[#FAF8F3] px-4 py-3 text-sm font-semibold text-[#4A5240] hover:bg-[#4A5240]/10"
               >
                 <span>Ver todos los resultados para “{term}”</span>
                 <Search className="h-4 w-4" />
               </button>
             )}
             {showImage && !imageSearching && (
-              <div className="border-t border-gray-100 bg-gray-50 px-4 py-3 text-xs text-gray-500">
-                ¿No es el repuesto? Probá otra foto más cerca o <a href="https://wa.me/5493583404907" target="_blank" rel="noreferrer" className="font-semibold text-amber hover:underline">enviánosla por WhatsApp</a>.
+              <div className="border-t border-[#E8E5DF] bg-[#FAF8F3] px-4 py-3 text-xs text-[#6E6C65]">
+                ¿No es el repuesto? Probá otra foto más cerca o <a href="https://wa.me/5493583404907" target="_blank" rel="noreferrer" className="font-semibold text-[#4A5240] hover:underline">enviánosla por WhatsApp</a>.
               </div>
             )}
           </>
@@ -412,28 +412,28 @@ export default function Header({
   }
 
   return (
-    <header className="sticky top-0 z-50 bg-white shadow-sm">
+    <header className="sticky top-0 z-50 bg-white border-b border-[#E8E5DF]">
       {/* Top strip */}
-      <div className="bg-navy text-white">
+      <div className="bg-[#FAF8F3] text-[#6E6C65]">
         <div className="container-x flex h-9 items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-4">
             <span className="hidden items-center gap-1.5 sm:flex">
-              <Phone className="h-3.5 w-3.5 text-yellow" /> (03583) 481-603 · WhatsApp 3583 404-907
+              <Phone className="h-3.5 w-3.5 text-[#4A5240]" /> (03583) 481-603 · WhatsApp 3583 404-907
             </span>
             <span className="flex items-center gap-1.5 sm:hidden">
-              <Phone className="h-3.5 w-3.5 text-yellow" /> 3583 404-907
+              <Phone className="h-3.5 w-3.5 text-[#4A5240]" /> 3583 404-907
             </span>
             <span className="hidden items-center gap-1.5 md:flex">
-              <MapPin className="h-3.5 w-3.5 text-yellow" /> San Juan 441, Mattaldi, Córdoba
+              <MapPin className="h-3.5 w-3.5 text-[#4A5240]" /> San Juan 441, Mattaldi, Córdoba
             </span>
           </div>
           <div className="flex items-center gap-4">
             {showVender && (
-              <Link href="/vender" className="hover:text-yellow">
+              <Link href="/vender" className="hover:text-[#4A5240]">
                 Vendé en DA-DI
               </Link>
             )}
-            <Link href="/login" className="hidden hover:text-yellow sm:inline">
+            <Link href="/login" className="hidden hover:text-[#4A5240] sm:inline">
               Acceso vendedores
             </Link>
           </div>
@@ -443,7 +443,7 @@ export default function Header({
       {/* Main bar */}
       <div className="container-x flex h-[76px] items-center gap-4">
         <button
-          className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden"
+          className="rounded-lg p-2 text-[#6E6C65] hover:bg-[#F3EFE6] lg:hidden"
           onClick={() => setOpenMobile((v) => !v)}
           aria-label="Menú"
         >
@@ -462,7 +462,7 @@ export default function Header({
               onChange={(e) => setQ(e.target.value)}
               onFocus={() => { if ((q.trim().length >= 2 && results.length > 0) || imageMode) setSearchOpen(true); }}
               placeholder="Buscar por nombre o subí una foto del repuesto..."
-              className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-5 pr-20 text-sm outline-none transition focus:border-yellow focus:bg-white focus:ring-2 focus:ring-yellow/25"
+              className="w-full rounded-full border border-[#E8E5DF] bg-[#FAF8F3] py-2.5 pl-5 pr-20 text-sm outline-none transition focus:border-[#4A5240] focus:bg-white focus:ring-2 focus:ring-[#4A5240]/20"
               autoComplete="off"
             />
             <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
@@ -471,14 +471,14 @@ export default function Header({
                 aria-label="Buscar por foto"
                 title="Buscar por foto (sacá o subí una imagen)"
                 onClick={() => imageInputRef.current?.click()}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-gray-500 hover:bg-yellow/15 hover:text-amber"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[#6E6C65] hover:bg-[#4A5240]/15 hover:text-[#3C4335]"
               >
                 {imageSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
               </button>
               <button
                 type="submit"
                 aria-label="Buscar"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-yellow text-ink hover:bg-yellow-dark"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#4A5240] text-white hover:bg-[#3C4335]"
               >
                 {searchLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
               </button>
@@ -499,12 +499,12 @@ export default function Header({
           {showQuotes && (
           <Link
             href="/presupuestos"
-            className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-yellow/10 hover:text-amber sm:flex"
+            className="relative hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#1F201E] hover:bg-[#4A5240]/10 hover:text-[#3C4335] sm:flex"
           >
             <ClipboardList className="h-5 w-5" />
             <span className="hidden lg:inline">Presupuestos</span>
             {quoteCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-yellow px-1 text-[10px] font-bold text-ink">
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4A5240] px-1 text-[10px] font-bold text-white">
                 {quoteCount}
               </span>
             )}
@@ -517,7 +517,7 @@ export default function Header({
               <>
                 <button
                   onClick={() => setOpenUser((v) => !v)}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#1F201E] hover:bg-[#F3EFE6]"
                 >
                   <User className="h-5 w-5" />
                   <span className="hidden max-w-[110px] truncate lg:inline">{session.name.split(" ")[0]}</span>
@@ -525,26 +525,26 @@ export default function Header({
                 </button>
                 {openUser && (
                   <div className="absolute right-0 mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
-                    <div className="border-b border-gray-100 px-4 py-2">
+                    <div className="border-b border-[#E8E5DF] px-4 py-2">
                       <p className="truncate text-sm font-semibold">{session.name}</p>
-                      <p className="truncate text-xs text-gray-500">{session.email}</p>
+                      <p className="truncate text-xs text-[#6E6C65]">{session.email}</p>
                     </div>
                     {isPanel && (
-                      <Link href="/admin" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
-                        <LayoutDashboard className="h-4 w-4 text-amber" /> Panel de administración
+                      <Link href="/admin" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-[#4A5240]/10">
+                        <LayoutDashboard className="h-4 w-4 text-[#4A5240]" /> Panel de administración
                       </Link>
                     )}
                     {session.role === "buyer" && (
                       <>
-                        <Link href="/cuenta" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
-                          <User className="h-4 w-4 text-amber" /> Mi cuenta
+                        <Link href="/cuenta" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-[#4A5240]/10">
+                          <User className="h-4 w-4 text-[#4A5240]" /> Mi cuenta
                         </Link>
-                        <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
-                          <Package className="h-4 w-4 text-amber" /> Mis compras
+                        <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-[#4A5240]/10">
+                          <Package className="h-4 w-4 text-[#4A5240]" /> Mis compras
                         </Link>
                         {showQuotes && (
-                          <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
-                            <ClipboardList className="h-4 w-4 text-amber" /> Mis presupuestos
+                          <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-[#4A5240]/10">
+                            <ClipboardList className="h-4 w-4 text-[#4A5240]" /> Mis presupuestos
                           </Link>
                         )}
                       </>
@@ -558,7 +558,7 @@ export default function Header({
                 )}
               </>
             ) : (
-              <Link href="/cuenta/ingresar" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">
+              <Link href="/cuenta/ingresar" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#1F201E] hover:bg-[#F3EFE6]">
                 <User className="h-5 w-5" />
                 <span className="hidden sm:inline">Ingresar</span>
               </Link>
@@ -567,12 +567,12 @@ export default function Header({
 
           <Link
             href="/carrito"
-            className="relative flex items-center gap-2 rounded-full bg-navy px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-black"
+            className="relative flex items-center gap-2 rounded-full bg-[#4A5240] px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-[#3C4335]"
           >
             <ShoppingCart className="h-5 w-5" />
             <span className="hidden lg:inline">Carrito</span>
             {count > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-yellow px-1 text-[11px] font-bold text-ink ring-2 ring-white">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-[11px] font-bold text-[#4A5240] ring-2 ring-[#4A5240]">
                 {count}
               </span>
             )}
@@ -588,7 +588,7 @@ export default function Header({
             onChange={(e) => setQ(e.target.value)}
             onFocus={() => { if ((q.trim().length >= 2 && results.length > 0) || imageMode) setSearchOpen(true); }}
             placeholder="Buscar o subir foto del repuesto..."
-            className="w-full rounded-full border border-gray-300 bg-gray-50 py-2 pl-4 pr-20 text-sm outline-none focus:border-yellow"
+            className="w-full rounded-full border border-[#E8E5DF] bg-[#FAF8F3] py-2 pl-4 pr-20 text-sm outline-none focus:border-[#4A5240]"
             autoComplete="off"
           />
           <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
@@ -597,11 +597,11 @@ export default function Header({
               aria-label="Buscar por foto"
               title="Buscar por foto"
               onClick={() => mobileImageInputRef.current?.click()}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-yellow/15 hover:text-amber"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6E6C65] hover:bg-[#4A5240]/15 hover:text-[#3C4335]"
             >
               {imageSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
             </button>
-            <button type="submit" aria-label="Buscar" className="flex h-8 w-8 items-center justify-center rounded-full bg-yellow text-ink">
+            <button type="submit" aria-label="Buscar" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#4A5240] text-white">
               {searchLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
             </button>
           </div>
@@ -618,32 +618,32 @@ export default function Header({
       </div>
 
       {/* Category nav (desktop) */}
-      <nav className="hidden border-t border-gray-100 bg-white lg:block">
-        <div className="container-x flex h-12 items-center gap-1 text-[13.5px] font-medium text-gray-700">
-          <Link href="/" className="rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber">
+      <nav className="hidden border-t border-[#E8E5DF] bg-white lg:block">
+        <div className="container-x flex h-12 items-center gap-1 text-[13.5px] font-medium text-[#1F201E]">
+          <Link href="/" className="rounded-md px-3 py-2 hover:bg-[#4A5240]/10 hover:text-[#3C4335]">
             Inicio
           </Link>
-          <Link href="/productos" className="rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber">
+          <Link href="/productos" className="rounded-md px-3 py-2 hover:bg-[#4A5240]/10 hover:text-[#3C4335]">
             Productos
           </Link>
           <div className="relative" onMouseEnter={() => setOpenCat(true)} onMouseLeave={() => setOpenCat(false)}>
-            <button className="flex items-center gap-1.5 rounded-md bg-yellow px-3 py-2 font-bold text-ink hover:bg-yellow-dark">
+            <button className="flex items-center gap-1.5 rounded-md bg-[#4A5240] px-3 py-2 font-bold text-white hover:bg-[#3C4335]">
               <Menu className="h-4 w-4" /> Categorías <ChevronDown className="h-3.5 w-3.5" />
             </button>
             {openCat && (
               <div className="absolute left-0 top-full z-50 grid w-[900px] grid-cols-3 gap-0 rounded-b-xl border border-t-0 border-gray-200 bg-white p-2 shadow-xl">
                 {categories.map((c) => (
                   <div key={c.id} className="p-2">
-                    <Link href={`/productos?cat=${c.slug}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-navy hover:bg-yellow/10 hover:text-amber">
-                      <CategoryIcon name={c.icon} className="h-4 w-4 text-amber" />
+                    <Link href={`/productos?cat=${c.slug}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold text-[#1F201E] hover:bg-[#4A5240]/10 hover:text-[#3C4335]">
+                      <CategoryIcon name={c.icon} className="h-4 w-4 text-[#4A5240]" />
                       {c.name}
                     </Link>
-                    <div className="mt-1 space-y-0.5 border-l border-gray-100 pl-4">
+                    <div className="mt-1 space-y-0.5 border-l border-[#E8E5DF] pl-4">
                       {c.children.map((s) => (
                         <Link
                           key={s.id}
                           href={`/productos?cat=${s.slug}`}
-                          className="block truncate rounded px-2 py-1 text-[12.5px] font-normal text-gray-600 hover:bg-yellow/10 hover:text-amber"
+                          className="block truncate rounded px-2 py-1 text-[12.5px] font-normal text-[#6E6C65] hover:bg-[#4A5240]/10 hover:text-[#3C4335]"
                         >
                           {s.name}
                         </Link>
@@ -658,15 +658,13 @@ export default function Header({
             <Link
               key={c.id}
               href={`/productos?cat=${c.slug}`}
-              className="hidden rounded-md px-3 py-2 hover:bg-yellow/10 hover:text-amber xl:block"
+              className="hidden rounded-md px-3 py-2 hover:bg-[#4A5240]/10 hover:text-[#3C4335] xl:block"
             >
               {c.name.split(",")[0]}
             </Link>
           ))}
         </div>
       </nav>
-      {/* Banda degradé DA-DI */}
-      <div className="banda-dadi h-1 w-full" />
 
       {/* Mobile menu */}
       {openMobile && (
@@ -678,14 +676,14 @@ export default function Header({
           </div>
           <div className="max-h-[60vh] space-y-1 overflow-y-auto">
             {categories.map((c) => (
-              <details key={c.id} className="rounded-lg border border-gray-100">
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-navy">
-                  <CategoryIcon name={c.icon} className="h-4 w-4 text-amber" />
+              <details key={c.id} className="rounded-lg border border-[#E8E5DF]">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-[#1F201E]">
+                  <CategoryIcon name={c.icon} className="h-4 w-4 text-[#4A5240]" />
                   {c.name}
                 </summary>
                 <div className="pb-2 pl-9 pr-3">
                   {c.children.map((s) => (
-                    <Link key={s.id} href={`/productos?cat=${s.slug}`} className="block rounded px-2 py-1.5 text-[13px] text-gray-600 hover:bg-yellow/10">
+                    <Link key={s.id} href={`/productos?cat=${s.slug}`} className="block rounded px-2 py-1.5 text-[13px] text-[#6E6C65] hover:bg-[#4A5240]/10">
                       {s.name}
                     </Link>
                   ))}
