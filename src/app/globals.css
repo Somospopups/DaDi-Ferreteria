@@ -340,19 +340,57 @@ html {
   .btn-primary:active, .btn-navy:active, .btn-outline:active, .btn-ghost:active { transform: none; }
 }
 
-/* ===== Vidriera de herramientas v36 (estilo FORM) ===== */
+/* ===== Vidriera de herramientas v38 (estilo FORM) ===== */
+/* Cambio de slide: el texto entra suave y el producto aparece con un
+   pequeño giro/zoom, en direcciones opuestas según para dónde va. */
 @keyframes vid-txt-in {
-  from { opacity: 0; transform: translateX(calc(var(--vid-dir, 1) * 18px)); }
-  to   { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translateY(10px) translateX(calc(var(--vid-dir, 1) * 14px)); }
+  to   { opacity: 1; transform: translateY(0) translateX(0); }
 }
 @keyframes vid-img-in {
-  from { opacity: 0; transform: translateX(calc(var(--vid-dir, 1) * -30px)) scale(0.96); }
-  to   { opacity: 1; transform: translateX(0) scale(1); }
+  from { opacity: 0; transform: translateX(calc(var(--vid-dir, 1) * -34px)) scale(0.9) rotate(calc(var(--vid-dir, 1) * 1.5deg)); }
+  60%  { opacity: 1; }
+  to   { opacity: 1; transform: translateX(0) scale(1) rotate(0deg); }
 }
-.vid-txt { animation: vid-txt-in 0.42s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
-.vid-img { animation: vid-img-in 0.52s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
-.vid-img img { transition: transform 0.5s cubic-bezier(0.22, 0.8, 0.3, 1); }
-.vid-img:hover img { transform: scale(1.02) rotate(-1deg); }
+.vid-txt {
+  animation: vid-txt-in 0.5s cubic-bezier(0.22, 0.85, 0.28, 1) both;
+}
+.vid-img {
+  animation: vid-img-in 0.62s cubic-bezier(0.22, 0.85, 0.28, 1) both;
+  will-change: transform, opacity;
+}
+.vid-img img {
+  transition: transform 0.55s cubic-bezier(0.22, 0.85, 0.28, 1);
+}
+.vid-img:hover img {
+  transform: scale(1.025) rotate(-1deg);
+}
+/* --- Regla de oro: la tarjeta siempre entra completa en la pantalla ---
+   En pantallas grandes el titular y el producto se dimensionan con el ALTO
+   disponible (vh), no solo con el ancho. Cuanto más bajo el monitor, más
+   compacto, pero nunca se corta. */
+.vid-prod { max-height: min(320px, 72vw); }
+
+@media (min-width: 1024px) {
+  .vid-h1 { font-size: clamp(1.9rem, min(5.8vw, 7.9vh), 4.8rem); }
+  .vid-prod { max-height: min(520px, 44vh); }
+}
+@media (min-width: 1024px) and (max-height: 700px) {
+  .vid-h1 { font-size: clamp(1.8rem, min(5.8vw, 7.5vh), 3.9rem); }
+  .vid-prod { max-height: min(520px, 41vh); }
+}
+@media (min-width: 1024px) and (max-height: 620px) {
+  .vid-h1 { font-size: min(5.8vw, 6.6vh); }
+  .vid-prod { max-height: min(520px, 33vh); }
+}
+
+/* barrita de avance del slide automático (pestaña activa) */
+.vid-progress {
+  transition: transform 0.12s linear;
+  will-change: transform;
+}
 @media (prefers-reduced-motion: reduce) {
   .vid-txt, .vid-img { animation: none; }
+  .vid-img img, .vid-progress { transition: none; }
+  .vid-img:hover img { transform: none; }
 }

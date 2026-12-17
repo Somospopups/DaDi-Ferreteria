@@ -187,6 +187,57 @@ export default function VidrieraHero({
     });
   }, []);
 
+  // ——— Slide automático (siempre encendido) ———
+  // Se pausa cuando el mouse está sobre la tarjeta, cuando la pestaña del
+  // navegador no está visible, cuando la vidriera sale de pantalla y si el
+  // usuario pidió "reducir movimiento".
+  const AUTO_MS = 6000;
+  const [pausa, setPausa] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [prog, setProg] = useState(0); // 0..1 para la barrita de la pestaña activa
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(true);
+
+  // ¿la tarjeta está en pantalla?
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => setVisible(es[0]?.isIntersecting ?? true), {
+      threshold: 0.25,
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // respeta prefers-reduced-motion
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setAuto(!mq.matches);
+    const on = () => setAuto(!mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+
+  // el reloj: avanza solo cuando corresponde
+  useEffect(() => {
+    if (!auto || pausa || !visible) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    const t0 = Date.now();
+    const tick = window.setInterval(() => {
+      const k = Math.min(1, (Date.now() - t0) / AUTO_MS);
+      setProg(k);
+      if (k >= 1) next();
+    }, 100);
+    return () => window.clearInterval(tick);
+  }, [auto, pausa, visible, i, next]);
+
+  // al cambiar de slide, la barrita vuelve a cero
+  useEffect(() => setProg(0), [i]);
+
+  // pausa al pasar el mouse por la tarjeta
+  const pausar = () => setPausa(true);
+  const reanudar = () => setPausa(false);
+
   // Teclado: flechas ← → cuando el foco está dentro de la vidriera
   const secRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -233,7 +284,7 @@ export default function VidrieraHero({
       data-activo={p.id}
       aria-roledescription="carrusel"
       aria-label="Herramientas destacadas DA-DI"
-      className="relative w-full overflow-hidden bg-white py-4 text-black sm:py-6"
+      className="relative w-full overflow-hidden bg-white py-2 text-black sm:py-3"
     >
       {/* Aviso para lectores de pantalla */}
       <p className="sr-only" aria-live="polite">
@@ -243,29 +294,25 @@ export default function VidrieraHero({
       <div className="container-x">
         {/* ——— Tarjeta translúcida estilo FORM ——— */}
         <div
+          ref={boxRef}
           data-testid="vidriera-card"
-          className="relative overflow-hidden rounded-[24px] border border-[rgba(19,19,19,0.06)] px-4 pb-1 pt-6 sm:rounded-[32px] sm:px-7 sm:pt-8 lg:px-10 lg:pt-9"
+          data-pausa={pausa ? "1" : "0"}
+          onMouseEnter={pausar}
+          onMouseLeave={reanudar}
+          onFocus={pausar}
+          onBlur={reanudar}
+          className="vid-card relative overflow-hidden rounded-[20px] px-4 pb-0 pt-4 sm:rounded-[28px] sm:px-6 sm:pt-5 lg:px-9"
           style={{ backgroundColor: "rgba(253, 214, 19, 0.14)" }}
         >
-          {/* halos suaves: dan profundidad sin ensuciar el amarillo */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(75%_58%_at_92%_-12%,rgba(253,214,19,0.34),transparent_62%)]"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_-8%_108%,rgba(253,214,19,0.18),transparent_70%)]"
-          />
-
           <div className="relative">
             <div className="grid items-center gap-x-6 gap-y-5 lg:grid-cols-[1fr_1.02fr]">
               {/* ——— Bloque A: eyebrow + titular gigante ——— */}
               <div key={`a-${i}`} className="vid-txt order-1 self-end lg:self-center" style={dirStyle}>
-                <p className="flex items-center gap-2 text-[12px] font-semibold tracking-wide text-[rgba(19,19,19,0.55)] sm:text-[13px]">
+                <p className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-[rgba(19,19,19,0.55)] sm:text-[13px]">
                   <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-yellow ring-2 ring-[rgba(253,214,19,0.35)]" />
                   {eyebrow}
                 </p>
-                <h1 className="mt-3 text-[clamp(2.6rem,6.2vw,5rem)] font-black leading-[0.9] tracking-[-0.05em] text-black">
+                <h1 className="vid-h1 mt-2 text-[clamp(2.05rem,7.2vw,3.3rem)] font-black leading-[0.92] tracking-[-0.05em] text-black lg:mt-3 ">
                   <span className="block">{p.titulo}</span>
                   <span className="block">{p.titulo2}</span>
                 </h1>
@@ -273,38 +320,32 @@ export default function VidrieraHero({
 
               {/* ——— Bloque B: producto fotorrealista, recortado sin fondo ——— */}
               <div
-                className="vid-img order-2 row-span-2 select-none lg:col-start-2 lg:row-start-1"
+                key={`b-${i}`}
+                className="vid-img order-2 select-none lg:col-start-2 lg:row-span-2 lg:row-start-1"
                 style={dirStyle}
                 onPointerDown={onDown}
                 onPointerUp={onUp}
                 role="group"
                 aria-label="Producto (deslizá para cambiar)"
               >
-                <div className="relative mx-auto flex aspect-square w-full max-w-[min(500px,76vw)] items-center justify-center touch-pan-y">
-                  {/* resplandor blanco: el producto flota sobre el amarillo */}
-                  <span
-                    aria-hidden
-                    className="absolute inset-[13%] rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.72),rgba(255,255,255,0.34)_58%,rgba(255,255,255,0)_82%)]"
-                  />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={p.img}
-                    alt={p.alt}
-                    draggable={false}
-                    className="relative z-10 h-full w-full object-contain"
-                    decoding="async"
-                  />
-                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={p.img}
+                  alt={p.alt}
+                  draggable={false}
+                  className="vid-prod mx-auto block h-auto w-auto max-w-full touch-pan-y object-contain"
+                  decoding="async"
+                />
               </div>
 
               {/* ——— Bloque C: descripción + precio + botones ——— */}
               <div key={`c-${i}`} className="vid-txt order-3 self-start lg:col-start-1" style={dirStyle}>
-                <p className="max-w-md text-[15px] leading-relaxed text-[rgba(19,19,19,0.6)]">{p.desc}</p>
+                <p className="vid-desc max-w-md text-[13.5px] leading-snug text-[rgba(19,19,19,0.6)] sm:text-[15px]">{p.desc}</p>
 
-                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 sm:mt-4 sm:gap-x-5">
                   {cat ? (
                     <div className="leading-none">
-                      <p className="text-[28px] font-extrabold tracking-tight text-black sm:text-[32px]">{fmtARS(cat.price)}</p>
+                      <p className="text-[24px] font-extrabold tracking-tight text-black sm:text-[32px]">{fmtARS(cat.price)}</p>
                       <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-[rgba(19,19,19,0.45)]">por {cat.unit}</p>
                     </div>
                   ) : (
@@ -323,21 +364,21 @@ export default function VidrieraHero({
                         storeName: cat.storeName,
                       }}
                       label="Agregar al carrito"
-                      className="px-5 py-3 text-[15px] font-extrabold"
+                      className="px-5 py-3 text-[14px] font-extrabold sm:text-[15px]"
                     />
                   ) : (
                     <a
                       href={waLink(p.wa)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-lg bg-yellow px-5 py-3 text-[15px] font-extrabold text-ink transition hover:bg-yellow-dark"
+                      className="inline-flex items-center gap-2 rounded-lg bg-yellow px-5 py-3 text-[14px] font-extrabold text-ink transition hover:bg-yellow-dark sm:text-[15px]"
                     >
                       <MessageCircle className="h-4 w-4" /> Consultar por WhatsApp
                     </a>
                   )}
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
                   {cat?.slug && (
                     <Link
                       href={`/productos/${cat.slug}`}
@@ -359,11 +400,11 @@ export default function VidrieraHero({
             </div>
 
             {/* ——— Ficha técnica (3 números grandes) + contador y flechas ——— */}
-            <div className="mt-6 flex flex-col gap-y-5 border-t border-[rgba(19,19,19,0.1)] pt-5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6">
+            <div className="vid-ficha mt-3 flex flex-col gap-y-3 border-t border-[rgba(19,19,19,0.1)] pt-3 sm:mt-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-6 sm:pt-4">
               <dl key={`s-${i}`} className="vid-txt grid flex-1 grid-cols-[repeat(3,minmax(0,1fr))] gap-x-3 sm:max-w-2xl sm:gap-x-10" style={dirStyle}>
                 {p.specs.map((s) => (
                   <div key={s.l}>
-                    <dd className="text-[19px] font-extrabold leading-none tracking-tight text-black sm:text-[30px]">{s.v}</dd>
+                    <dd className="text-[17px] font-extrabold leading-none tracking-tight text-black sm:text-[clamp(20px,3vh,30px)]">{s.v}</dd>
                     <dt className="mt-1.5 text-[10px] font-medium uppercase tracking-wide text-[rgba(19,19,19,0.45)] sm:text-[11px]">{s.l}</dt>
                   </div>
                 ))}
@@ -393,7 +434,7 @@ export default function VidrieraHero({
             </div>
 
             {/* ——— Selector de herramientas (tabs centradas, con subrayado) ——— */}
-            <div className="mt-5 border-t border-[rgba(19,19,19,0.08)]">
+            <div className="mt-3 border-t border-[rgba(19,19,19,0.08)] sm:mt-4">
               <div className="flex overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <div role="tablist" aria-label="Elegí una herramienta" className="mx-auto flex flex-wrap justify-center gap-x-0.5 sm:min-w-max sm:flex-nowrap sm:gap-x-2">
                   {VIDRIERA_PRODUCTOS.map((x, k) => (
@@ -406,11 +447,18 @@ export default function VidrieraHero({
                       onClick={() => go(k, k > i ? 1 : -1)}
                       className={
                         k === i
-                          ? "border-b-2 border-black px-2.5 py-3.5 text-[12px] font-bold text-black transition sm:shrink-0 sm:px-4 sm:py-4 sm:text-sm"
-                          : "border-b-2 border-transparent px-2.5 py-3.5 text-[12px] font-semibold text-[rgba(19,19,19,0.5)] transition hover:text-black sm:shrink-0 sm:px-4 sm:py-4 sm:text-sm"
+                          ? "vid-tab-on relative border-b-2 border-black px-2.5 py-2.5 text-[12px] font-bold text-black transition sm:shrink-0 sm:px-4 sm:py-3 sm:text-sm"
+                          : "border-b-2 border-transparent px-2.5 py-2.5 text-[12px] font-semibold text-[rgba(19,19,19,0.5)] transition hover:text-black sm:shrink-0 sm:px-4 sm:py-3 sm:text-sm"
                       }
                     >
                       {x.corto}
+                      {k === i && (
+                        <span
+                          aria-hidden
+                          className="vid-progress absolute inset-x-0 bottom-0 h-[3px] origin-left rounded-full bg-yellow"
+                          style={{ transform: `scaleX(${prog})` }}
+                        />
+                      )}
                     </button>
                   ))}
                 </div>
