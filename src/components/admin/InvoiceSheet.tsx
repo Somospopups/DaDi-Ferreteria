@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, CheckCircle2, Download, FileUp, Loader2, Plus, QrCode, ScanText, Send, Sparkles, Trash2, X,
+  AlertTriangle, CheckCircle2, Download, FileUp, Loader2, Plus, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import {
   applyQr, computeCuadre, computeTotals, COND_IVA, emptyInvoice, fmtCents, IVA_LABEL, lineCents,
@@ -21,7 +21,8 @@ const BOTON_BASE =
   "inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 const BOTON_PRIMARIO = `${BOTON_BASE} bg-yellow text-ink shadow-sm hover:bg-yellow-dark focus-visible:ring-yellow`;
-const BOTON_SECUNDARIO = `${BOTON_BASE} border-2 border-ink/15 bg-white text-ink hover:border-ink/40 hover:bg-bone/60 focus-visible:ring-ink/30`;
+const BOTON_ENLACE =
+  "cursor-pointer font-bold text-ink underline decoration-dotted underline-offset-2 hover:text-brand-dark disabled:opacity-50";
 const BOTON_CHICO =
   "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-xs font-bold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:opacity-50";
 
@@ -304,13 +305,13 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
           </label>
         </div>
 
-        {/* --- botones grandes de lectura --- */}
+        {/* --- lectura: un solo botón --- */}
         <div className="mt-4 rounded-xl border border-gray-200 bg-bone/40 p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2">
             <p className="mr-auto text-xs font-bold uppercase tracking-wider text-gray-500">Completar solo</p>
             <span className="text-[11px] text-gray-500">{file ? "Adjunto listo" : "Adjuntá la factura para activar"}</span>
           </div>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <div className="mt-2 flex">
             <button
               type="button"
               onClick={autocompletar}
@@ -319,32 +320,13 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
               aria-busy={trabajo === "todo"}
             >
               {trabajo === "todo" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
-              {trabajo === "todo" ? "Leyendo el comprobante…" : "Autocompletar todo"}
-            </button>
-            <button
-              type="button"
-              onClick={leerQr}
-              disabled={!file || ocupado}
-              className={`${BOTON_SECUNDARIO} sm:w-auto`}
-              aria-busy={trabajo === "qr"}
-            >
-              {trabajo === "qr" ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}
-              Leer el QR
-            </button>
-            <button
-              type="button"
-              onClick={leerTexto}
-              disabled={!file || ocupado}
-              className={`${BOTON_SECUNDARIO} sm:w-auto`}
-              aria-busy={trabajo === "texto"}
-            >
-              {trabajo === "texto" ? <Loader2 className="h-5 w-5 animate-spin" /> : <ScanText className="h-5 w-5" />}
-              Leer el texto
+              {trabajo === "todo" ? "Leyendo el comprobante…" : "Leer la factura y completar"}
             </button>
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-gray-500">
-            «Autocompletar todo» busca primero el QR de AFIP (abajo a la derecha de la factura) y después lee el texto para armar el detalle de ítems.
-            La primera vez tarda unos segundos porque el navegador baja el lector de texto.
+            Con un solo toque: primero busca el QR de AFIP (abajo a la derecha del comprobante) y después lee el texto para armar el
+            detalle de ítems. Si el QR no está o no se lee, sigue igual con el texto. La primera vez tarda unos segundos porque el
+            navegador baja el lector de texto.
           </p>
           {ocupado && trabajo !== "qr" && (
             <div className="mt-3">
@@ -358,6 +340,16 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
                 {paso || "Leyendo…"} {progreso > 0 ? `· ${Math.round(progreso * 100)}%` : ""}
               </p>
             </div>
+          )}
+          {(msg?.tone === "warn" || msg?.tone === "err" || avisos.length > 0) && !ocupado && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-gray-500">
+              <span className="font-bold">Si querés probar de nuevo:</span>
+              <button type="button" onClick={autocompletar} className={BOTON_ENLACE}>leer todo otra vez</button>
+              <span>·</span>
+              <button type="button" onClick={leerQr} className={BOTON_ENLACE}>solo el QR</button>
+              <span>·</span>
+              <button type="button" onClick={leerTexto} className={BOTON_ENLACE}>solo el texto</button>
+            </p>
           )}
         </div>
 
