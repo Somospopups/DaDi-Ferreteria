@@ -14,8 +14,6 @@ import {
   LogOut,
   Package,
   LayoutDashboard,
-  Phone,
-  MapPin,
   Loader2,
   Camera,
   ImagePlus,
@@ -52,8 +50,6 @@ export default function Header({
   features?: Partial<Record<string, boolean>>;
 }) {
   const showQuotes = features?.presupuestos !== false;
-  const showVender = features?.vender_en_dadi !== false;
-  const comprasOnline = features?.compras_online !== false;
   const router = useRouter();
   const pathname = usePathname();
   const [q, setQ] = useState("");
@@ -435,36 +431,6 @@ export default function Header({
       className={`sticky top-0 z-50 bg-white transition-shadow duration-300 ${compacto ? "shadow-[0_10px_30px_rgba(0,0,0,.14)]" : "shadow-sm"}`}
       data-compacto={compacto ? "si" : "no"}
     >
-      {/* Top strip (se pliega al scrollear) */}
-      <div
-        className="overflow-hidden bg-navy text-white transition-[max-height,opacity] duration-400 ease-out"
-        style={{ maxHeight: compacto ? 0 : 40, opacity: compacto ? 0 : 1 }}
-      >
-        <div className="container-x flex h-9 items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-4">
-            <span className="hidden items-center gap-1.5 sm:flex">
-              <Phone className="h-3.5 w-3.5 text-yellow" /> (03583) 481-603 · WhatsApp 3583 404-907
-            </span>
-            <span className="flex items-center gap-1.5 sm:hidden">
-              <Phone className="h-3.5 w-3.5 text-yellow" /> 3583 404-907
-            </span>
-            <span className="hidden items-center gap-1.5 md:flex">
-              <MapPin className="h-3.5 w-3.5 text-yellow" /> San Juan 441, Mattaldi, Córdoba
-            </span>
-          </div>
-          <div className="flex items-center gap-4">
-            {showVender && (
-              <Link href="/vender" className="hover:text-yellow">
-                Vendé en DA-DI
-              </Link>
-            )}
-            <Link href="/login" className="hidden hover:text-yellow sm:inline">
-              Acceso vendedores
-            </Link>
-          </div>
-        </div>
-      </div>
-
       {/* Main bar */}
       <div
         className="container-x flex items-center gap-4 transition-[height] duration-300 ease-out"

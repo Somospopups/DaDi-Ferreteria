@@ -30,7 +30,6 @@ export async function setFeatureAction(key: string, on: boolean): Promise<Toggle
   revalidatePath("/productos");
   revalidatePath("/checkout");
   revalidatePath("/carrito");
-  revalidatePath("/vender");
   revalidatePath("/cuenta/registro");
   revalidatePath("/presupuestos");
   revalidatePath("/productos/[slug]", "page");

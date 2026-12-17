@@ -59,10 +59,6 @@ export default async function StoreChrome({ children }: { children: React.ReactN
               {features.presupuestos && (
                 <li><Link href="/presupuestos" className="hover:text-white">Mis presupuestos</Link></li>
               )}
-              {features.vender_en_dadi && (
-                <li><Link href="/vender" className="hover:text-white">Vendé en DA-DI</Link></li>
-              )}
-              <li><Link href="/login" className="hover:text-white">Acceso vendedores</Link></li>
             </ul>
           </div>
           <div>

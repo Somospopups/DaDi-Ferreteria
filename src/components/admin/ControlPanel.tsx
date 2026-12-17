@@ -10,7 +10,6 @@ import {
   Banknote,
   ClipboardList,
   UserPlus,
-  Rocket,
   Star,
   Loader2,
   ShieldCheck,
@@ -31,7 +30,6 @@ const ICONS: Record<FeatureKey, React.ComponentType<{ className?: string }>> = {
   pago_efectivo: Banknote,
   presupuestos: ClipboardList,
   registro_clientes: UserPlus,
-  vender_en_dadi: Rocket,
   ofertas_destacados: Star,
 };
 

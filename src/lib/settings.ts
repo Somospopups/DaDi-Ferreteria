@@ -16,7 +16,6 @@ export type FeatureKey =
   | "pago_efectivo"
   | "presupuestos"
   | "registro_clientes"
-  | "vender_en_dadi"
   | "ofertas_destacados";
 
 export const FEATURES: { key: FeatureKey; label: string; desc: string; group: string; danger?: boolean }[] = [
@@ -73,12 +72,6 @@ export const FEATURES: { key: FeatureKey; label: string; desc: string; group: st
     key: "registro_clientes",
     label: "Registro de clientes",
     desc: "Permite que se creen cuentas nuevas desde la tienda.",
-    group: "Funciones de la tienda",
-  },
-  {
-    key: "vender_en_dadi",
-    label: "Sección \"Vendé en DA-DI\"",
-    desc: "La página para fabricantes y distribuidores que quieren vender en el marketplace.",
     group: "Funciones de la tienda",
   },
   {
