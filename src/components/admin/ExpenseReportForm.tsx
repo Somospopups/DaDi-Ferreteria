@@ -34,12 +34,21 @@ export default function ExpenseReportForm({ initialDate }: { initialDate: string
   }
 
   return (
-    <section className="card overflow-hidden">
-      <div className="border-b border-gray-100 px-5 py-4">
-        <h3 className="font-bold text-gray-900">Nueva rendición</h3>
-        <p className="mt-1 text-xs text-gray-500">Completá los datos del gasto. El comprobante es opcional.</p>
-      </div>
-      <form ref={formRef} onSubmit={submit} className="space-y-4 p-5">
+    <>
+      <section className="card p-5">
+        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-gray-300 p-3 hover:border-brand">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand"><FileUp className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><b className="block text-sm text-gray-800">Adjuntar comprobante</b><span className="block text-xs text-gray-500">PDF, JPG o PNG · máximo 600 KB</span></span>
+          <input form="expense-report-form" name="receipt" type="file" accept="application/pdf,image/jpeg,image/png" className="max-w-[150px] text-xs text-gray-500 file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-2 file:py-1.5 file:text-xs file:font-semibold" />
+        </label>
+      </section>
+
+      <section className="card overflow-hidden">
+        <div className="border-b border-gray-100 px-5 py-4">
+          <h3 className="font-bold text-gray-900">Nueva rendición</h3>
+          <p className="mt-1 text-xs text-gray-500">Completá los datos del gasto. El comprobante es opcional.</p>
+        </div>
+        <form id="expense-report-form" ref={formRef} onSubmit={submit} className="space-y-4 p-5">
         {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>}
         {saved && <p role="status" className="rounded-lg bg-brand-light p-3 text-sm font-semibold text-brand-dark">Rendición enviada. Quedó pendiente de revisión.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -62,13 +71,9 @@ export default function ExpenseReportForm({ initialDate }: { initialDate: string
         </details>
 
         <label className="block"><span className="label">Observaciones</span><textarea name="notes" rows={2} maxLength={1500} placeholder="Aclaraciones o motivo del gasto" className="input resize-y" /></label>
-        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-gray-300 p-3 hover:border-brand">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand"><FileUp className="h-5 w-5" /></span>
-          <span className="min-w-0 flex-1"><b className="block text-sm text-gray-800">Adjuntar comprobante</b><span className="block text-xs text-gray-500">PDF, JPG o PNG · máximo 600 KB</span></span>
-          <input name="receipt" type="file" accept="application/pdf,image/jpeg,image/png" className="max-w-[150px] text-xs text-gray-500 file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-2 file:py-1.5 file:text-xs file:font-semibold" />
-        </label>
         <div className="flex justify-end"><button type="submit" disabled={pending} className="btn-primary">{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{pending ? "Enviando…" : "Enviar rendición"}</button></div>
       </form>
-    </section>
+      </section>
+    </>
   );
 }
