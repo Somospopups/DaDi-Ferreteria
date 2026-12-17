@@ -132,6 +132,7 @@ const TABLES = `
     receipt_name TEXT,
     receipt_mime TEXT,
     receipt_data TEXT,
+    invoice_json TEXT,
     status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','aprobado','rechazado','reintegrado')),
     admin_note TEXT,
     reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -309,6 +310,8 @@ const SKU_INDEX = `
 
 /** Columnas agregadas después de la versión inicial (migración suave). */
 const EXTRA_COLUMNS: [table: string, column: string, ddl: string][] = [
+  // v45: planilla de la factura (detalle de ítems + cuadre) en la rendición de gastos
+  ["expense_reports", "invoice_json", "TEXT"],
   ["users", "address", "TEXT"],
   ["users", "city", "TEXT"],
   ["users", "province", "TEXT"],

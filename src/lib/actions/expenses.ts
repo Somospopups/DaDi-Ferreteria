@@ -39,6 +39,20 @@ export async function createExpenseReportAction(formData: FormData): Promise<Exp
   if (vendorCuit && !/^[0-9\-]{8,15}$/.test(vendorCuit)) return { ok: false, error: "Revisá el CUIT del proveedor." };
   if (notes.length > 1500) return { ok: false, error: "Las observaciones no pueden superar 1.500 caracteres." };
 
+  // v45: planilla de la factura (detalle de ítems + cuadre) que arma el cliente.
+  const invoiceJsonRaw = String(formData.get("invoice_json") ?? "").trim();
+  let invoiceJson: string | null = null;
+  if (invoiceJsonRaw && invoiceJsonRaw !== "null") {
+    if (invoiceJsonRaw.length > 20000) return { ok: false, error: "El detalle de la factura es demasiado largo." };
+    try {
+      const parsed = JSON.parse(invoiceJsonRaw) as { version?: number };
+      if (!parsed || parsed.version !== 1) return { ok: false, error: "No pudimos leer el detalle de la factura." };
+      invoiceJson = invoiceJsonRaw;
+    } catch {
+      return { ok: false, error: "No pudimos leer el detalle de la factura." };
+    }
+  }
+
   let receiptName: string | null = null;
   let receiptMime: string | null = null;
   let receiptData: string | null = null;
@@ -56,11 +70,11 @@ export async function createExpenseReportAction(formData: FormData): Promise<Exp
   await db.run(
     `INSERT INTO expense_reports
       (user_id, expense_date, concept, category, amount, payment_method, vendor_name, area,
-       fiscal_type, fiscal_number, vendor_cuit, notes, receipt_name, receipt_mime, receipt_data)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       fiscal_type, fiscal_number, vendor_cuit, notes, receipt_name, receipt_mime, receipt_data, invoice_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     user.uid, expenseDate, concept, category, amount, paymentMethod,
     vendorName || null, area || null, fiscalType || null, fiscalNumber || null,
-    vendorCuit || null, notes || null, receiptName, receiptMime, receiptData
+    vendorCuit || null, notes || null, receiptName, receiptMime, receiptData, invoiceJson
   );
   revalidatePath("/admin/gastos");
   return { ok: true };
