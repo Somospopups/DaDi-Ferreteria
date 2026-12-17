@@ -2,30 +2,46 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, CheckCircle2, Download, FileUp, Loader2, Plus, QrCode, ScanText, Send, Trash2, X,
+  AlertTriangle, CheckCircle2, Download, FileUp, Loader2, Plus, QrCode, ScanText, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import {
   applyQr, computeCuadre, computeTotals, COND_IVA, emptyInvoice, fmtCents, IVA_LABEL, lineCents,
-  newItem, parseArcaQr, TIPOS, toCents, validateInvoice,
+  newItem, parseArcaQr, TIPOS, validateInvoice,
   type InvoiceData, type InvoiceItem, type IvaRate,
 } from "@/lib/invoice";
+import { mergeOcr, parseInvoiceText, type OcrResultado } from "@/lib/invoice-ocr";
 
 const CATEGORIES = ["Combustible", "Comida y viáticos", "Insumos", "Herramientas", "Transporte", "Mantenimiento", "Servicios", "Repuestos", "Otro"];
 const PAYMENT_METHODS = ["Efectivo", "Transferencia", "Tarjeta de débito", "Tarjeta de crédito", "Cuenta corriente", "Otro"];
 
 type Msg = { tone: "ok" | "warn" | "err"; text: string } | null;
+type Trabajo = "" | "qr" | "texto" | "todo";
+
+const BOTON_BASE =
+  "inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+const BOTON_PRIMARIO = `${BOTON_BASE} bg-yellow text-ink shadow-sm hover:bg-yellow-dark focus-visible:ring-yellow`;
+const BOTON_SECUNDARIO = `${BOTON_BASE} border-2 border-ink/15 bg-white text-ink hover:border-ink/40 hover:bg-bone/60 focus-visible:ring-ink/30`;
+const BOTON_CHICO =
+  "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-xs font-bold text-gray-700 transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:opacity-50";
 
 export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
   const [inv, setInv] = useState<InvoiceData>(() => emptyInvoice(initialDate));
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"" | "qr" | "ocr">("");
+  const [trabajo, setTrabajo] = useState<Trabajo>("");
+  const [progreso, setProgreso] = useState(0);
+  const [paso, setPaso] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
+  const [leidos, setLeidos] = useState<string[]>([]);
+  const [avisos, setAvisos] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const totals = useMemo(() => computeTotals(inv), [inv]);
   const cuadre = useMemo(() => computeCuadre(inv, totals), [inv, totals]);
   const issues = useMemo(() => validateInvoice(inv, totals), [inv, totals]);
+  const itemsCargados = inv.items.filter((it) => it.desc.trim() || it.unit.trim()).length;
+  const ocupado = trabajo !== "";
 
   useEffect(() => {
     if (!file) { setPreview(null); return; }
@@ -48,95 +64,121 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
 
   async function leerQr() {
     if (!file) { setMsg({ tone: "warn", text: "Primero adjuntá la foto o el PDF del comprobante." }); return; }
-    if (!file.type.startsWith("image/")) { setMsg({ tone: "warn", text: "El QR solo se puede leer desde una foto (JPG/PNG)." }); return; }
-    setBusy("qr");
+    if (!file.type.startsWith("image/")) {
+      setMsg({ tone: "warn", text: "El QR se lee de una foto (JPG/PNG). Si subiste un PDF, cargá los datos a mano." });
+      return;
+    }
+    setTrabajo("qr");
     setMsg(null);
+    setPaso("Buscando el QR en la foto…");
     try {
-      const { default: jsQR } = await import("jsqr");
-      const bitmap = await createImageBitmap(file);
-      const intentos: { sx: number; sy: number; sw: number; sh: number; size: number }[] = [];
-      intentos.push({ sx: 0, sy: 0, sw: bitmap.width, sh: bitmap.height, size: Math.min(1400, bitmap.width) });
-      // el QR suele estar abajo: probamos cuadrantes ampliados
-      const cw = Math.round(bitmap.width * 0.45), ch = Math.round(bitmap.height * 0.35);
-      for (const [fx, fy] of [[0, 0.55], [0.55, 0.55], [0, 0], [0.55, 0], [0.28, 0.4]]) {
-        intentos.push({ sx: Math.round(bitmap.width * fx), sy: Math.round(bitmap.height * fy), sw: cw, sh: ch, size: 900 });
-      }
-      let texto: string | null = null;
-      for (const it of intentos) {
-        const canvas = document.createElement("canvas");
-        const escala = it.size / Math.max(1, it.sw);
-        canvas.width = Math.round(it.sw * escala);
-        canvas.height = Math.round(it.sh * escala);
-        const ctx = canvas.getContext("2d");
-        if (!ctx) continue;
-        ctx.drawImage(bitmap, it.sx, it.sy, it.sw, it.sh, 0, 0, canvas.width, canvas.height);
-        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const res = jsQR(img.data, canvas.width, canvas.height, { inversionAttempts: "attemptBoth" });
-        if (res?.data) { texto = res.data; break; }
-      }
+      const texto = await escanearQr(file, setPaso);
       if (!texto) {
-        setMsg({ tone: "warn", text: "No pude leer el QR en esta foto. Probá con una foto más cerca del código, o cargá los datos a mano." });
+        setMsg({ tone: "warn", text: "No encontré el QR. Probá con una foto donde se vea completo el cuadradito de abajo a la derecha, o usá «Leer el texto»." });
         return;
       }
       const qr = parseArcaQr(texto);
-      if (!qr) { setMsg({ tone: "warn", text: "Leí un código, pero no es un QR de ARCA." }); return; }
+      if (!qr) { setMsg({ tone: "warn", text: "Leí un código, pero no es el QR de ARCA." }); return; }
       setInv((prev) => applyQr(prev, qr));
-      setMsg({ tone: "ok", text: "QR leído: tipo, punto de venta, número, fecha, CUIT, CAE, total y documento del receptor." });
+      setLeidos((prev) => Array.from(new Set([...prev, "QR de ARCA"])));
+      setMsg({ tone: "ok", text: "QR leído: tipo, punto de venta, número, fecha, CUIT, CAE y total impreso." });
     } catch {
-      setMsg({ tone: "err", text: "No se pudo leer el QR. Cargá los datos a mano." });
+      setMsg({ tone: "err", text: "No pude leer el QR con este navegador. Cargá los datos a mano o probá «Leer el texto»." });
     } finally {
-      setBusy("");
+      setTrabajo("");
+      setPaso("");
     }
   }
 
-  async function leerOcr() {
+  async function leerTexto() {
     if (!file) { setMsg({ tone: "warn", text: "Primero adjuntá la foto del comprobante." }); return; }
-    if (!file.type.startsWith("image/")) { setMsg({ tone: "warn", text: "El OCR funciona con fotos (JPG/PNG)." }); return; }
-    setBusy("ocr");
+    if (!file.type.startsWith("image/")) {
+      setMsg({ tone: "warn", text: "El texto se lee de fotos (JPG/PNG). Con PDF, cargá los datos a mano." });
+      return;
+    }
+    setTrabajo("texto");
     setMsg(null);
+    setProgreso(0);
     try {
-      const Tesseract = await loadTesseract();
-      const worker = await Tesseract.createWorker("spa");
-      const { data } = await worker.recognize(file);
-      await worker.terminate();
-      const texto = data.text ?? "";
-      const cambios: Partial<InvoiceData> = {};
-      const impreso = { ...inv.impreso };
-
-      const total = pickMoney(texto, /total[^0-9]{0,12}([\d.,]{4,})/i);
-      if (total) impreso.total = total;
-      const subtotal = pickMoney(texto, /sub\s*total[^0-9]{0,12}([\d.,]{4,})/i);
-      if (subtotal) impreso.neto21 = subtotal;
-      const iva21 = pickMoney(texto, /iva\s*21[^0-9]{0,12}([\d.,]{4,})/i);
-      if (iva21) impreso.iva21 = iva21;
-      const iva105 = pickMoney(texto, /iva\s*10[.,]5[^0-9]{0,12}([\d.,]{4,})/i);
-      if (iva105) impreso.iva105 = iva105;
-      const cae = texto.match(/\b(\d{14})\b/);
-      if (cae && !inv.cae) cambios.cae = cae[1];
-      const cuit = texto.match(/(?:cuit|c\.u\.i\.t)[^0-9]{0,8}(\d{2}[-\s]?\d{8}[-\s]?\d)/i);
-      if (cuit && !inv.cuit) cambios.cuit = cuit[1].replace(/\s/g, "-");
-      const fecha = texto.match(/\b(\d{2})[/.-](\d{2})[/.-](\d{4})\b/);
-      if (fecha && !inv.fecha) cambios.fecha = `${fecha[3]}-${fecha[2]}-${fecha[1]}`;
-      const primera = texto.split("\n").map((l) => l.trim()).find((l) => l.length > 3 && /[a-zA-Záéíóúñ]{3,}/i.test(l));
-      if (primera && !inv.proveedor) cambios.proveedor = primera.slice(0, 80);
-
-      setInv((prev) => ({ ...prev, ...cambios, impreso, origen: prev.origen === "qr" ? "qr" : "ocr" }));
-      setMsg({
-        tone: "ok",
-        text: "Texto leído. Revisá siempre los importes contra el papel: el OCR puede confundir 8 con 3 o 0 con 6. Los ítems se cargan a mano.",
-      });
+      const resultado = await reconocerTexto(file, (p, texto) => { setProgreso(p); setPaso(texto); });
+      aplicarOcr(resultado);
     } catch {
-      setMsg({ tone: "err", text: "No se pudo leer el texto de la foto (probá con mejor luz y la factura derecha)." });
+      setMsg({ tone: "err", text: "No pude leer el texto de la foto. Probá con más luz y la factura derecha." });
     } finally {
-      setBusy("");
+      setTrabajo("");
+      setPaso("");
+      setProgreso(0);
     }
   }
 
-  function pickMoney(texto: string, re: RegExp): string | null {
-    const m = texto.match(re);
-    if (!m) return null;
-    const cents = toCents(m[1]);
-    return cents ? fmtCents(cents) : null;
+  async function autocompletar() {
+    if (!file) { setMsg({ tone: "warn", text: "Primero adjuntá la foto del comprobante." }); return; }
+    if (!file.type.startsWith("image/")) {
+      setMsg({ tone: "warn", text: "Con PDF no se puede leer: adjuntá una foto del comprobante o cargá los datos a mano." });
+      return;
+    }
+    setTrabajo("todo");
+    setMsg(null);
+    setProgreso(0);
+    try {
+      setPaso("Buscando el QR en la foto…");
+      const textoQr = await escanearQr(file, setPaso).catch(() => null);
+      const qr = textoQr ? parseArcaQr(textoQr) : null;
+      if (qr) {
+        setInv((prev) => applyQr(prev, qr));
+        setLeidos((prev) => Array.from(new Set([...prev, "QR de ARCA"])));
+      }
+      const resultado = await reconocerTexto(file, (p, texto) => { setProgreso(p); setPaso(texto); });
+      aplicarOcr(resultado, !!qr);
+      if (!qr) {
+        setMsg({ tone: resultado.items.length ? "ok" : "warn", text: "No había QR legible: completé lo que pude leer del texto. Revisá los importes contra el papel." });
+      }
+    } catch {
+      setMsg({ tone: "err", text: "No pude leer el comprobante. Cargá los datos a mano." });
+    } finally {
+      setTrabajo("");
+      setPaso("");
+      setProgreso(0);
+    }
+  }
+
+  function aplicarOcr(resultado: OcrResultado, vinoDeQr = false) {
+    const habiaItems = inv.items.some((it) => it.desc.trim() || it.unit.trim());
+    const reemplazarItems = (prev: InvoiceData) =>
+      resultado.items.length > 0 &&
+      prev.items.every((it) => !it.desc.trim() && !it.unit.trim());
+
+    setInv((prev) => {
+      const campos: Record<string, string> = {};
+      for (const [k, v] of Object.entries(resultado.campos)) {
+        if (v && !(prev as unknown as Record<string, string>)[k]) campos[k] = v as string;
+      }
+      const impreso = { ...prev.impreso };
+      for (const [k, v] of Object.entries(resultado.impreso)) {
+        if (v && !(impreso as unknown as Record<string, string>)[k]) (impreso as unknown as Record<string, string>)[k] = v as string;
+      }
+      return {
+        ...prev,
+        ...campos,
+        impreso,
+        items: reemplazarItems(prev) ? resultado.items : prev.items,
+        origen: prev.origen === "qr" || vinoDeQr ? "qr" : "ocr",
+      };
+    });
+    setLeidos((prev) => Array.from(new Set([...prev, ...resultado.leidos])));
+    setAvisos(resultado.avisos);
+    if (!vinoDeQr) {
+      setMsg({
+        tone: resultado.items.length ? "ok" : "warn",
+        text: resultado.items.length
+          ? habiaItems
+            ? `Leí ${resultado.items.length} renglones, pero ya tenías el detalle cargado: no lo reemplacé. Si querés usar lo leído, vaciá las líneas y volvé a leer.`
+            : `Leí ${resultado.items.length} ítem${resultado.items.length === 1 ? "" : "s"} y el total impreso. Revisá lo que marqué abajo.`
+          : "Leí la cabecera pero no los renglones del detalle: cargalos a mano.",
+      });
+    } else {
+      setMsg({ tone: "ok", text: "Listo: el QR completó la cabecera y el texto trajo el detalle. Revisá los importes." });
+    }
   }
 
   /* --------------------------- adjunto: descargar / enviar --------------------------- */
@@ -173,17 +215,30 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
   }
 
   const totalDraft = fmtCents(totals.total);
+  const chip = !itemsCargados
+    ? { tone: "espera" as const, texto: "Falta el detalle" }
+    : !cuadre.hayImpreso
+      ? { tone: "espera" as const, texto: "Falta el total impreso" }
+      : cuadre.cuadra
+        ? { tone: "ok" as const, texto: "Cuadra al centavo" }
+        : { tone: "err" as const, texto: `Diferencia ${fmtCents(cuadre.diferencia)}` };
 
   return (
     <div className="space-y-4">
       {/* ------------------------------ adjunto ------------------------------ */}
-      <section className="card p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-gray-300 p-3 hover:border-brand">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand"><FileUp className="h-5 w-5" /></span>
+      <section className="card p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          <label
+            className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-gray-300 bg-white p-3 transition-colors hover:border-ink hover:bg-bone/40"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-yellow text-ink">
+              <FileUp className="h-5 w-5" />
+            </span>
             <span className="min-w-0 flex-1">
-              <b className="block text-sm text-gray-800">{file ? file.name : "Adjuntar factura (foto o PDF)"}</b>
-              <span className="block text-xs text-gray-500">JPG, PNG o PDF · hasta 600 KB · después podés leer el QR</span>
+              <b className="block text-sm text-gray-900">{file ? file.name : "Adjuntar la factura (foto o PDF)"}</b>
+              <span className="block text-xs text-gray-500">
+                {file ? "Cambiar el archivo" : "Tocá acá para elegir la foto · JPG, PNG o PDF · hasta 600 KB"}
+              </span>
             </span>
             <input
               ref={fileRef}
@@ -192,17 +247,72 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
               type="file"
               accept="image/jpeg,image/png,application/pdf"
               className="hidden"
-              onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setMsg(null); }}
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                setFile(f);
+                setMsg(null);
+                setLeidos([]);
+                setAvisos([]);
+              }}
             />
           </label>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={leerQr} disabled={busy !== ""} className="btn-secondary !h-10 !px-3 !text-xs">
-              {busy === "qr" ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />} Leer QR de ARCA
+        </div>
+
+        {/* --- botones grandes de lectura --- */}
+        <div className="mt-4 rounded-xl border border-gray-200 bg-bone/40 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="mr-auto text-xs font-bold uppercase tracking-wider text-gray-500">Completar solo</p>
+            <span className="text-[11px] text-gray-500">{file ? "Adjunto listo" : "Adjuntá la factura para activar"}</span>
+          </div>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={autocompletar}
+              disabled={!file || ocupado}
+              className={`${BOTON_PRIMARIO} flex-1`}
+              aria-busy={trabajo === "todo"}
+            >
+              {trabajo === "todo" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
+              {trabajo === "todo" ? "Leyendo el comprobante…" : "Autocompletar todo"}
             </button>
-            <button type="button" onClick={leerOcr} disabled={busy !== ""} className="btn-secondary !h-10 !px-3 !text-xs">
-              {busy === "ocr" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />} Leer texto (OCR)
+            <button
+              type="button"
+              onClick={leerQr}
+              disabled={!file || ocupado}
+              className={`${BOTON_SECUNDARIO} sm:w-auto`}
+              aria-busy={trabajo === "qr"}
+            >
+              {trabajo === "qr" ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}
+              Leer el QR
+            </button>
+            <button
+              type="button"
+              onClick={leerTexto}
+              disabled={!file || ocupado}
+              className={`${BOTON_SECUNDARIO} sm:w-auto`}
+              aria-busy={trabajo === "texto"}
+            >
+              {trabajo === "texto" ? <Loader2 className="h-5 w-5 animate-spin" /> : <ScanText className="h-5 w-5" />}
+              Leer el texto
             </button>
           </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-gray-500">
+            «Autocompletar todo» busca primero el QR de AFIP (abajo a la derecha de la factura) y después lee el texto para armar el detalle de ítems.
+            La primera vez tarda unos segundos porque el navegador baja el lector de texto.
+          </p>
+          {ocupado && trabajo !== "qr" && (
+            <div className="mt-3">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                <div
+                  className="h-full rounded-full bg-ink transition-all"
+                  style={{ width: `${Math.max(6, Math.round(progreso * 100))}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[11px] font-semibold text-gray-600">
+                {paso || "Leyendo…"} {progreso > 0 ? `· ${Math.round(progreso * 100)}%` : ""}
+              </p>
+            </div>
+          )}
         </div>
 
         {preview && (
@@ -214,12 +324,12 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
               <p className="text-xs text-gray-500">{file ? `${Math.round(file.size / 1024)} KB` : ""}</p>
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={descargar} className="btn-secondary !h-10 !px-3 !text-xs"><Download className="h-4 w-4" /> Descargar</button>
-              <button type="button" onClick={enviar} className="btn-secondary !h-10 !px-3 !text-xs"><Send className="h-4 w-4" /> Enviar</button>
+              <button type="button" onClick={descargar} className={BOTON_CHICO}><Download className="h-4 w-4" /> Descargar</button>
+              <button type="button" onClick={enviar} className={BOTON_CHICO}><Send className="h-4 w-4" /> Enviar</button>
               <button
                 type="button"
-                onClick={() => { setFile(null); if (fileRef.current) fileRef.current.value = ""; }}
-                className="btn-secondary !h-10 !w-10 !px-0"
+                onClick={() => { setFile(null); if (fileRef.current) fileRef.current.value = ""; setLeidos([]); setAvisos([]); }}
+                className={`${BOTON_CHICO} !px-2.5`}
                 aria-label="Quitar adjunto"
               >
                 <X className="h-4 w-4" />
@@ -237,6 +347,23 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
             {msg.text}
           </p>
         )}
+
+        {leidos.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="font-bold uppercase tracking-wider text-gray-500">Se completó:</span>
+            {leidos.map((l) => (
+              <span key={l} className="rounded-full bg-brand-light px-2 py-0.5 font-semibold text-brand-dark">{l}</span>
+            ))}
+          </div>
+        )}
+
+        {avisos.length > 0 && (
+          <ul className="mt-3 space-y-1 rounded-lg bg-yellow/20 p-3 text-[11px] leading-relaxed text-ink">
+            {avisos.map((a, i) => (
+              <li key={i} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> <span>{a}</span></li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* ----------------------------- cabecera ----------------------------- */}
@@ -246,12 +373,16 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
             <h3 className="font-bold text-gray-900">Datos del comprobante</h3>
             <p className="mt-1 text-xs text-gray-500">Los importes se calculan en centavos: no se redondea nada.</p>
           </div>
-          {cuadre.hayImpreso && (
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${cuadre.cuadra ? "bg-brand-light text-brand-dark" : "bg-rose-50 text-rose-700"}`}>
-              {cuadre.cuadra ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
-              {cuadre.cuadra ? "Cuadra al centavo" : `Diferencia ${fmtCents(cuadre.diferencia)}`}
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              chip.tone === "ok" ? "bg-brand-light text-brand-dark"
+                : chip.tone === "err" ? "bg-rose-50 text-rose-700"
+                  : "bg-gray-100 text-gray-600"
+            }`}
+          >
+            {chip.tone === "ok" ? <CheckCircle2 className="h-3.5 w-3.5" /> : chip.tone === "err" ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
+            {chip.texto}
+          </span>
         </div>
 
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -306,7 +437,7 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
             <h3 className="font-bold text-gray-900">Detalle del comprobante</h3>
             <p className="mt-1 text-xs text-gray-500">Cantidad × precio unitario − descuento. El importe se calcula solo.</p>
           </div>
-          <button type="button" onClick={() => setInv((prev) => ({ ...prev, items: [...prev.items, newItem()] }))} className="btn-secondary !h-9 !px-3 !text-xs">
+          <button type="button" onClick={() => setInv((prev) => ({ ...prev, items: [...prev.items, newItem()] }))} className={BOTON_CHICO}>
             <Plus className="h-4 w-4" /> Agregar ítem
           </button>
         </div>
@@ -331,7 +462,7 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
               <button
                 type="button"
                 onClick={() => setInv((prev) => ({ ...prev, items: prev.items.length > 1 ? prev.items.filter((x) => x.id !== item.id) : prev.items }))}
-                className="justify-self-end rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
+                className="justify-self-end cursor-pointer rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
                 aria-label={`Quitar ítem ${idx + 1}`}
               >
                 <Trash2 className="h-4 w-4" />
@@ -379,14 +510,16 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
             </dl>
 
             <div className="mt-3 space-y-1.5 border-t border-gray-100 pt-3 text-[11px]">
-              {cuadre.hayImpreso ? (
+              {!itemsCargados ? (
+                <p className="text-gray-500">Cargá el detalle para controlar el cuadre.</p>
+              ) : !cuadre.hayImpreso ? (
+                <p className="text-gray-500">Falta el total impreso en el comprobante para comparar.</p>
+              ) : (
                 <p className={`font-semibold ${cuadre.cuadra ? "text-brand-dark" : "text-rose-700"}`}>
                   {cuadre.cuadra
                     ? "Cuadra exacto con el total impreso."
                     : `Diferencia de ${fmtCents(cuadre.diferencia)} contra el total impreso (${fmtCents(cuadre.totalImpreso)}).`}
                 </p>
-              ) : (
-                <p className="text-gray-500">Cargá el total impreso para controlar el cuadre.</p>
               )}
               {issues.map((i, k) => (
                 <p key={k} className={i.level === "error" ? "text-rose-700" : "text-amber"}>{i.level === "error" ? "●" : "○"} {i.text}</p>
@@ -440,12 +573,83 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
   );
 }
 
-/**
- * OCR: se carga desde el CDN, no se empaqueta con la app (así el build queda
- * liviano y no arrastra dependencias de Node al navegador).
- */
-async function loadTesseract(): Promise<{ createWorker: (lang: string) => Promise<TesseractWorker> }> {
-  const w = window as unknown as { Tesseract?: { createWorker: (lang: string) => Promise<TesseractWorker> } };
+/* --------------------------------- QR --------------------------------- */
+
+async function escanearQr(file: File, onPaso: (t: string) => void): Promise<string | null> {
+  const bitmap = await createImageBitmap(file);
+  const W = bitmap.width;
+  const H = bitmap.height;
+
+  // 1) lector nativo del navegador (Chrome/Android): es el más preciso
+  const conDetector = window as unknown as {
+    BarcodeDetector?: new (o: { formats: string[] }) => { detect: (b: ImageBitmap) => Promise<{ rawValue?: string }[]> };
+  };
+  if (conDetector.BarcodeDetector) {
+    try {
+      const detector = new conDetector.BarcodeDetector({ formats: ["qr_code"] });
+      onPaso("Buscando el QR con el lector del teléfono…");
+      const codigos = await detector.detect(bitmap);
+      const valor = codigos.find((c) => c.rawValue)?.rawValue;
+      if (valor) return valor;
+    } catch { /* el navegador no lo soporta: seguimos con jsQR */ }
+  }
+
+  const { default: jsQR } = await import("jsqr");
+
+  type Intento = { x: number; y: number; w: number; h: number; escala: number; que: string };
+  const intentos: Intento[] = [];
+  const agregar = (x: number, y: number, w: number, h: number, escala: number, que: string) => {
+    const cw = Math.round(w * escala);
+    const ch = Math.round(h * escala);
+    if (cw < 60 || ch < 60 || cw * ch > 6_500_000) return;
+    intentos.push({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), escala, que });
+  };
+
+  agregar(0, 0, W, H, Math.min(1, 1800 / W), "la foto completa");
+  // la franja de abajo (ahí está el QR de AFIP), en tres pedazos y ampliada
+  const franjaY = H * 0.62;
+  const franjaH = H - franjaY;
+  for (const [fx, fw] of [[0, 0.5], [0.5, 0.5], [0.25, 0.75]]) {
+    agregar(W * fx, franjaY, W * fw, franjaH, 2.2, "la parte de abajo");
+  }
+  // cuadrantes y foto entera al doble
+  for (const [fx, fy] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
+    agregar(W * fx, H * fy, W * 0.5, H * 0.5, 2, "un sector de la foto");
+  }
+  agregar(0, franjaY, W, franjaH, 3.2, "el pie del comprobante");
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
+  for (const it of intentos) {
+    onPaso(`Buscando el QR en ${it.que}…`);
+    canvas.width = Math.round(it.w * it.escala);
+    canvas.height = Math.round(it.h * it.escala);
+    ctx.drawImage(bitmap, it.x, it.y, it.w, it.h, 0, 0, canvas.width, canvas.height);
+    const datos = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const lectura = jsQR(datos.data, canvas.width, canvas.height, { inversionAttempts: "attemptBoth" });
+    if (lectura?.data) return lectura.data;
+  }
+  return null;
+}
+
+/* --------------------------------- OCR --------------------------------- */
+
+type TesseractLike = {
+  createWorker: (
+    lang: string,
+    oem?: number,
+    opciones?: { logger?: (m: { status: string; progress: number }) => void },
+  ) => Promise<{
+    setParameters: (p: Record<string, string>) => Promise<unknown>;
+    recognize: (img: File | Blob) => Promise<{ data: { text: string } }>;
+    terminate: () => Promise<unknown>;
+  }>;
+};
+
+async function cargarTesseract(): Promise<TesseractLike> {
+  const w = window as unknown as { Tesseract?: TesseractLike };
   if (w.Tesseract) return w.Tesseract;
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
@@ -459,10 +663,88 @@ async function loadTesseract(): Promise<{ createWorker: (lang: string) => Promis
   return w.Tesseract;
 }
 
-type TesseractWorker = {
-  recognize: (file: File) => Promise<{ data: { text: string } }>;
-  terminate: () => Promise<void>;
-};
+/** Prepara la foto: si es chica se agranda, se pasa a gris y se estira el contraste. */
+async function prepararImagen(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const escala = Math.min(2.2, Math.max(1, 1800 / bitmap.width));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * escala);
+  canvas.height = Math.round(bitmap.height * escala);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return file;
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = img.data;
+  let min = 255;
+  let max = 0;
+  const histograma = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) {
+    const gris = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+    d[i] = d[i + 1] = d[i + 2] = gris;
+    histograma[gris]++;
+    if (gris < min) min = gris;
+    if (gris > max) max = gris;
+  }
+  // se recorta el 2% más oscuro y el 2% más claro para que el texto resalte
+  const total = (d.length / 4) | 0;
+  let acumulado = 0;
+  let bajo = min;
+  let alto = max;
+  for (let v = 0; v < 256; v++) {
+    acumulado += histograma[v];
+    if (acumulado > total * 0.02) { bajo = v; break; }
+  }
+  acumulado = 0;
+  for (let v = 255; v >= 0; v--) {
+    acumulado += histograma[v];
+    if (acumulado > total * 0.02) { alto = v; break; }
+  }
+  const rango = Math.max(1, alto - bajo);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.max(0, Math.min(255, ((d[i] - bajo) / rango) * 255));
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(img, 0, 0);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
+  return blob ?? file;
+}
+
+async function reconocerTexto(
+  file: File,
+  onProgreso: (p: number, texto: string) => void,
+): Promise<OcrResultado> {
+  const Tesseract = await cargarTesseract();
+  onProgreso(0.02, "Cargando el lector de texto…");
+  const worker = await Tesseract.createWorker("spa", 1, {
+    logger: (m) => {
+      if (m.status === "recognizing text") onProgreso(0.1 + m.progress * 0.85, "Leyendo el texto de la foto…");
+      else if (m.progress > 0) onProgreso(Math.min(0.1, m.progress * 0.1), "Preparando el lector…");
+    },
+  });
+
+  try {
+    const preparada = await prepararImagen(file);
+    const leer = async (imagen: File | Blob) => {
+      await worker.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1" });
+      return (await worker.recognize(imagen)).data.text;
+    };
+
+    // pasada 1: foto preparada (mejor para renglones y CUIT)
+    const primera = parseInvoiceText(await leer(preparada));
+    let resultado = primera;
+    const faltaAlgo = primera.items.length < 2 || !primera.campos.proveedor || !primera.campos.cae;
+
+    // pasada 2: foto original (suele leer mejor el nombre del proveedor)
+    if (faltaAlgo) {
+      onProgreso(0.6, "Revisando con la foto original…");
+      const segunda = parseInvoiceText(await leer(file));
+      resultado = mergeOcr(primera, segunda);
+    }
+    return resultado;
+  } finally {
+    await worker.terminate().catch(() => undefined);
+  }
+}
 
 function buildConcept(inv: InvoiceData): string {
   const num = [inv.pv, inv.numero].filter(Boolean).join("-");
