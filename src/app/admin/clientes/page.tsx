@@ -7,6 +7,7 @@ import { fichaQueries, buildFichaData, type FichaResults } from "@/lib/ficha-ser
 import type { CustomerFichaData } from "@/lib/customer-types";
 import CustomerList, { type CustomerRow } from "@/components/admin/CustomerList";
 import NewCustomerButton from "@/components/admin/NewCustomerButton";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clientes — Admin" };
@@ -57,17 +58,12 @@ export default async function AdminClientesPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900">
-            <Users className="h-6 w-6 text-brand" /> Clientes
-          </h2>
-          <p className="text-sm text-gray-500">
-            Datos, compras, remitos, notas de crédito y anotaciones en un solo lugar.
-          </p>
-        </div>
-        {perms.clientes && <NewCustomerButton />}
-      </div>
+      <AdminPageHeader
+        title="Clientes"
+        icon={<Users className="h-6 w-6" />}
+        description="Datos, compras, remitos, notas de crédito y anotaciones en un solo lugar."
+        actions={perms.clientes ? <NewCustomerButton /> : undefined}
+      />
 
       <CustomerList rows={rows} perms={perms} initialFicha={initialFicha} />
     </div>

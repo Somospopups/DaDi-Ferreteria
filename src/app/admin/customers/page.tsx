@@ -6,6 +6,7 @@ import { fmtDate } from "@/lib/format";
 import { homeFor, KIND_LABEL, FUNCS, resolveStaff, type FuncKey, type StaffKind } from "@/lib/panel";
 import StaffUserModal from "@/components/admin/StaffUserModal";
 import StaffUserActions from "@/components/admin/StaffUserActions";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Equipo — Dueño" };
@@ -46,17 +47,7 @@ export default async function AdminCustomersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900">
-            <ShieldCheck className="h-6 w-6 text-amber" /> Equipo
-          </h2>
-          <p className="text-sm text-gray-500">
-            Creá usuarios con su tipo y elegí qué funciones tiene cada uno. Esta pantalla la ves solo vos.
-          </p>
-        </div>
-        <StaffUserModal />
-      </div>
+      <AdminPageHeader title="Equipo" icon={<ShieldCheck className="h-6 w-6" />} description="Creá usuarios con su tipo y elegí qué funciones tiene cada uno. Esta pantalla la ves solo vos." actions={<StaffUserModal />} />
 
       {/* Tarjetas resumen */}
       <div className="grid gap-4 sm:grid-cols-4">

@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/format";
 import { FACTURA_LETRA, NC_LETRA } from "@/lib/fe-extras";
 import { feConfigCheck } from "@/lib/arca-fe";
 import FacturacionList, { type FactDoc } from "@/components/admin/FacturacionList";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Facturación — Admin" };
@@ -73,21 +74,12 @@ export default async function FacturacionPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900">
-            <ReceiptText className="h-6 w-6 text-brand" /> Facturación
-          </h2>
-          <p className="text-sm text-gray-500">
-            Todas las facturas y notas de crédito de todos los clientes, en un solo lugar.
-          </p>
-        </div>
-        <span
-          className={`rounded-full px-3 py-1.5 text-xs font-bold ${fe.ready ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}
-        >
-          {fe.ready ? "ARCA conectado ✓" : `Para emitir falta: ${fe.missing.join(", ")}`}
-        </span>
-      </div>
+      <AdminPageHeader
+        title="Facturación"
+        icon={<ReceiptText className="h-6 w-6" />}
+        description="Todas las facturas y notas de crédito de todos los clientes, en un solo lugar."
+        actions={<span className={`rounded-full px-3 py-1.5 text-xs font-bold ${fe.ready ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}>{fe.ready ? "ARCA conectado ✓" : `Para emitir falta: ${fe.missing.join(", ")}`}</span>}
+      />
 
       <FacturacionList docs={docs} />
     </div>

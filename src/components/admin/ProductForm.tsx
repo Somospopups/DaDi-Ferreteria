@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Save, ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Loader2, Save, AlertCircle, CheckCircle2 } from "lucide-react";
 import { saveProductAction } from "@/lib/actions/admin";
 import { UNITS } from "@/lib/format";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 type Cat = { id: number; name: string; parentName?: string };
 type StoreOpt = { id: number; name: string };
@@ -79,19 +80,12 @@ export default function ProductForm({
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <Link href="/admin/products" className="mb-2 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-brand">
-            <ArrowLeft className="h-4 w-4" /> Volver a productos
-          </Link>
-          <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">
-            {product ? "Editar producto" : "Nuevo producto"}
-          </h2>
-          <p className="text-sm text-gray-500">
-            {product ? `ID ${product.id} · los cambios se reflejan en la tienda pública` : "Completá los datos para publicarlo en el catálogo"}
-          </p>
-        </div>
-      </div>
+      <AdminPageHeader
+        title={product ? "Editar producto" : "Nuevo producto"}
+        description={product ? `ID ${product.id} · los cambios se reflejan en la tienda pública` : "Completá los datos para publicarlo en el catálogo"}
+        backHref="/admin/products"
+        backLabel="Volver a productos"
+      />
 
       <form action={handleSubmit} className="space-y-5">
         {product && <input type="hidden" name="id" value={product.id} />}

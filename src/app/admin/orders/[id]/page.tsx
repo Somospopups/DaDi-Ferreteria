@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, MapPin, CreditCard, Truck, Store, Phone, Clock, User } from "lucide-react";
+import { MapPin, CreditCard, Truck, Store, Phone, Clock, User } from "lucide-react";
 import { requirePanelUser } from "@/lib/auth";
 import { can, homeFor } from "@/lib/panel";
 import { getOrderWithItems } from "@/lib/queries";
 import { fmtARS, fmtDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { ProductThumb } from "@/components/store/ProductCard";
 import OrderStatusSelect from "@/components/admin/OrderStatusSelect";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -32,23 +32,16 @@ export default async function AdminOrderDetail({ params }: { params: Promise<{ i
 
   return (
     <div className="space-y-5">
-      <Link href="/admin/orders" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-brand">
-        <ArrowLeft className="h-4 w-4" /> Volver a pedidos
-      </Link>
-
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Pedido #{order.id}</h2>
-          <p className="mt-1 text-sm text-gray-500">Creado el {fmtDateTime(order.created_at)}</p>
-          <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold ${ORDER_STATUS_STYLE[order.status as OrderStatus] ?? "bg-gray-100 text-gray-600"}`}>
-            {ORDER_STATUS_LABEL[order.status as OrderStatus] ?? order.status}
-          </span>
-        </div>
-        <div className="w-full sm:w-auto">
-          <p className="label">Cambiar estado del pedido</p>
-          <OrderStatusSelect orderId={order.id} current={order.status} />
-          {isVendor && <p className="mt-1 text-[11px] text-gray-400">Como vendedor, el estado aplica a todo el pedido del cliente.</p>}
-        </div>
+      <AdminPageHeader
+        title={`Pedido #${order.id}`}
+        description={<>Creado el {fmtDateTime(order.created_at)} <span className={`ml-2 inline-block rounded-full px-3 py-1 text-xs font-bold ${ORDER_STATUS_STYLE[order.status as OrderStatus] ?? "bg-gray-100 text-gray-600"}`}>{ORDER_STATUS_LABEL[order.status as OrderStatus] ?? order.status}</span></>}
+        backHref="/admin/orders"
+        backLabel="Volver a pedidos"
+      />
+      <div className="w-full sm:w-auto">
+        <p className="label">Cambiar estado del pedido</p>
+        <OrderStatusSelect orderId={order.id} current={order.status} />
+        {isVendor && <p className="mt-1 text-[11px] text-gray-400">Como vendedor, el estado aplica a todo el pedido del cliente.</p>}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">

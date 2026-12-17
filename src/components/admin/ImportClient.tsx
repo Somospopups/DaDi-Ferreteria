@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, Loader2, RefreshCw,
+  Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, Loader2, RefreshCw,
   Save, Trash2, Store, Plus, ChevronDown, ChevronUp, Sparkles, History,
 } from "lucide-react";
 import type { ImportField, ImportItem, ImportMapping, ImportOptions } from "@/lib/import/compute";
 import { fmtDateTime } from "@/lib/format";
 import { ConfirmDialog } from "@/components/ui/IosDialog";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 type StoreOpt = { id: number; name: string };
 type Profile = {
@@ -332,20 +333,13 @@ export default function ImportClient({
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link href="/admin/products" className="mb-2 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-brand">
-            <ArrowLeft className="h-4 w-4" /> Volver a productos
-          </Link>
-          <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Importar lista de precios</h2>
-          <p className="text-sm text-gray-500">
-            Cargá la lista de un proveedor (Excel .xls/.xlsx o CSV). La primera vez enseñale qué columna es cada cosa: se guarda el formato y la próxima lista del mismo proveedor se procesa sola.
-          </p>
-        </div>
-        {importCount > 0 && (
-          <span className="rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark">{importCount} artículos ya importados</span>
-        )}
-      </div>
+      <AdminPageHeader
+        title="Importar lista de precios"
+        description="Cargá la lista de un proveedor (Excel .xls/.xlsx o CSV). La primera vez enseñale qué columna es cada cosa: se guarda el formato y la próxima lista del mismo proveedor se procesa sola."
+        backHref="/admin/products"
+        backLabel="Volver a productos"
+        actions={importCount > 0 ? <span className="rounded-full bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark">{importCount} artículos ya importados</span> : undefined}
+      />
 
       {/* PASO 1 — proveedor + archivo */}
       <section className="card space-y-4 p-5">

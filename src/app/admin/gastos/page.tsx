@@ -8,6 +8,7 @@ import { fmtARS, fmtDate } from "@/lib/format";
 import ExpenseReportForm from "@/components/admin/ExpenseReportForm";
 import ExpenseReviewForm from "@/components/admin/ExpenseReviewForm";
 import type { ExpenseStatus } from "@/lib/actions/expenses";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Rendición de gastos — Admin" };
@@ -57,13 +58,12 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900"><WalletCards className="h-6 w-6 text-brand" /> Rendición de gastos</h2>
-          <p className="mt-1 text-sm text-gray-500">{user.owner ? "Administrá las rendiciones del equipo: revisá comprobantes, aprobá, rechazá y registrá reintegros." : "Cargá tus gastos y consultá el estado de cada rendición."}</p>
-        </div>
-        {user.owner && <span className="rounded-full bg-yellow/30 px-3 py-1.5 text-xs font-bold text-ink">{pendingCount} pendiente{pendingCount === 1 ? "" : "s"} en esta vista</span>}
-      </div>
+      <AdminPageHeader
+        title="Rendición de gastos"
+        icon={<WalletCards className="h-6 w-6" />}
+        description={user.owner ? "Administrá las rendiciones del equipo: revisá comprobantes, aprobá, rechazá y registrá reintegros." : "Cargá tus gastos y consultá el estado de cada rendición."}
+        actions={user.owner ? <span className="rounded-full bg-yellow/30 px-3 py-1.5 text-xs font-bold text-ink">{pendingCount} pendiente{pendingCount === 1 ? "" : "s"} en esta vista</span> : undefined}
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="card flex items-center gap-3 p-4"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand"><Receipt className="h-5 w-5" /></span><div><p className="text-xl font-extrabold text-gray-900">{rows.length}</p><p className="text-xs font-semibold text-gray-500">Rendiciones en la vista</p></div></div>

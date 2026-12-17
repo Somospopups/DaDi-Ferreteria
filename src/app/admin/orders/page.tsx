@@ -5,6 +5,7 @@ import { ArrowRight, ShoppingCart, Truck, Store } from "lucide-react";
 import { requirePanelUser } from "@/lib/auth";
 import { listOrdersPanel } from "@/lib/queries";
 import { fmtARS, fmtDate, ORDER_STATUSES, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pedidos — Admin" };
@@ -20,13 +21,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Pedidos</h2>
-        <p className="text-sm text-gray-500">
-          {rows.length} pedidos {sp.status ? `en estado "${ORDER_STATUS_LABEL[sp.status as OrderStatus] ?? sp.status}"` : "en total"}
-          {isVendor ? " con productos de tu tienda" : ""}
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Pedidos"
+        description={`${rows.length} pedidos ${sp.status ? `en estado "${ORDER_STATUS_LABEL[sp.status as OrderStatus] ?? sp.status}"` : "en total"}${isVendor ? " con productos de tu tienda" : ""}`}
+      />
 
       {/* Status tabs */}
       <div className="flex flex-wrap gap-2">

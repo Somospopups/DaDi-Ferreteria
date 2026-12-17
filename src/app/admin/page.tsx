@@ -4,6 +4,7 @@ import { requirePanelUser } from "@/lib/auth";
 import { panelStats, salesByMonth, topProducts, listOrdersPanel } from "@/lib/queries";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { getDb } from "@/lib/db";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard — Admin" };
@@ -46,18 +47,10 @@ export default async function AdminDashboard() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">
-            {isVendor ? `Panel de ${store?.name ?? "mi tienda"}` : "Resumen del ecosistema"}
-          </h2>
-          <p className="text-sm text-gray-500">
-            {isVendor
-              ? `Tienda oficial · ${store?.city ?? "Argentina"}`
-              : "Vista general de ventas, pedidos y vendedores de la plataforma."}
-          </p>
-        </div>
-      </div>
+      <AdminPageHeader
+        title={isVendor ? `Panel de ${store?.name ?? "mi tienda"}` : "Resumen del ecosistema"}
+        description={isVendor ? `Tienda oficial · ${store?.city ?? "Argentina"}` : "Vista general de ventas, pedidos y vendedores de la plataforma."}
+      />
 
       {/* Stat cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

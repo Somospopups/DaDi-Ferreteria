@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { fmtARS } from "@/lib/format";
 import { ProductThumb } from "@/components/store/ProductCard";
 import ProductRowActions from "@/components/admin/ProductRowActions";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Productos — Admin" };
@@ -97,20 +98,11 @@ export default async function AdminProductsPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Productos</h2>
-          <p className="text-sm text-gray-500">
-            {total.toLocaleString("es-AR")} productos {isVendor ? "de tu tienda" : "en el ecosistema"}
-            {pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""}
-            {sp.low === "1" ? " · con stock bajo" : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href="/admin/products/importar" className="btn-outline"><Upload className="h-4 w-4" /> Importar lista</Link>
-          <Link href="/admin/products/new" className="btn-primary"><Plus className="h-4 w-4" /> Nuevo producto</Link>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Productos"
+        description={`${total.toLocaleString("es-AR")} productos ${isVendor ? "de tu tienda" : "en el ecosistema"}${pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""}${sp.low === "1" ? " · con stock bajo" : ""}`}
+        actions={<><Link href="/admin/products/importar" className="btn-outline"><Upload className="h-4 w-4" /> Importar lista</Link><Link href="/admin/products/new" className="btn-primary"><Plus className="h-4 w-4" /> Nuevo producto</Link></>}
+      />
 
       {/* Filters */}
       <div className="card p-4">

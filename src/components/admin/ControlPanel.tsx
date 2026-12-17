@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { setFeatureAction } from "@/lib/actions/settings";
 import type { FeatureKey } from "@/lib/settings";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 type FeatureDef = { key: FeatureKey; label: string; desc: string; group: string; danger?: boolean };
 
@@ -67,23 +68,13 @@ export default function ControlPanel({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-gray-900">
-            <ShieldCheck className="h-6 w-6 text-brand" /> Super Admin
-          </h2>
-          <p className="mt-1 max-w-xl text-sm text-gray-500">
-            Prendé y apagá funciones de la tienda con un interruptor. Los cambios se aplican al instante en toda la
-            web, sin tocar código.
-          </p>
-        </div>
-        <span
-          className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-            apagadas === 0 ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"
-          }`}
-        >
-          {apagadas === 0 ? "Todo encendido" : `${apagadas} función${apagadas > 1 ? "es" : ""} apagada${apagadas > 1 ? "s" : ""}`}
-        </span>
+      <div className="mb-6">
+        <AdminPageHeader
+          title="Super Admin"
+          icon={<ShieldCheck className="h-6 w-6" />}
+          description="Prendé y apagá funciones de la tienda con un interruptor. Los cambios se aplican al instante en toda la web, sin tocar código."
+          actions={<span className={`rounded-full px-3 py-1.5 text-xs font-bold ${apagadas === 0 ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}>{apagadas === 0 ? "Todo encendido" : `${apagadas} función${apagadas > 1 ? "es" : ""} apagada${apagadas > 1 ? "s" : ""}`}</span>}
+        />
       </div>
 
       {error && (

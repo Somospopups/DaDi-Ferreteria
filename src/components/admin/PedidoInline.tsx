@@ -7,6 +7,7 @@ import { getOrderDetailAction } from "@/lib/actions/customers";
 import { updateOrderStatusAction } from "@/lib/actions/admin";
 import { ProductThumb } from "@/components/store/ProductThumb";
 import { ORDER_STATUSES } from "@/lib/format";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 type Order = {
   id: number; status: string; subtotal: number; shipping: number; total: number;
@@ -84,24 +85,19 @@ export default function PedidoInline({ orderId, onLoaded }: { orderId: number; o
 
   return (
     <div className="space-y-4" data-testid="pedido-inline">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">Pedido #{order.id}</h2>
-          <p className="mt-1 text-sm text-gray-500">Creado el {fmtDateTime(order.created_at)}</p>
-          <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold ${ORDER_STATUS_STYLE[order.status as OrderStatus] ?? "bg-gray-100 text-gray-600"}`}>
-            {ORDER_STATUS_LABEL[order.status as OrderStatus] ?? order.status}
-          </span>
+      <AdminPageHeader
+        title={`Pedido #${order.id}`}
+        description={<>Creado el {fmtDateTime(order.created_at)} <span className={`ml-2 inline-block rounded-full px-3 py-1 text-xs font-bold ${ORDER_STATUS_STYLE[order.status as OrderStatus] ?? "bg-gray-100 text-gray-600"}`}>{ORDER_STATUS_LABEL[order.status as OrderStatus] ?? order.status}</span></>}
+      />
+      <div className="w-full sm:w-auto">
+        <p className="label">Cambiar estado del pedido</p>
+        <div className="flex items-center gap-2">
+          <select value={status} disabled={saving} onChange={(e) => changeStatus(e.target.value)} className="input w-auto min-w-48 py-2.5 font-semibold">
+            {ORDER_STATUSES.map((x) => <option key={x} value={x}>{ORDER_STATUS_LABEL[x]}</option>)}
+          </select>
+          {saving && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
         </div>
-        <div className="w-full sm:w-auto">
-          <p className="label">Cambiar estado del pedido</p>
-          <div className="flex items-center gap-2">
-            <select value={status} disabled={saving} onChange={(e) => changeStatus(e.target.value)} className="input w-auto min-w-48 py-2.5 font-semibold">
-              {ORDER_STATUSES.map((x) => <option key={x} value={x}>{ORDER_STATUS_LABEL[x]}</option>)}
-            </select>
-            {saving && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
-          </div>
-          {smsg && <p className={`mt-1 text-xs font-semibold ${smsg.includes("✓") ? "text-brand-dark" : "text-rose-600"}`}>{smsg}</p>}
-        </div>
+        {smsg && <p className={`mt-1 text-xs font-semibold ${smsg.includes("✓") ? "text-brand-dark" : "text-rose-600"}`}>{smsg}</p>}
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1fr_330px]">
