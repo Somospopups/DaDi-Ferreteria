@@ -189,11 +189,11 @@ function makeDb(getC: () => Client): Db {
 const rawDb = makeDb(() => client());
 
 /**
- * v34: versión del esquema. Si la base ya está en esta versión, NO se repite la
+ * v35: versión del esquema. Si la base ya está en esta versión, NO se repite la
  * migración en cada arranque en frío (antes eran ~10 consultas encadenadas antes de
  * poder responder la primera pantalla).
  */
-const SCHEMA_VERSION = "34";
+const SCHEMA_VERSION = "35";
 
 /** Crea tablas/columnas y siembra los datos de demo si la base está vacía. Una vez por instancia. */
 async function init(): Promise<void> {

@@ -115,6 +115,34 @@ const TABLES = `
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS expense_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expense_date TEXT NOT NULL,
+    concept TEXT NOT NULL,
+    category TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount > 0),
+    payment_method TEXT NOT NULL,
+    vendor_name TEXT,
+    area TEXT,
+    fiscal_type TEXT,
+    fiscal_number TEXT,
+    vendor_cuit TEXT,
+    notes TEXT,
+    receipt_name TEXT,
+    receipt_mime TEXT,
+    receipt_data TEXT,
+    status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','aprobado','rechazado','reintegrado')),
+    admin_note TEXT,
+    reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    reviewed_at TEXT,
+    reimbursed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_expense_reports_user ON expense_reports(user_id);
+  CREATE INDEX IF NOT EXISTS idx_expense_reports_status ON expense_reports(status);
+  CREATE INDEX IF NOT EXISTS idx_expense_reports_date ON expense_reports(expense_date);
+
   CREATE TABLE IF NOT EXISTS customer_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
