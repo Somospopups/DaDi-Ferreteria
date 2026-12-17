@@ -9,7 +9,7 @@ import {
   newItem, parseArcaQr, TIPOS, validateInvoice,
   type InvoiceData, type InvoiceItem, type IvaRate,
 } from "@/lib/invoice";
-import { mergeOcr, parseInvoiceText, type OcrResultado } from "@/lib/invoice-ocr";
+import { parseInvoiceText, votarOcr, type Confianza, type OcrCampos, type OcrResultado } from "@/lib/invoice-ocr";
 
 const CATEGORIES = ["Combustible", "Comida y viáticos", "Insumos", "Herramientas", "Transporte", "Mantenimiento", "Servicios", "Repuestos", "Otro"];
 const PAYMENT_METHODS = ["Efectivo", "Transferencia", "Tarjeta de débito", "Tarjeta de crédito", "Cuenta corriente", "Otro"];
@@ -35,6 +35,10 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [leidos, setLeidos] = useState<string[]>([]);
   const [avisos, setAvisos] = useState<string[]>([]);
+  const [confianza, setConfianza] = useState<Partial<Record<keyof OcrCampos, Confianza>>>({});
+  const [ocrValores, setOcrValores] = useState<Partial<Record<keyof OcrCampos, string>>>({});
+  const [categoria, setCategoria] = useState("");
+  const [medioPago, setMedioPago] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const totals = useMemo(() => computeTotals(inv), [inv]);
@@ -49,6 +53,37 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  const vacio = (valor: string) => !valor.trim();
+  const faltaClase = "!border-rose-400 !bg-rose-50 ring-1 ring-rose-200 placeholder:!text-rose-300";
+  const clsInput = (valor: string, requerido = true) => `input ${requerido && vacio(valor) ? faltaClase : ""}`;
+  const clsLabel = (valor: string, requerido = true) =>
+    `label ${requerido && vacio(valor) ? "!text-rose-600" : ""}`;
+  const filaIncompleta = (item: InvoiceItem) => {
+    const algo = item.desc.trim() || item.unit.trim() || item.code.trim();
+    return !!algo && (!item.desc.trim() || !item.unit.trim() || !item.qty.trim());
+  };
+  const itemsIncompletos = inv.items.filter(filaIncompleta).length;
+
+  const faltantes: { etiqueta: string; destino: string }[] = [];
+  if (vacio(inv.proveedor)) faltantes.push({ etiqueta: "Proveedor", destino: "campo-proveedor" });
+  if (vacio(inv.cuit)) faltantes.push({ etiqueta: "CUIT del proveedor", destino: "campo-cuit" });
+  if (vacio(inv.pv)) faltantes.push({ etiqueta: "Punto de venta", destino: "campo-pv" });
+  if (vacio(inv.numero)) faltantes.push({ etiqueta: "Número", destino: "campo-numero" });
+  if (vacio(inv.fecha)) faltantes.push({ etiqueta: "Fecha", destino: "campo-fecha" });
+  if (!itemsCargados) faltantes.push({ etiqueta: "Detalle de ítems", destino: "detalle-items" });
+  else if (itemsIncompletos) faltantes.push({ etiqueta: `${itemsIncompletos} ítem${itemsIncompletos === 1 ? "" : "s"} sin precio unitario`, destino: "detalle-items" });
+  if (vacio(categoria)) faltantes.push({ etiqueta: "Categoría", destino: "campo-categoria" });
+  if (vacio(medioPago)) faltantes.push({ etiqueta: "Medio de pago", destino: "campo-medio-pago" });
+
+  const marca = (clave: keyof OcrCampos) => {
+    if (confianza[clave] !== "revisar") return null;
+    const propuesto = ocrValores[clave];
+    const actual = (inv as unknown as Record<string, string>)[clave] ?? "";
+    // si el valor ya no es el que leyó el OCR (lo corrigió el QR o el usuario), no se marca
+    if (propuesto === undefined || actual !== propuesto) return null;
+    return <span className="ml-1 font-bold text-amber">· revisá</span>;
+  };
 
   function patch(changes: Partial<InvoiceData>) {
     setInv((prev) => ({ ...prev, ...changes }));
@@ -166,7 +201,18 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
       };
     });
     setLeidos((prev) => Array.from(new Set([...prev, ...resultado.leidos])));
-    setAvisos(resultado.avisos);
+    const resueltos = vinoDeQr ? ["número", "punto de venta", "fecha"] : [];
+    setAvisos(
+      resultado.avisos.filter((a) => {
+        if (!resueltos.length) return true;
+        if (resueltos.includes("número") && /el n[uú]mero/i.test(a)) return false;
+        if (resueltos.includes("punto de venta") && /punto de venta/i.test(a)) return false;
+        if (resueltos.includes("fecha") && /como fecha/i.test(a)) return false;
+        return true;
+      }),
+    );
+    setConfianza(resultado.confianza ?? {});
+    setOcrValores(resultado.campos as Partial<Record<keyof OcrCampos, string>>);
     if (!vinoDeQr) {
       setMsg({
         tone: resultado.items.length ? "ok" : "warn",
@@ -366,6 +412,36 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
         )}
       </section>
 
+      {/* --------------------------- qué falta cargar --------------------------- */}
+      {faltantes.length > 0 ? (
+        <div className="rounded-xl border-2 border-rose-200 bg-rose-50 p-3">
+          <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-rose-700">
+            <AlertTriangle className="h-4 w-4" />
+            Faltan {faltantes.length} dato{faltantes.length === 1 ? "" : "s"} para enviar:
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {faltantes.map((f) => (
+              <button
+                key={f.destino}
+                type="button"
+                onClick={() => {
+                  const campo = document.getElementById(f.destino);
+                  campo?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  if (campo instanceof HTMLElement) campo.focus({ preventScroll: true });
+                }}
+                className="cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                {f.etiqueta}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 rounded-xl border border-brand/30 bg-brand-light p-3 text-sm font-bold text-brand-dark">
+          <CheckCircle2 className="h-4 w-4" /> Todo completo: podés enviar la rendición.
+        </div>
+      )}
+
       {/* ----------------------------- cabecera ----------------------------- */}
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
@@ -386,11 +462,32 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
         </div>
 
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block sm:col-span-2"><span className="label">Proveedor / razón social *</span>
-            <input value={inv.proveedor} onChange={(e) => patch({ proveedor: e.target.value })} maxLength={120} className="input" placeholder="LUPI RENAULT" />
+          <label className="block sm:col-span-2">
+            <span className={clsLabel(inv.proveedor)}>Proveedor / razón social *{marca("proveedor")}</span>
+            <input
+              value={inv.proveedor}
+              onChange={(e) => patch({ proveedor: e.target.value })}
+              maxLength={120}
+              className={clsInput(inv.proveedor)}
+              id="campo-proveedor"
+              placeholder="LUPI RENAULT"
+              data-falta={vacio(inv.proveedor) ? "si" : "no"}
+              aria-invalid={vacio(inv.proveedor)}
+            />
           </label>
-          <label className="block"><span className="label">CUIT del proveedor *</span>
-            <input value={inv.cuit} onChange={(e) => patch({ cuit: e.target.value })} inputMode="numeric" maxLength={15} className="input" placeholder="20-28653546-2" />
+          <label className="block">
+            <span className={clsLabel(inv.cuit)}>CUIT del proveedor *{marca("cuit")}</span>
+            <input
+              value={inv.cuit}
+              onChange={(e) => patch({ cuit: e.target.value })}
+              inputMode="numeric"
+              maxLength={15}
+              className={clsInput(inv.cuit)}
+              id="campo-cuit"
+              placeholder="20-28653546-2"
+              data-falta={vacio(inv.cuit) ? "si" : "no"}
+              aria-invalid={vacio(inv.cuit)}
+            />
           </label>
           <label className="block"><span className="label">Condición frente al IVA</span>
             <select value={inv.condIva} onChange={(e) => patch({ condIva: e.target.value })} className="input">
@@ -408,30 +505,63 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
               {TIPOS.map((t) => <option key={t.cod || "otro"} value={t.cod}>{t.label}{t.cod ? ` (${t.cod})` : ""}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">Punto de venta *</span>
-            <input value={inv.pv} onChange={(e) => patch({ pv: e.target.value })} inputMode="numeric" maxLength={5} className="input" placeholder="0006" />
+          <label className="block">
+            <span className={clsLabel(inv.pv)}>Punto de venta *{marca("pv")}</span>
+            <input
+              value={inv.pv}
+              onChange={(e) => patch({ pv: e.target.value })}
+              inputMode="numeric"
+              maxLength={5}
+              className={clsInput(inv.pv)}
+              id="campo-pv"
+              placeholder="0006"
+              data-falta={vacio(inv.pv) ? "si" : "no"}
+              aria-invalid={vacio(inv.pv)}
+            />
           </label>
-          <label className="block"><span className="label">Número *</span>
-            <input value={inv.numero} onChange={(e) => patch({ numero: e.target.value })} inputMode="numeric" maxLength={8} className="input" placeholder="00005438" />
+          <label className="block">
+            <span className={clsLabel(inv.numero)}>Número *{marca("numero")}</span>
+            <input
+              value={inv.numero}
+              onChange={(e) => patch({ numero: e.target.value })}
+              inputMode="numeric"
+              maxLength={8}
+              className={clsInput(inv.numero)}
+              id="campo-numero"
+              placeholder="00005438"
+              data-falta={vacio(inv.numero) ? "si" : "no"}
+              aria-invalid={vacio(inv.numero)}
+            />
           </label>
-          <label className="block"><span className="label">Fecha *</span>
-            <input type="date" value={inv.fecha} onChange={(e) => patch({ fecha: e.target.value })} className="input" />
+          <label className="block">
+            <span className={clsLabel(inv.fecha)}>Fecha *{marca("fecha")}</span>
+            <input
+              id="campo-fecha"
+              type="date"
+              value={inv.fecha}
+              onChange={(e) => patch({ fecha: e.target.value })}
+              className={clsInput(inv.fecha)}
+              data-falta={vacio(inv.fecha) ? "si" : "no"}
+              aria-invalid={vacio(inv.fecha)}
+            />
           </label>
 
-          <label className="block sm:col-span-2"><span className="label">CAE / CAI (14 dígitos)</span>
+          <label className="block sm:col-span-2">
+            <span className={clsLabel(inv.cae, false)}>CAE / CAI (14 dígitos){marca("cae")}</span>
             <input value={inv.cae} onChange={(e) => patch({ cae: e.target.value })} inputMode="numeric" maxLength={14} className="input" placeholder="86451228643231" />
           </label>
           <label className="block"><span className="label">Vencimiento del CAE</span>
             <input type="date" value={inv.caeVto} onChange={(e) => patch({ caeVto: e.target.value })} className="input" />
           </label>
-          <label className="block"><span className="label">CUIT/DNI del receptor</span>
+          <label className="block">
+            <span className={clsLabel(inv.receptorDoc, false)}>CUIT/DNI del receptor{marca("receptorDoc")}</span>
             <input value={inv.receptorDoc} onChange={(e) => patch({ receptorDoc: e.target.value })} inputMode="numeric" maxLength={15} className="input" placeholder="30-71234567-8" />
           </label>
         </div>
       </section>
 
       {/* ------------------------------ ítems ------------------------------ */}
-      <section className="card overflow-hidden">
+      <section id="detalle-items" className="card overflow-hidden" data-falta={itemsCargados ? "no" : "si"}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4">
           <div>
             <h3 className="font-bold text-gray-900">Detalle del comprobante</h3>
@@ -449,9 +579,31 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
           {inv.items.map((item, idx) => (
             <div key={item.id} className="grid gap-2 px-4 py-3 lg:grid-cols-[1fr_2.4fr_5rem_8rem_5rem_8rem_7rem_2.2rem] lg:items-center">
               <input value={item.code} onChange={(e) => patchItem(item.id, { code: e.target.value })} className="input !h-9 !text-xs" placeholder={`Código ${idx + 1}`} aria-label="Código" />
-              <input value={item.desc} onChange={(e) => patchItem(item.id, { desc: e.target.value })} className="input !h-9 !text-xs" placeholder="Descripción del artículo o servicio" aria-label="Descripción" />
-              <input value={item.qty} onChange={(e) => patchItem(item.id, { qty: e.target.value })} inputMode="decimal" className="input !h-9 !text-xs" placeholder="1,00" aria-label="Cantidad" />
-              <input value={item.unit} onChange={(e) => patchItem(item.id, { unit: e.target.value })} inputMode="decimal" className="input !h-9 !text-xs" placeholder="0,00" aria-label="Precio unitario" />
+              <input
+                value={item.desc}
+                onChange={(e) => patchItem(item.id, { desc: e.target.value })}
+                className={`input !h-9 !text-xs ${filaIncompleta(item) && !item.desc.trim() ? faltaClase : ""}`}
+                placeholder="Descripción del artículo o servicio"
+                aria-label="Descripción"
+                aria-invalid={filaIncompleta(item) && !item.desc.trim()}
+              />
+              <input
+                value={item.qty}
+                onChange={(e) => patchItem(item.id, { qty: e.target.value })}
+                inputMode="decimal"
+                className={`input !h-9 !text-xs ${filaIncompleta(item) && !item.qty.trim() ? faltaClase : ""}`}
+                placeholder="1,00"
+                aria-label="Cantidad"
+              />
+              <input
+                value={item.unit}
+                onChange={(e) => patchItem(item.id, { unit: e.target.value })}
+                inputMode="decimal"
+                className={`input !h-9 !text-xs ${filaIncompleta(item) && !item.unit.trim() ? faltaClase : ""}`}
+                placeholder="0,00"
+                aria-label="Precio unitario"
+                aria-invalid={filaIncompleta(item) && !item.unit.trim()}
+              />
               <input value={item.disc} onChange={(e) => patchItem(item.id, { disc: e.target.value })} inputMode="decimal" className="input !h-9 !text-xs" placeholder="0" aria-label="Descuento" />
               <select value={item.iva} onChange={(e) => patchItem(item.id, { iva: e.target.value as IvaRate })} className="input !h-9 !text-xs" aria-label="Alícuota de IVA">
                 {(Object.keys(IVA_LABEL) as IvaRate[]).map((r) => <option key={r} value={r}>{IVA_LABEL[r]}</option>)}
@@ -533,14 +685,32 @@ export default function InvoiceSheet({ initialDate }: { initialDate: string }) {
       <section className="card p-5">
         <h3 className="font-bold text-gray-900">Rendición</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block"><span className="label">Categoría *</span>
-            <select name="category" required defaultValue="" className="input">
+          <label className="block">
+            <span className={clsLabel(categoria)}>Categoría *</span>
+            <select
+              id="campo-categoria"
+              name="category"
+              required
+              value={categoria}
+              onChange={(e) => setCategoria(e.target.value)}
+              className={clsInput(categoria)}
+              data-falta={vacio(categoria) ? "si" : "no"}
+            >
               <option value="" disabled>Seleccionar…</option>
               {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">Medio de pago *</span>
-            <select name="payment_method" required defaultValue="" className="input">
+          <label className="block">
+            <span className={clsLabel(medioPago)}>Medio de pago *</span>
+            <select
+              id="campo-medio-pago"
+              name="payment_method"
+              required
+              value={medioPago}
+              onChange={(e) => setMedioPago(e.target.value)}
+              className={clsInput(medioPago)}
+              data-falta={vacio(medioPago) ? "si" : "no"}
+            >
               <option value="" disabled>Seleccionar…</option>
               {PAYMENT_METHODS.map((c) => <option key={c}>{c}</option>)}
             </select>
@@ -709,38 +879,54 @@ async function prepararImagen(file: File): Promise<Blob> {
   return blob ?? file;
 }
 
+/** Lee el comprobante con varias pasadas y se queda con lo que más se repite. */
 async function reconocerTexto(
   file: File,
   onProgreso: (p: number, texto: string) => void,
 ): Promise<OcrResultado> {
   const Tesseract = await cargarTesseract();
   onProgreso(0.02, "Cargando el lector de texto…");
+
+  let tramo = { desde: 0, hasta: 0.95 };
   const worker = await Tesseract.createWorker("spa", 1, {
     logger: (m) => {
-      if (m.status === "recognizing text") onProgreso(0.1 + m.progress * 0.85, "Leyendo el texto de la foto…");
-      else if (m.progress > 0) onProgreso(Math.min(0.1, m.progress * 0.1), "Preparando el lector…");
+      if (m.status !== "recognizing text") return;
+      const avance = tramo.desde + (tramo.hasta - tramo.desde) * Math.min(1, Math.max(0, m.progress));
+      onProgreso(avance, "Leyendo el texto de la foto…");
     },
   });
 
   try {
     const preparada = await prepararImagen(file);
-    const leer = async (imagen: File | Blob) => {
-      await worker.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1" });
-      return (await worker.recognize(imagen)).data.text;
+    const leer = async (imagen: File | Blob, psm: string) => {
+      await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: "1" });
+      const { data } = await worker.recognize(imagen);
+      return data.text;
     };
 
-    // pasada 1: foto preparada (mejor para renglones y CUIT)
-    const primera = parseInvoiceText(await leer(preparada));
-    let resultado = primera;
-    const faltaAlgo = primera.items.length < 2 || !primera.campos.proveedor || !primera.campos.cae;
+    // pasada 1: foto preparada, modo tabla (el mejor para los renglones)
+    tramo = { desde: 0.05, hasta: 0.4 };
+    onProgreso(0.05, "Leyendo el detalle (pasada 1 de 3)…");
+    const pasadas: { resultado: OcrResultado; peso: number }[] = [
+      { resultado: parseInvoiceText(await leer(preparada, "4")), peso: 2 },
+    ];
 
-    // pasada 2: foto original (suele leer mejor el nombre del proveedor)
-    if (faltaAlgo) {
-      onProgreso(0.6, "Revisando con la foto original…");
-      const segunda = parseInvoiceText(await leer(file));
-      resultado = mergeOcr(primera, segunda);
+    // pasada 2: foto original (suele leer mejor el nombre y el número)
+    tramo = { desde: 0.4, hasta: 0.7 };
+    onProgreso(0.4, "Revisando con la foto original (pasada 2 de 3)…");
+    pasadas.push({ resultado: parseInvoiceText(await leer(file, "4")), peso: 2 });
+
+    // pasada 3: sólo si todavía falta algún dato importante
+    const parcial = votarOcr(pasadas);
+    const faltan = !parcial.campos.proveedor || !parcial.campos.cuit || !parcial.campos.fecha
+      || !parcial.campos.pv || !parcial.campos.numero || parcial.items.length < 2;
+    if (faltan) {
+      tramo = { desde: 0.7, hasta: 0.95 };
+      onProgreso(0.7, "Última pasada para los datos que faltan (3 de 3)…");
+      pasadas.push({ resultado: parseInvoiceText(await leer(file, "6")), peso: 1 });
     }
-    return resultado;
+
+    return votarOcr(pasadas);
   } finally {
     await worker.terminate().catch(() => undefined);
   }

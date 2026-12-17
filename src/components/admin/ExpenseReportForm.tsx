@@ -22,6 +22,18 @@ export default function ExpenseReportForm({ initialDate }: { initialDate: string
     setError("");
     setSaved(false);
     const form = event.currentTarget;
+
+    // nada de mandar a medias: primero lo que está marcado en rojo
+    const pendiente = form.querySelector<HTMLElement>('[data-falta="si"]');
+    if (pendiente) {
+      setError("Faltan datos marcados en rojo. Completalos y volvé a enviar.");
+      pendiente.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (pendiente.matches("input, select, textarea")) {
+        (pendiente as HTMLInputElement).focus({ preventScroll: true });
+      }
+      return;
+    }
+
     const data = new FormData(form);
     startTransition(async () => {
       const result = await createExpenseReportAction(data);

@@ -16,8 +16,12 @@ export type OcrCampos = Pick<
   "proveedor" | "cuit" | "condIva" | "tipo" | "tipoCod" | "pv" | "numero" | "fecha" | "cae" | "caeVto" | "receptorDoc"
 >;
 
+export type Confianza = "ok" | "revisar";
+
 export type OcrResultado = {
   campos: Partial<OcrCampos>;
+  /** qué campos conviene mirar con el papel a mano */
+  confianza?: Partial<Record<keyof OcrCampos, Confianza>>;
   items: InvoiceItem[];
   impreso: Partial<InvoicePrinted>;
   /** nombres legibles de los campos que se completaron */
@@ -176,11 +180,17 @@ function soloDigitos(token: string): { digitos: string; cambiados: number } {
 }
 
 function buscarCae(texto: string): { cae: string; dudoso: boolean } | null {
-  const re = /(?:C\.?A\.?E|CAI|AUTORIZ)[^\dA-Z]{0,20}([0-9A-Za-z]{14})/gi;
-  for (const m of texto.matchAll(re)) {
+  const conEtiqueta = /(?:C\.?A\.?E|CAI|AUTORIZ)[^\dA-Z]{0,20}([0-9A-Za-z]{14})/gi;
+  for (const m of texto.matchAll(conEtiqueta)) {
     const { digitos, cambiados } = soloDigitos(m[1]);
     if (digitos.length === 14) return { cae: digitos, dudoso: cambiados > 0 };
   }
+  // sin etiqueta: el CAE es la única tira de 14 dígitos del comprobante
+  const sueltos = Array.from(texto.matchAll(/(?<!\d)((?:\d[\s-]?){14})(?!\d)/g))
+    .map((m) => m[1].replace(/\D/g, ""))
+    .filter((d) => d.length === 14);
+  const unicos = Array.from(new Set(sueltos));
+  if (unicos.length === 1) return { cae: unicos[0], dudoso: false };
   return null;
 }
 
@@ -203,14 +213,38 @@ function buscarTipo(texto: string): { label: string; cod: string } | null {
 
 function buscarPuntoYNumero(texto: string): { pv?: string; numero?: string } {
   const out: { pv?: string; numero?: string } = {};
-  const junto = texto.match(/\bN[°ºo]?\s*:?\s*(\d{4,5})\s*[-/]\s*(\d{4,8})\b/i)
-    ?? texto.match(/\b(\d{4,5})\s*[-/]\s*(\d{4,8})\b/);
-  if (junto) { out.pv = junto[1]; out.numero = junto[2]; }
-  const pv = texto.match(/punto\s*de\s*venta[^\d]{0,10}(\d{1,5})/i);
+  const patronesJuntos = [
+    /\bN[°ºo.]*\s*:?\s*(\d{4,5})\s*[-/]\s*(\d{4,8})\b/i,
+    /\b(\d{4,5})\s*[-/]\s*(\d{4,8})\b/,
+    /\b(\d{4,5})\s{2,}(\d{8})\b/,
+  ];
+  for (const re of patronesJuntos) {
+    const m = texto.match(re);
+    if (m) { out.pv = m[1].padStart(4, "0"); out.numero = m[2]; break; }
+  }
+  const pv = texto.match(/(?:punto\s*de\s*venta|pto\.?\s*vta\.?|p\.?\s*v\.?)[^\d]{0,10}(\d{1,5})/i);
   if (pv) out.pv = pv[1].padStart(4, "0");
-  const nro = texto.match(/(?:comp\.?|comprobante|n[°ºo])\s*n?[°ºo]?[^\d]{0,10}(\d{4,8})/i);
-  if (nro && !out.numero) out.numero = nro[1];
+  const nro = texto.match(/(?:comp\.?|comprobante|n[°ºo]\.?|nro\.?)\s*n?[°ºo]?\.?[^\d]{0,10}(\d{4,8})(?![.,]\d)/i);
+  if (nro && !out.numero) out.numero = nro[1].padStart(8, "0");
   return out;
+}
+
+/** Repara un CUIT mal leído probando un solo dígito: si hay UNA sola opción válida, es esa. */
+export function repararCuit(cuit: string): { cuit: string; cambiado: boolean } {
+  const digitos = cuit.replace(/\D/g, "");
+  if (digitos.length !== 11) return { cuit, cambiado: false };
+  if (validaCuit(digitos)) return { cuit: `${digitos.slice(0, 2)}-${digitos.slice(2, 10)}-${digitos.slice(10)}`, cambiado: false };
+  const validos = new Set<string>();
+  for (let i = 0; i < 11; i++) {
+    for (let d = 0; d <= 9; d++) {
+      if (String(d) === digitos[i]) continue;
+      const candidato = digitos.slice(0, i) + d + digitos.slice(i + 1);
+      if (validaCuit(candidato)) validos.add(candidato);
+    }
+  }
+  if (validos.size !== 1) return { cuit, cambiado: false };
+  const arreglado = [...validos][0];
+  return { cuit: `${arreglado.slice(0, 2)}-${arreglado.slice(2, 10)}-${arreglado.slice(10)}`, cambiado: true };
 }
 
 function buscarProveedor(lineas: string[], lineaCuit: number): string | null {
@@ -379,15 +413,26 @@ export function parseInvoiceText(texto: string): OcrResultado {
   const leidos: string[] = [];
   const avisos: string[] = [];
 
+  const confianza: Partial<Record<keyof OcrCampos, Confianza>> = {};
   const cuit = buscarCuit(lineas);
   if (cuit) {
-    campos.cuit = cuit.cuit;
+    const reparado = repararCuit(cuit.cuit);
+    campos.cuit = reparado.cuit;
     leidos.push("CUIT del proveedor");
-    if (!validaCuit(cuit.cuit)) avisos.push("El CUIT leído no cierra el dígito verificador: revisalo contra el papel (o leé el QR).");
+    if (reparado.cambiado) {
+      avisos.push(`El CUIT leído (${cuit.cuit}) no cerraba: se corrigió a ${reparado.cuit}, la única combinación con dígito verificador válido.`);
+    } else if (!validaCuit(reparado.cuit)) {
+      confianza.cuit = "revisar";
+      avisos.push("El CUIT no cierra el dígito verificador y no hay una corrección única: comparalo con el papel o leé el QR.");
+    }
   }
 
   const proveedor = buscarProveedor(lineas, cuit?.linea ?? 0);
-  if (proveedor) { campos.proveedor = proveedor; leidos.push("Proveedor"); }
+  if (proveedor) {
+    campos.proveedor = proveedor;
+    leidos.push("Proveedor");
+    if (calidadProveedor(proveedor) < 8) confianza.proveedor = "revisar";
+  }
 
   if (/responsable\s*inscripto/i.test(plano)) { campos.condIva = "Responsable Inscripto"; leidos.push("Condición IVA"); }
   else if (/monotribut/i.test(plano)) { campos.condIva = "Monotributo"; leidos.push("Condición IVA"); }
@@ -401,12 +446,15 @@ export function parseInvoiceText(texto: string): OcrResultado {
 
   const fecha = buscarFecha(plano);
   if (fecha) {
-    campos.fecha = fecha;
-    leidos.push("Fecha");
     const anio = Number(fecha.slice(0, 4));
     const hoy = new Date();
     if (anio > hoy.getFullYear() || anio < hoy.getFullYear() - 2) {
-      avisos.push(`La fecha leída es ${fecha.split("-").reverse().join("/")}: fijate que sea la del comprobante.`);
+      // una fecha futura o vieja casi seguro es una mala lectura: no se inventa
+      confianza.fecha = "revisar";
+      avisos.push(`Leí ${fecha.split("-").reverse().join("/")} como fecha y no cierra: cargala a mano.`);
+    } else {
+      campos.fecha = fecha;
+      leidos.push("Fecha");
     }
   }
 
@@ -414,7 +462,10 @@ export function parseInvoiceText(texto: string): OcrResultado {
   if (cae) {
     campos.cae = cae.cae;
     leidos.push("CAE");
-    if (cae.dudoso) avisos.push("El CAE tenía letras donde van números: se corrigieron, pero comparalo con el pie del comprobante.");
+    if (cae.dudoso) {
+      confianza.cae = "revisar";
+      avisos.push("El CAE tenía letras donde van números: se corrigieron, pero comparalo con el pie del comprobante.");
+    }
   }
 
   const once = Array.from(plano.matchAll(/(?<!\d)(\d{11})(?!\d)/g)).map((m) => m[1]);
@@ -487,7 +538,7 @@ export function parseInvoiceText(texto: string): OcrResultado {
     }
   }
 
-  return { campos, items, impreso, leidos, avisos };
+  return { campos, items, impreso, leidos, avisos, confianza };
 }
 
 /* --------------------------------- mezcla --------------------------------- */
@@ -534,4 +585,129 @@ export function mergeOcr(a: OcrResultado, b: OcrResultado | null): OcrResultado 
   });
 
   return { campos, items: base.items, impreso, leidos, avisos };
+}
+
+/* ------------------------- voto entre varias pasadas ------------------------- */
+
+type Pasada = { resultado: OcrResultado; peso: number };
+
+function normalizar(valor: string): string {
+  return valor.trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+function votarValor(entradas: { valor: string; peso: number }[], pesoTotal: number): { valor: string; seguro: boolean } | null {
+  if (!entradas.length) return null;
+  const grupos = new Map<string, { peso: number; valor: string }>();
+  for (const e of entradas) {
+    const clave = normalizar(e.valor);
+    const previo = grupos.get(clave);
+    if (previo) previo.peso += e.peso;
+    else grupos.set(clave, { peso: e.peso, valor: e.valor });
+  }
+  const ordenados = [...grupos.values()].sort((a, b) => b.peso - a.peso);
+  const total = Math.max(pesoTotal, ordenados.reduce((acc, g) => acc + g.peso, 0));
+  return { valor: ordenados[0].valor, seguro: ordenados[0].peso / total >= 0.6 };
+}
+
+/**
+ * Combina varias lecturas del mismo comprobante (foto preparada, foto original,
+ * otro modo del lector) y se queda con lo que más se repite. Lo que no se
+ * repite no se descarta: se devuelve marcado como "revisar".
+ */
+export function votarOcr(pasadas: Pasada[]): OcrResultado {
+  const validas = pasadas.filter((p) => p.resultado);
+  if (!validas.length) {
+    return { campos: {}, items: [], impreso: {}, leidos: [], avisos: ["No pude leer el comprobante."], confianza: {} };
+  }
+  if (validas.length === 1) return validas[0].resultado;
+
+  const campos: Partial<OcrCampos> = {};
+  const confianza: Partial<Record<keyof OcrCampos, Confianza>> = {};
+  const avisosPre: string[] = [];
+  const pesoTotal = validas.reduce((acc, p) => acc + p.peso, 0);
+  const claves = new Set<keyof OcrCampos>();
+  for (const p of validas) for (const k of Object.keys(p.resultado.campos)) claves.add(k as keyof OcrCampos);
+
+  for (const clave of claves) {
+    const entradas = validas
+      .map((p) => ({ valor: p.resultado.campos[clave], peso: p.peso }))
+      .filter((e): e is { valor: string; peso: number } => !!e.valor);
+    const voto = votarValor(entradas, pesoTotal);
+    if (!voto) continue;
+    let elegido = voto.valor;
+    let seguro = voto.seguro;
+
+    // criterios por campo: hay datos que se pueden verificar solos
+    if (clave === "cuit") {
+      const validos = entradas.filter((e) => validaCuit(e.valor));
+      if (validos.length) {
+        elegido = votarValor(validos, pesoTotal)?.valor ?? validos[0].valor;
+        seguro = true;
+      } else {
+        seguro = false;
+      }
+    }
+    if (clave === "proveedor") {
+      const mejor = [...entradas].sort(
+        (a, b) => calidadProveedor(b.valor) - calidadProveedor(a.valor) || b.peso - a.peso,
+      )[0];
+      if (mejor && calidadProveedor(mejor.valor) > calidadProveedor(elegido)) {
+        elegido = mejor.valor;
+        if (calidadProveedor(elegido) >= 8) seguro = true;
+      }
+    }
+    if (clave === "cae" && /^\d{14}$/.test(elegido)) seguro = true;
+    if ((clave === "numero" || clave === "pv") && !seguro) {
+      // un número suelto sin contexto no se completa: mejor avisar que inventar
+      confianza[clave] = "revisar";
+      avisosPre.push(`No pude leer con seguridad ${clave === "numero" ? "el número" : "el punto de venta"} del comprobante: completalo a mano.`);
+      continue;
+    }
+
+    (campos as Record<string, string>)[clave] = elegido;
+    const algunaDudosa = validas.some((p) => p.resultado.confianza?.[clave] === "revisar" && p.resultado.campos[clave] === elegido);
+    if (!seguro || algunaDudosa) confianza[clave] = "revisar";
+  }
+
+  const impreso: Partial<InvoicePrinted> = {};
+  const clavesImpreso = new Set<keyof InvoicePrinted>();
+  for (const p of validas) for (const k of Object.keys(p.resultado.impreso)) clavesImpreso.add(k as keyof InvoicePrinted);
+  for (const clave of clavesImpreso) {
+    const entradas = validas
+      .map((p) => ({ valor: p.resultado.impreso[clave], peso: p.peso }))
+      .filter((e): e is { valor: string; peso: number } => !!e.valor);
+    const voto = votarValor(entradas, pesoTotal);
+    if (voto) (impreso as Record<string, string>)[clave] = voto.valor;
+  }
+
+  // ítems: gana la pasada que trajo más renglones y, si empatan, la que cierra mejor
+  const conItems = validas.filter((p) => p.resultado.items.length > 0);
+  const base = conItems.sort((a, b) => {
+    if (b.resultado.items.length !== a.resultado.items.length) return b.resultado.items.length - a.resultado.items.length;
+    return b.peso - a.peso;
+  })[0] ?? validas[0];
+
+  const leidos = Array.from(new Set(validas.flatMap((p) => p.resultado.leidos)));
+  const avisos = Array.from(new Set([...avisosPre, ...validas.flatMap((p) => p.resultado.avisos)])).filter((a) => {
+    if (/El detalle suma/.test(a)) return false;
+    if (base.resultado.items.length >= 2 && /No pude leer los renglones/i.test(a)) return false;
+    if (campos.cuit && validaCuit(campos.cuit) && /CUIT/.test(a)) return false;
+    return true;
+  });
+
+  // si los renglones elegidos no suman el subtotal impreso, se dice
+  const netoImpreso = impreso.neto21 || impreso.neto105 || impreso.neto27;
+  if (netoImpreso && base.resultado.items.length) {
+    const suma = base.resultado.items.reduce((acc, it) => {
+      const qty = Number(it.qty.replace(",", "."));
+      const disc = Number(it.disc.replace(",", "."));
+      return acc + Math.round(qty * toCents(it.unit) * (1 - disc / 100));
+    }, 0);
+    const dif = toCents(netoImpreso) - suma;
+    if (Math.abs(dif) > 1) {
+      avisos.push(`Los renglones suman ${fmtCents(suma)} y el subtotal impreso dice ${fmtCents(toCents(netoImpreso))}: revisá el detalle.`);
+    }
+  }
+
+  return { campos, items: base.resultado.items, impreso, leidos, avisos, confianza };
 }
