@@ -5,6 +5,7 @@ import { getAllFeatures } from "@/lib/settings";
 import { CategoryIcon } from "@/components/icons";
 import ProductCard from "@/components/store/ProductCard";
 import VidrieraHero from "@/components/store/VidrieraHero";
+import Mostrador, { type MostradorItem } from "@/components/store/Mostrador";
 
 export const dynamic = "force-dynamic";
 
@@ -42,10 +43,59 @@ export default async function HomePage() {
   const newest = (await listProducts({ sort: "nuevos", limit: 8 })).items;
   const totalProducts = (await listProducts({ limit: 1 })).total;
   const vidrieraCatalogo = await getVidrieraCatalogo();
+  const mostrador = (await listProducts({ limit: 9 })).items;
+
+  const mostradorItems: MostradorItem[] = mostrador.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    price: p.price,
+    unit: p.unit,
+    image: p.image,
+    brand: p.brand,
+    stock: p.stock,
+    description: p.description,
+    catName: p.category_name,
+    storeName: p.store_name,
+  }));
+
+  const PILLS = [
+    { label: "Obra y Corralón", slug: "construccion" },
+    { label: "Arreglos rápidos", slug: "tornillos-fijaciones" },
+    { label: "Pintura", slug: "pinturas-y-decoracion" },
+    { label: "Herramientas", slug: "herramientas-electricas" },
+  ];
 
   return (
     <>
-      {/* Vidriera de herramientas estilo FORM (v36) */}
+      {/* EL MOSTRADOR (v40): la vidriera para explorar y elegir, ahora en el inicio */}
+      <Mostrador
+        items={mostradorItems}
+        total={totalProducts}
+        page={1}
+        pages={1}
+        q=""
+        cat=""
+        sort=""
+        intentLabel=""
+        comprasOnline={!!features.compras_online}
+        pills={PILLS}
+        categorias={categories.map((c) => ({
+          name: c.name,
+          slug: c.slug,
+          children: c.children.map((ch) => ({ name: ch.name, slug: ch.slug })),
+        }))}
+        variante="inicio"
+        tituloTag="h2"
+      />
+
+      {/* Vidriera de herramientas estilo FORM (v36), ahora como bloque del inicio */}
+      <div className="border-t border-[#E8E5DF] bg-white pt-5">
+        <div className="container-x">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">Herramientas</p>
+          <h2 className="text-[20px] font-extrabold tracking-tight text-ink sm:text-[24px]">Las máquinas que más salen</h2>
+        </div>
+      </div>
       <VidrieraHero
         catalogo={vidrieraCatalogo}
         comprasOnline={!!features.compras_online}

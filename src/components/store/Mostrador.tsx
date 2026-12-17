@@ -302,6 +302,8 @@ export default function Mostrador({
   comprasOnline,
   pills,
   categorias,
+  variante = "catalogo",
+  tituloTag = "h1",
 }: {
   items: MostradorItem[];
   total: number;
@@ -314,6 +316,10 @@ export default function Mostrador({
   comprasOnline: boolean;
   pills: MostradorPill[];
   categorias: MostradorCategoria[];
+  /** "catalogo" = página /productos completa · "inicio" = bloque del home */
+  variante?: "catalogo" | "inicio";
+  /** qué etiqueta usar para el titular (h1 en /productos, h2 en el inicio) */
+  tituloTag?: "h1" | "h2";
 }) {
   const [vista, setVista] = useState<"explorar" | "directo">("explorar");
 
@@ -327,11 +333,12 @@ export default function Mostrador({
     }
   }, []);
 
-  // oculta el botón hamburguesa del header SOLO en esta página (ver globals.css)
+  // oculta el botón hamburguesa del header SOLO en la página del mostrador
   useEffect(() => {
+    if (variante !== "catalogo") return;
     document.body.classList.add("mostrador");
     return () => document.body.classList.remove("mostrador");
-  }, []);
+  }, [variante]);
 
   function cambiarVista(v: "explorar" | "directo") {
     setVista(v);
@@ -374,9 +381,15 @@ export default function Mostrador({
           <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: C.olive }}>
             El mostrador
           </p>
-          <h1 className="mt-1.5 text-[clamp(1.45rem,3.6vw,2.35rem)] font-extrabold leading-[1.1] tracking-[-0.02em]" style={{ color: C.ink }}>
-            Hola, ¿qué tenés que arreglar o construir hoy?
-          </h1>
+          {tituloTag === "h1" ? (
+            <h1 className="mt-1.5 text-[clamp(1.45rem,3.6vw,2.35rem)] font-extrabold leading-[1.1] tracking-[-0.02em]" style={{ color: C.ink }}>
+              Hola, ¿qué tenés que arreglar o construir hoy?
+            </h1>
+          ) : (
+            <h2 className="mt-1.5 text-[clamp(1.45rem,3.6vw,2.35rem)] font-extrabold leading-[1.1] tracking-[-0.02em]" style={{ color: C.ink }}>
+              Hola, ¿qué tenés que arreglar o construir hoy?
+            </h2>
+          )}
 
           <form action="/productos" method="get" className="mt-4 flex items-stretch gap-2" role="search">
             {cat && <input type="hidden" name="cat" value={cat} />}
@@ -434,11 +447,28 @@ export default function Mostrador({
           {/* fila: contador + modo + orden */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3" style={{ borderColor: C.line }}>
             <p className="text-[12.5px]" style={{ color: C.soft }}>
-              <span className="font-bold" style={{ color: C.ink }}>
-                {fmtNumber(total)}
-              </span>{" "}
-              {total === 1 ? "producto" : "productos"}
-              {intentLabel ? ` · entendí: ${intentLabel}` : ""}
+              {variante === "inicio" ? (
+                <>
+                  Mostrando{" "}
+                  <span className="font-bold" style={{ color: C.ink }}>
+                    {fmtNumber(items.length)}
+                  </span>{" "}
+                  de{" "}
+                  <span className="font-bold" style={{ color: C.ink }}>
+                    {fmtNumber(total)}
+                  </span>{" "}
+                  productos
+                  {intentLabel ? ` · entendí: ${intentLabel}` : ""}
+                </>
+              ) : (
+                <>
+                  <span className="font-bold" style={{ color: C.ink }}>
+                    {fmtNumber(total)}
+                  </span>{" "}
+                  {total === 1 ? "producto" : "productos"}
+                  {intentLabel ? ` · entendí: ${intentLabel}` : ""}
+                </>
+              )}
             </p>
 
             <div className="flex items-center gap-2">
@@ -569,8 +599,21 @@ export default function Mostrador({
           </ul>
         )}
 
+        {/* ---------- En el inicio: ir al catálogo completo ---------- */}
+        {variante === "inicio" && (
+          <div className="mt-5 flex justify-center">
+            <Link
+              href={cat ? `/productos?cat=${cat}` : "/productos"}
+              className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-[13.5px] font-bold text-white transition hover:bg-[#3C4335]"
+              style={{ background: C.olive }}
+            >
+              Ver el catálogo completo ({fmtNumber(total)} productos) <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        )}
+
         {/* ---------- Paginación ---------- */}
-        {pages > 1 && (
+        {variante === "catalogo" && pages > 1 && (
           <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
             {page > 1 && (
               <Link href={qs({ page: page - 1 > 1 ? String(page - 1) : undefined })} className="rounded-lg border px-3 py-2 text-[12.5px] font-bold" style={{ borderColor: C.line, color: C.olive, background: "#fff" }}>
