@@ -6,13 +6,14 @@ import type { SessionPayload } from "./session";
 
 export type StaffKind = "administrativo" | "caja" | "vendedor";
 
-export type FuncKey = "productos" | "pedidos" | "clientes" | "facturacion";
+export type FuncKey = "productos" | "pedidos" | "clientes" | "facturacion" | "gastos";
 
 export const FUNCS: { key: FuncKey; label: string; desc: string }[] = [
   { key: "productos", label: "Productos", desc: "Catálogo, precios, stock, tiendas/proveedores e importar listas" },
   { key: "pedidos", label: "Pedidos", desc: "Ver los pedidos y cambiar su estado" },
   { key: "clientes", label: "Clientes", desc: "Fichas de clientes, remitos, notas de crédito y anotaciones" },
   { key: "facturacion", label: "Facturación", desc: "Facturas ARCA, facturas internas, PDFs y notas de crédito" },
+  { key: "gastos", label: "Rendición de gastos", desc: "Cargar gastos propios y consultar su estado" },
 ];
 
 export const FUNC_KEYS: FuncKey[] = FUNCS.map((f) => f.key);
@@ -88,6 +89,7 @@ export const FUNC_PATH: Record<FuncKey, string> = {
   pedidos: "/admin/orders",
   clientes: "/admin/clientes",
   facturacion: "/admin/facturacion",
+  gastos: "/admin/gastos",
 };
 
 /** Primera pantalla del panel que este usuario puede abrir (para redirigir si le falta una función). */
