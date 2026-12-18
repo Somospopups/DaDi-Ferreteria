@@ -2,28 +2,31 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, ShoppingBag, Star, Truck, MapPin, Clock } from "lucide-react";
 import { fmtARS, fmtNumber } from "@/lib/format";
 import AddToCartButton from "./AddToCartButton";
 import { fotoProducto } from "./vidriera-data";
 
 /**
- * VIDRIERA VANGUARDIA (v42) — rediseño total de la home.
+ * VIDRIERA — v2 (sistema de señalética, grilla Aicher).
  *
  * Solo pantalla: no toca base de datos, API, admin, carrito ni checkout.
  * El "sumar" usa el AddToCartButton existente, que ya habla con @/lib/cart.
  *
  * Dirección de arte:
- *  - lienzo negro tinta, tipografía enorme, hairlines al 12%,
- *    microcopys en versalita espaciada y acento amarillo DA-DI.
- *  - marquesina en movimiento, aro girando alrededor de la máquina,
- *    bento asimétrico de rubros y rail horizontal de destacados.
+ *  - papel, tinta y un único amarillo de señal; verde solo para stock.
+ *  - tipografía real embebida (Archivo variable + IBM Plex Mono).
+ *  - pictogramas dibujados en grilla de 48 con trazos a 0°/45°/90°.
+ *  - profundidad por sombra dura de serigrafía, no por degradados.
+ *  - movimiento atado al scroll: barra de progreso, índice corrido, póster
+ *    con parallax, revelados por IntersectionObserver.
+ *
+ * Todos los datos son los reales de la tienda: productos, rubros, máquinas
+ * y los textos que ya estaban aprobados. No se inventan precios, cuotas ni
+ * stock: si un dato no existe, el bloque simplemente no se muestra.
  */
 
-const INK = "#0B0B0A";
-const BONE = "#F3EFE6";
-const YELLOW = "#FDD613";
-const ACID = "#C6F24E";
+const WA = "https://wa.me/5493583404907?text=";
+const wa = (t: string) => WA + encodeURIComponent(t);
 
 export type MaquinaV = {
   id: string;
@@ -37,7 +40,7 @@ export type MaquinaV = {
   specs: { v: string; l: string }[];
   wa: string;
   hit: { id: number; slug: string; name: string; price: number; unit: string; image: string | null; store_name: string } | null;
-}
+};
 
 export type RubroV = { name: string; slug: string; subs: number };
 export type DestacadoV = {
@@ -51,311 +54,448 @@ export type DestacadoV = {
   brand: string | null;
 };
 
-const PALABRAS = [
-  "CEMENTO", "PINTURA", "HIERRO", "MADERA", "TALADROS", "CHAPAS", "LADRILLOS",
-  "PLOMERÍA", "ELECTRICIDAD", "TORNILLOS", "MEMBRANAS", "CAMPO",
-];
+/* --------------------------- pictogramas (48) --------------------------- */
+
+const PIC: Record<string, string[]> = {
+  construccion: ["M8 14h32M8 26h32M8 38h32M8 14v24M40 14v24M22 14v12M14 26v12M34 26v12"],
+  pintura: ["M11 14h24l-2 26H13z", "M8 14h30", "M27 14l8-8 4 4-8 8"],
+  herramienta: ["M13 12h16v7H13z", "M19 19h5v17h-5z", "M29 15h8v4"],
+  electricidad: ["M27 8L16 27h8l-3 13 11-19h-8z"],
+  plomeria: ["M14 10v16h16M9 10h10M25 26v10M21 36h8"],
+  sanitarios: ["M8 22h32v6H8zM11 28v7M37 28v7M11 22v-8h9"],
+  aberturas: ["M10 11h28v26H10z", "M24 11v26M10 24h28"],
+  madera: ["M9 15h30v8H9zM9 25h30v8H9z", "M33 15h6M33 25h6M15 19h8M15 29h8"],
+  chapa: ["M7 28l6-10 6 10 6-10 6 10 6-10"],
+  tornillos: ["M24 12v26M17 12h14M19 18h10M19 24h10M19 30h10M21 38h6"],
+  campo: ["M24 14v24", "M16 6v8M24 6v8M32 6v8", "M16 14h16"],
+  seguridad: ["M17 22v-5l3-4h8l3 4v5", "M13 22h22v16H13z", "M24 28v4"],
+  caja: ["M10 14h28v24H10z", "M10 22h28", "M24 14v8"],
+  gota: ["M24 8l10 16a10 10 0 1 1-20 0z"],
+  fuego: ["M24 8c6 8 10 11 10 17a10 10 0 0 1-20 0c0-4 2-7 4-10 1 3 3 4 4 4 0-4 0-7 2-11z"],
+};
+
+function rubroKey(name: string, slug: string): string {
+  const s = `${name} ${slug}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (/segur|protec|guante|casco/.test(s)) return "seguridad";
+  if (/jardin|campo|moto|desmalez|riego/.test(s)) return "campo";
+  if (/tornill|fijacion|clavo|tarugo/.test(s)) return "tornillos";
+  if (/hierro|chapa|metal|acero|alambr/.test(s)) return "chapa";
+  if (/mader|tabla|machimbre/.test(s)) return "madera";
+  if (/abertur|puerta|ventana|cerradur/.test(s)) return "aberturas";
+  if (/sanitar|bano|griferi|inodoro|termo/.test(s)) return "sanitarios";
+  if (/plomer|agua|cano|caño|tanque|desague/.test(s)) return "plomeria";
+  if (/electric|ilumin|cable/.test(s)) return "electricidad";
+  if (/herramient|maquina|maquinaria/.test(s)) return "herramienta";
+  if (/pintur|latex|esmalte|barniz|rodillo/.test(s)) return "pintura";
+  if (/construc|cemento|cal|yeso|ladrill|arena|hierro/.test(s)) return "construccion";
+  return "caja";
+}
+
+function Pic({ k, className = "" }: { k: string; className?: string }) {
+  const paths = PIC[k] ?? PIC.caja;
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" className={`pic ${className}`}>
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/* ------------------------------- cálculos ------------------------------- */
 
 const CALCULOS = [
-  { t: "Pared portante Steel Framing", d: "Perfiles, placas, aislante y tornillería por m².", href: "/productos?cat=construccion-en-seco" },
-  { t: "Tabique interior con placa de yeso", d: "Montantes, soleras, placas y masilla por m².", href: "/productos?cat=construccion-en-seco" },
-  { t: "Pintado de superficies con látex", d: "Litros de pintura, rodillos y cinta por m².", href: "/productos?cat=pinturas-latex" },
-  { t: "Impermeabilización de cubiertas", d: "Membrana, imprimación y refuerzos por m².", href: "/productos?cat=membranas-e-impermeabilizantes" },
+  { k: "construccion", t: "pared portante steel framing", d: "perfiles, placas, aislante y tornillería por m².", href: "/productos?cat=construccion-en-seco" },
+  { k: "aberturas", t: "tabique interior con placa de yeso", d: "montantes, soleras, placas y masilla por m².", href: "/productos?cat=construccion-en-seco" },
+  { k: "pintura", t: "pintado de superficies con látex", d: "litros de pintura, rodillos y cinta por m².", href: "/productos?cat=pinturas-latex" },
+  { k: "chapa", t: "impermeabilización de cubiertas", d: "membrana, imprimación y refuerzos por m².", href: "/productos?cat=membranas-e-impermeabilizantes" },
 ];
 
+const ATAJOS = [
+  { l: "pintar un cuarto", q: "pintura", e: "pintura" },
+  { l: "hacer una vereda", q: "cemento", e: "construcción" },
+  { l: "levantar un tabique", q: "ladrillo", e: "construcción" },
+  { l: "colgar una repisa", q: "tornillo", e: "tornillos" },
+];
+
+const CONFIANZA = [
+  { k: "tag", b: "precio final", s: "con impuestos incluidos" },
+  { k: "estante", b: "stock del local", s: "no del depósito" },
+  { k: "tilde", b: "retiro en el día", s: "lun a vie · 8 a 19" },
+  { k: "camion", b: "envíos a la zona", s: "coordinados por whatsapp" },
+];
+
+const ICONO_CONF: Record<string, string[]> = {
+  tag: ["M3.5 12.5L12 4h7.5v7.5L11 20z"],
+  estante: ["M3 20h18", "M5 20v-7h5v7", "M12 20v-7h5v7", "M8 16h2M15 16h2"],
+  tilde: ["M4 12l6 6L20 6"],
+  camion: ["M2 7h11v10H2zM13 10h4.5L22 14v3h-9z"],
+};
+
+/* --------------------------------- CSS --------------------------------- */
+
 const CSS = `
-@keyframes vv-marquee { from { transform: translate3d(0,0,0) } to { transform: translate3d(-50%,0,0) } }
-@keyframes vv-marquee-rev { from { transform: translate3d(-50%,0,0) } to { transform: translate3d(0,0,0) } }
-@keyframes vv-spin { to { transform: rotate(360deg) } }
-@keyframes vv-float { 0%,100% { transform: translateY(0) rotate(-1deg) } 50% { transform: translateY(-14px) rotate(1deg) } }
-@keyframes vv-blink { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
-@keyframes vv-trace { 0% { stroke-dashoffset: var(--len, 1200) } 55%, 100% { stroke-dashoffset: 0 } }
-@keyframes vv-scan { 0% { transform: translateY(-8%) } 100% { transform: translateY(108%) } }
-@keyframes vv-fadein { 0%, 100% { opacity: .25 } 50% { opacity: .9 } }
-.vv-trace { stroke-dasharray: var(--len, 1200); animation: vv-trace 9s cubic-bezier(.4,.1,.2,1) infinite; }
-.vv-trace--b { animation-duration: 13s; animation-delay: 1.2s; }
-.vv-trace--c { animation-duration: 16s; animation-delay: 2.6s; }
-.vv-scan { animation: vv-scan 20s linear infinite; }
-.vv-fadein { animation: vv-fadein 7s ease-in-out infinite; }
-.vv-marquee { display:flex; width:max-content; animation: vv-marquee 32s linear infinite; }
-.vv-marquee--slow { animation-duration: 55s; }
-.vv-marquee--rev { animation: vv-marquee-rev 44s linear infinite; }
-.vv-spin { animation: vv-spin 26s linear infinite; }
-.vv-float { animation: vv-float 7s ease-in-out infinite; }
-.vv-blink { animation: vv-blink 1.8s ease-in-out infinite; }
-[data-reveal] { opacity: 0; transform: translateY(30px) scale(.985); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
-[data-reveal].is-in { opacity: 1; transform: none; }
-.vv-noise { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E"); }
-.vv-line::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .35s ease; }
-.vv-line:hover::after { transform: scaleX(1); }
-@media (prefers-reduced-motion: reduce) {
-  .vv-marquee, .vv-marquee--rev, .vv-spin, .vv-float, .vv-blink, .vv-trace, .vv-scan, .vv-fadein { animation: none !important; }
-  .vv-trace { stroke-dashoffset: 0 !important; }
-  [data-reveal] { opacity: 1; transform: none; }
+@font-face{
+  font-family:'Archivo DD'; font-style:normal; font-weight:300 900; font-stretch:62% 125%;
+  font-display:swap; src:url('/fonts/archivo-var.woff2') format('woff2');
+}
+@font-face{
+  font-family:'Plex Mono DD'; font-style:normal; font-weight:400; font-display:swap;
+  src:url('/fonts/plex-mono-400.woff2') format('woff2');
+}
+@font-face{
+  font-family:'Plex Mono DD'; font-style:normal; font-weight:500; font-display:swap;
+  src:url('/fonts/plex-mono-500.woff2') format('woff2');
+}
+
+.v2{
+  --papel:#F1EEE7; --papel2:#FAF8F3; --tinta:#111110; --amarillo:#FFD100;
+  --verde:#2E7D46; --rojo:#C8321E; --linea:#CFC9BC; --gris:#6B665C;
+  --sans:'Archivo DD',system-ui,sans-serif; --mono:'Plex Mono DD',ui-monospace,Menlo,monospace;
+  --sombra:10px 10px 0 var(--tinta);
+  background:var(--papel); color:var(--tinta); font-family:var(--sans);
+  font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;
+  overflow-x:clip; position:relative;
+}
+.v2 *{box-sizing:border-box}
+.v2 a{text-decoration:none;color:inherit}
+.v2 img{display:block;max-width:100%}
+.v2 button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.v2 h1,.v2 h2,.v2 h3,.v2 p,.v2 ul,.v2 li{margin:0;padding:0}
+.v2 ul{list-style:none}
+.v2 .marco{max-width:1180px;margin:0 auto;padding:0 24px}
+.v2 svg.pic{stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:square;stroke-linejoin:miter}
+
+/* textura de papel */
+.v2::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode:multiply}
+
+/* progreso */
+.v2 .progreso{position:fixed;left:0;top:0;height:2px;background:var(--amarillo);width:0;z-index:80;
+  pointer-events:none;transition:width .1s linear}
+
+/* hero */
+.v2 .hero{padding:40px 0 0}
+.v2 .hero .fila{display:grid;gap:30px}
+@media(min-width:920px){ .v2 .hero .fila{grid-template-columns:1.16fr .84fr;align-items:start} }
+.v2 h1{font-size:clamp(2.6rem,8vw,6.8rem);line-height:.86;letter-spacing:-.055em;font-weight:800;
+  font-stretch:96%;text-transform:lowercase;isolation:isolate}
+.v2 h1 em{font-style:normal;padding:0 .08em;position:relative;z-index:-1;background:var(--amarillo);
+  clip-path:inset(0 100% 0 0);animation:v2marca 1.1s .55s cubic-bezier(.22,.9,.28,1) forwards}
+@keyframes v2marca{to{clip-path:inset(0 0 0 0)}}
+.v2 .baja{margin-top:20px;max-width:44ch;font-size:15px;line-height:1.55;color:#4A463F;font-weight:400}
+.v2 .baja b{font-weight:700;color:var(--tinta)}
+
+.v2 .atajos{margin-top:26px;border-top:2px solid var(--tinta)}
+.v2 .atajo{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--linea);padding:12px 4px;
+  font-size:14px;font-weight:600;letter-spacing:-.012em;text-transform:lowercase;transition:background .2s;cursor:pointer}
+.v2 .atajo svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2.5;
+  transition:transform .3s cubic-bezier(.22,.9,.28,1);flex:0 0 auto}
+.v2 .atajo span{flex:1}
+.v2 .atajo em{font-family:var(--mono);font-style:normal;font-size:10px;letter-spacing:.08em;color:var(--gris)}
+.v2 .atajo:hover{background:var(--amarillo)}
+.v2 .atajo:hover svg{transform:translateX(9px)}
+
+/* señal */
+.v2 .senal-col{min-width:0}
+.v2 .senal{position:relative;border:2px solid var(--tinta);background:var(--papel2);box-shadow:var(--sombra);
+  transition:box-shadow .35s cubic-bezier(.22,.9,.28,1),transform .35s cubic-bezier(.22,.9,.28,1)}
+.v2 .senal:hover{box-shadow:16px 16px 0 var(--tinta);transform:translate(-2px,-2px)}
+.v2 .senal-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  border-bottom:2px solid var(--tinta);padding:9px 12px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.12em;text-transform:lowercase}
+.v2 .senal-cab b{background:var(--tinta);color:var(--papel);padding:3px 7px;font-weight:500;white-space:nowrap}
+.v2 .senal-cab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2 .senal-foto{position:relative;padding:18px 16px 0;aspect-ratio:1/.94;display:flex;align-items:flex-end;
+  justify-content:center}
+.v2 .senal-foto img{width:92%;max-width:100%;margin:0 auto;filter:drop-shadow(0 20px 24px rgba(17,17,16,.22));
+  animation:v2flota 7s 1.2s ease-in-out infinite}
+@keyframes v2flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.v2 .senal-cinta{position:absolute;left:-2px;right:-2px;bottom:0;background:var(--tinta);color:var(--amarillo);
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;padding:6px 12px;
+  display:flex;justify-content:space-between;gap:10px}
+.v2 .senal-pie{border-top:2px solid var(--tinta);padding:13px 12px;display:flex;align-items:flex-end;
+  justify-content:space-between;gap:10px}
+.v2 .senal-pie .n{font-size:15px;font-weight:700;letter-spacing:-.025em;line-height:1.15;text-transform:lowercase}
+.v2 .senal-pie .n span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.06em;
+  color:var(--gris);margin-top:5px}
+.v2 .senal-pie .p{font-family:var(--mono);font-size:19px;font-weight:500;white-space:nowrap;letter-spacing:-.02em}
+.v2 .senal-pie .p small{display:block;font-size:9px;color:var(--gris);letter-spacing:.06em;text-align:right;margin-top:3px}
+.v2 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;justify-content:center}
+.v2 .chip{border:1px solid var(--linea);font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;
+  text-transform:lowercase;padding:6px 9px;transition:background .2s,border-color .2s,color .2s}
+.v2 .chip:hover{border-color:var(--tinta)}
+.v2 .chip.on{background:var(--tinta);color:var(--papel);border-color:var(--tinta)}
+.v2 .senal-cta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
+
+/* botones */
+.v2 .pill{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;
+  justify-content:center;gap:8px;height:42px;padding:0 15px;border:2px solid var(--tinta);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+  background:transparent;transition:color .25s,border-color .25s}
+.v2 .pill::before{content:"";position:absolute;inset:0;background:var(--tinta);transform:translateY(101%);
+  transition:transform .3s cubic-bezier(.22,.9,.28,1);z-index:-1}
+.v2 .pill:hover::before{transform:none}
+.v2 .pill:hover{color:var(--amarillo)}
+.v2 .pill.solido{background:var(--tinta);color:var(--papel)}
+.v2 .pill.solido::before{background:var(--amarillo)}
+.v2 .pill.solido:hover{color:var(--tinta);border-color:var(--amarillo)}
+
+/* confianza */
+.v2 .confianza{border-top:2px solid var(--tinta);border-bottom:2px solid var(--tinta);margin-top:40px;
+  background:var(--papel2)}
+.v2 .confianza .in{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(2,1fr)}
+@media(min-width:820px){ .v2 .confianza .in{grid-template-columns:repeat(4,1fr)} }
+.v2 .conf{border-right:1px solid var(--linea);padding:14px 18px;display:flex;align-items:center;gap:11px}
+.v2 .conf:last-child{border-right:0}
+.v2 .conf svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.6;flex:0 0 auto}
+.v2 .conf b{display:block;font-size:12.5px;font-weight:700;text-transform:lowercase;letter-spacing:-.01em}
+.v2 .conf span{display:block;font-family:var(--mono);font-size:9.5px;color:var(--gris);letter-spacing:.04em;
+  text-transform:lowercase}
+
+/* índice corrido */
+.v2 .indice{background:var(--amarillo);border-bottom:2px solid var(--tinta);overflow:hidden}
+.v2 .indice .tira{display:flex;width:max-content;will-change:transform}
+.v2 .indice a{display:flex;align-items:baseline;gap:7px;padding:9px 15px;
+  border-right:1px solid rgba(17,17,16,.25);font-size:11.5px;font-weight:600;text-transform:lowercase;
+  white-space:nowrap}
+.v2 .indice a i{font-family:var(--mono);font-style:normal;font-size:9.5px;opacity:.5}
+.v2 .indice a:hover{background:var(--tinta);color:var(--amarillo)}
+
+/* secciones */
+.v2 .sec{padding-top:46px}
+.v2 .sec-cab{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+  padding-bottom:8px}
+.v2 .sec-cab::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--tinta);
+  transform:scaleX(0);transform-origin:left;transition:transform .8s cubic-bezier(.22,.9,.28,1)}
+.v2 .sec-cab.on::after{transform:scaleX(1)}
+.v2 .sec-cab h2{font-size:clamp(1.2rem,2.8vw,1.85rem);font-weight:800;font-stretch:94%;line-height:1;
+  letter-spacing:-.035em;text-transform:lowercase}
+.v2 .sec-cab span{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--gris);
+  text-align:right;text-transform:lowercase}
+
+/* rubros */
+.v2 .signos{display:grid;grid-template-columns:repeat(2,1fr);border-left:1px solid var(--linea)}
+@media(min-width:640px){ .v2 .signos{grid-template-columns:repeat(4,1fr)} }
+@media(min-width:1000px){ .v2 .signos{grid-template-columns:repeat(6,1fr)} }
+.v2 .signo{border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);padding:16px 12px 14px;
+  display:flex;flex-direction:column;gap:9px;position:relative;isolation:isolate;overflow:hidden}
+.v2 .signo::before{content:"";position:absolute;inset:0;background:var(--amarillo);transform:scaleX(0);
+  transform-origin:left;transition:transform .34s cubic-bezier(.22,.9,.28,1);z-index:-1}
+.v2 .signo:hover::before{transform:scaleX(1)}
+.v2 .signo svg.pic{width:38px;height:38px}
+.v2 .signo svg.pic *{stroke-dasharray:150;stroke-dashoffset:0}
+.v2 .signo:hover svg.pic *{animation:v2dibuja .7s cubic-bezier(.5,0,.2,1) forwards}
+@keyframes v2dibuja{from{stroke-dashoffset:150}to{stroke-dashoffset:0}}
+.v2 .signo .nom{font-size:12.5px;font-weight:700;line-height:1.2;text-transform:lowercase;
+  transition:transform .3s}
+.v2 .signo:hover .nom{transform:translateX(3px)}
+.v2 .signo .num{position:absolute;right:10px;top:9px;font-family:var(--mono);font-size:9.5px;color:#8A8478}
+.v2 .signo .cant{font-family:var(--mono);font-size:9.5px;color:var(--gris)}
+
+/* póster */
+.v2 .poster{position:relative;margin-top:46px;border-top:2px solid var(--tinta);
+  border-bottom:2px solid var(--tinta);overflow:hidden;background:#0d0d0c;color:var(--papel)}
+.v2 .poster .foto{position:absolute;inset:-14% 0;will-change:transform}
+.v2 .poster .foto img{width:100%;height:100%;object-fit:cover;
+  filter:grayscale(1) contrast(1.15) brightness(.62)}
+.v2 .poster .velo{position:absolute;inset:0;
+  background:linear-gradient(90deg,rgba(17,17,16,.92) 12%,rgba(17,17,16,.35) 62%,rgba(255,209,0,.22))}
+.v2 .poster .in{position:relative;max-width:1180px;margin:0 auto;padding:34px 24px 30px;
+  display:grid;gap:18px}
+@media(min-width:860px){ .v2 .poster .in{grid-template-columns:1.15fr .85fr;align-items:end} }
+.v2 .poster h2{font-size:clamp(1.8rem,5.6vw,3.9rem);line-height:.9;letter-spacing:-.05em;font-weight:800;
+  font-stretch:90%;text-transform:lowercase}
+.v2 .poster h2 em{font-style:normal;color:var(--amarillo)}
+.v2 .poster p{margin-top:10px;max-width:36ch;font-size:13px;line-height:1.55;color:rgba(243,239,230,.72)}
+.v2 .poster .datos{display:flex;flex-wrap:wrap;gap:20px 28px;justify-content:flex-start}
+@media(min-width:860px){ .v2 .poster .datos{justify-content:flex-end} }
+.v2 .poster .dato b{display:block;font-family:var(--mono);font-size:22px;color:var(--amarillo);line-height:1;
+  font-weight:500}
+.v2 .poster .dato span{display:block;margin-top:5px;font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+  text-transform:uppercase;color:rgba(243,239,230,.5)}
+
+/* tablero */
+.v2 .filtros{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--linea);
+  align-items:center}
+.v2 .filtros input{flex:1;min-width:180px;border:1px solid var(--linea);background:transparent;
+  font-family:var(--mono);font-size:11px;letter-spacing:.05em;padding:8px 11px;outline:0;
+  text-transform:lowercase;transition:border-color .2s}
+.v2 .filtros input:focus{border-color:var(--tinta)}
+.v2 .filtros input::placeholder{color:#8A8478}
+.v2 .cuenta{margin-left:auto;font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--gris);
+  text-transform:lowercase;white-space:nowrap}
+
+.v2 .tablero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-left:1px solid var(--linea)}
+@media(min-width:720px){ .v2 .tablero{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media(min-width:1040px){ .v2 .tablero{grid-template-columns:repeat(4,minmax(0,1fr))} }
+.v2 .prod{border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);padding:12px;
+  display:flex;flex-direction:column;gap:9px;position:relative;background:var(--papel);
+  transition:background .2s}
+.v2 .prod:hover{background:var(--papel2)}
+.v2 .prod .top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.v2 .prod .idx{font-family:var(--mono);font-size:9.5px;color:#8A8478}
+.v2 .prod .uni{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:#8A8478;
+  text-transform:lowercase;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2 .prod .foto{position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  overflow:hidden}
+.v2 .prod .foto img.cut{width:88%;height:88%;object-fit:contain;
+  filter:drop-shadow(0 16px 18px rgba(17,17,16,.16));
+  transition:transform .6s cubic-bezier(.22,.9,.28,1)}
+.v2 .prod:hover .foto img.cut{transform:translateY(-3px) scale(1.03)}
+.v2 .prod .foto img.encuadre{width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;
+  transition:transform .6s cubic-bezier(.22,.9,.28,1);
+  -webkit-mask-image:radial-gradient(ellipse 54% 54% at 50% 50%, #000 42%, transparent 88%);
+  mask-image:radial-gradient(ellipse 54% 54% at 50% 50%, #000 42%, transparent 88%)}
+.v2 .prod:hover .foto img.encuadre{transform:scale(1.03)}
+.v2 .prod .sinfoto{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  color:#B8B2A6}
+.v2 .prod .sinfoto svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:2}
+.v2 .prod .n{font-size:12.5px;font-weight:600;line-height:1.28;letter-spacing:-.012em;
+  text-transform:lowercase}
+.v2 .prod .n:hover{text-decoration:underline}
+.v2 .prod .m{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;color:var(--gris);
+  text-transform:lowercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2 .prod .pie{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;
+  border-top:1px solid var(--linea);padding-top:9px}
+.v2 .prod .p{font-family:var(--mono);font-size:15px;font-weight:500;letter-spacing:-.02em;line-height:1.1}
+.v2 .prod .v2add{width:30px;height:30px;border-radius:0;background:transparent;border:2px solid var(--tinta);
+  color:var(--tinta);flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  transition:background .2s,transform .2s,color .2s,box-shadow .2s}
+.v2 .prod .v2add:hover{background:var(--amarillo);transform:scale(1.08)}
+.v2 .prod .v2add:active{transform:scale(.92)}
+.v2 .prod .ver{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+  border-bottom:2px solid var(--tinta);padding-bottom:2px}
+.v2 .tile-todo{border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);padding:14px;
+  background:var(--amarillo);display:flex;flex-direction:column;justify-content:space-between;gap:12px;
+  min-height:150px;transition:filter .2s}
+.v2 .tile-todo:hover{filter:brightness(1.04)}
+.v2 .tile-todo .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:lowercase}
+.v2 .tile-todo .t{font-size:clamp(1rem,1.5vw,1.35rem);font-weight:800;letter-spacing:-.03em;
+  text-transform:lowercase;line-height:1}
+.v2 .tile-todo .f{display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);
+  font-size:10px;letter-spacing:.09em;text-transform:uppercase}
+.v2 .vacio{padding:26px 4px;font-family:var(--mono);font-size:12px;color:var(--gris);text-transform:lowercase}
+
+/* cálculos */
+.v2 .calculo{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:14px;
+  border-bottom:1px solid var(--linea);padding:15px 4px;transition:padding-left .3s}
+.v2 .calculo::before{content:"";position:absolute;inset:0;background:var(--amarillo);transform:scaleX(0);
+  transform-origin:left;transition:transform .32s cubic-bezier(.22,.9,.28,1);z-index:-1}
+.v2 .calculo:hover::before{transform:scaleX(1)}
+.v2 .calculo:hover{padding-left:10px}
+.v2 .calculo svg.pic{width:25px;height:25px;flex:0 0 auto;stroke-width:3.2}
+.v2 .calculo .t{flex:1;min-width:0;font-size:14.5px;font-weight:600;letter-spacing:-.012em;
+  text-transform:lowercase}
+.v2 .calculo .t span{display:block;font-weight:400;font-size:12px;color:var(--gris);margin-top:3px}
+.v2 .calculo .flecha{font-family:var(--mono);font-size:13px;
+  transition:transform .3s cubic-bezier(.22,.9,.28,1)}
+.v2 .calculo:hover .flecha{transform:translateX(8px)}
+.v2 .nota-calculo{margin-top:13px;font-family:var(--mono);font-size:10px;color:var(--gris);line-height:1.7;
+  text-transform:lowercase}
+
+/* pasos */
+.v2 .pasos{display:grid;border-left:1px solid var(--linea)}
+@media(min-width:760px){ .v2 .pasos{grid-template-columns:repeat(3,1fr)} }
+.v2 .paso{border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);padding:17px 16px;
+  display:flex;gap:12px;transition:background .25s}
+.v2 .paso:hover{background:var(--papel2)}
+.v2 .paso b{font-family:var(--mono);font-size:20px;font-weight:500;line-height:1;background:var(--amarillo);
+  padding:3px 6px;height:30px;flex:0 0 auto;outline:2px solid var(--tinta);
+  transition:transform .3s cubic-bezier(.22,.9,.28,1)}
+.v2 .paso:hover b{transform:rotate(-7deg) scale(1.07)}
+.v2 .paso h3{font-size:13.5px;font-weight:700;text-transform:lowercase;letter-spacing:-.015em}
+.v2 .paso p{margin-top:5px;font-size:12px;line-height:1.5;color:var(--gris)}
+
+/* local */
+.v2 .local{margin-top:46px;border-top:2px solid var(--tinta)}
+.v2 .local .grid{display:grid;gap:24px;padding:28px 0}
+@media(min-width:900px){ .v2 .local .grid{grid-template-columns:1.1fr .9fr} }
+.v2 .local h2{font-size:clamp(2.1rem,7.4vw,5.4rem);line-height:.84;letter-spacing:-.055em;font-weight:800;
+  font-stretch:88%;text-transform:lowercase;color:transparent;-webkit-text-stroke:1.2px var(--tinta);
+  transition:color .5s ease}
+.v2 .local:hover h2{color:var(--tinta)}
+.v2 .local .dir{margin-top:16px;font-size:13.5px;line-height:1.6;color:#4A463F;max-width:40ch}
+.v2 .horarios{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.v2 .horarios td{border-bottom:1px solid var(--linea);padding:9px 0;text-transform:lowercase;
+  transition:background .2s}
+.v2 .horarios td:last-child{text-align:right}
+.v2 .horarios tr:hover td{background:var(--amarillo)}
+.v2 .horarios tr.tot td{border-bottom:0;padding-top:12px;color:var(--gris)}
+.v2 .local .cta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+
+/* cierre */
+.v2 .salida{background:var(--amarillo);border-top:2px solid var(--tinta);border-bottom:2px solid var(--tinta)}
+.v2 .salida .in{max-width:1180px;margin:0 auto;padding:22px 24px;display:flex;flex-wrap:wrap;
+  align-items:center;justify-content:space-between;gap:16px}
+.v2 .salida .t{display:flex;align-items:center;gap:14px}
+.v2 .salida svg{width:44px;height:44px;stroke:var(--tinta);fill:none;stroke-width:3;
+  transition:transform .35s cubic-bezier(.22,.9,.28,1)}
+.v2 .salida:hover svg{transform:translateX(10px)}
+.v2 .salida h3{font-size:clamp(1.25rem,3vw,1.95rem);font-weight:800;letter-spacing:-.04em;
+  text-transform:lowercase;line-height:1;font-stretch:94%}
+.v2 .salida p{margin-top:5px;font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;
+  text-transform:lowercase}
+.v2 .salida .btns{display:flex;gap:8px;flex-wrap:wrap}
+.v2 .salida a{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;
+  justify-content:center;height:46px;padding:0 17px;border:2px solid var(--tinta);
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+  transition:color .25s}
+.v2 .salida a::before{content:"";position:absolute;inset:0;background:var(--tinta);transform:translateY(101%);
+  transition:transform .3s cubic-bezier(.22,.9,.28,1);z-index:-1}
+.v2 .salida a:hover::before{transform:none}
+.v2 .salida a:hover{color:var(--amarillo)}
+.v2 .salida a.solido{background:var(--tinta);color:var(--papel)}
+.v2 .salida a.solido::before{background:var(--papel)}
+.v2 .salida a.solido:hover{color:var(--tinta)}
+
+/* entrada */
+.v2.js .rev{opacity:0;transform:translateY(22px);
+  transition:opacity .75s cubic-bezier(.22,.9,.28,1),transform .75s cubic-bezier(.22,.9,.28,1)}
+.v2.js .rev.on{opacity:1;transform:none}
+.v2 .hero h1{animation:v2sube .85s cubic-bezier(.22,.9,.28,1) both}
+.v2 .hero .baja{animation:v2sube .85s .16s cubic-bezier(.22,.9,.28,1) both}
+.v2 .hero .atajo{opacity:0;animation:v2sube .65s cubic-bezier(.22,.9,.28,1) forwards}
+.v2 .hero .atajo:nth-child(1){animation-delay:.24s}
+.v2 .hero .atajo:nth-child(2){animation-delay:.32s}
+.v2 .hero .atajo:nth-child(3){animation-delay:.4s}
+.v2 .hero .atajo:nth-child(4){animation-delay:.48s}
+.v2 .hero .senal{animation:v2entraDer .95s .3s cubic-bezier(.22,.9,.28,1) both}
+@keyframes v2sube{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes v2entraDer{from{opacity:0;transform:translateX(36px) rotate(1.5deg)}to{opacity:1;transform:none}}
+
+@media(max-width:640px){
+  .v2 .marco{padding:0 18px}
+  .v2 .hero{padding-top:24px}
+  .v2 .conf{padding:11px 12px}
+  .v2 .conf b{font-size:11.5px}
+  .v2 .conf span{font-size:8.5px}
+  .v2 .sec-cab{flex-wrap:wrap;row-gap:3px}
+  .v2 .sec-cab span{font-size:9px;margin-left:auto}
+  .v2 .senal-foto{padding:10px 10px 0;aspect-ratio:1/.86}
+  .v2 .senal-foto img{width:100%}
+  .v2 .poster .in{padding:26px 18px}
+  .v2 .salida .in{padding:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  .v2 *,.v2 *::before,.v2 *::after{animation-duration:.001s!important;animation-iteration-count:1!important;
+    transition-duration:.001s!important}
+  .v2.js .rev{opacity:1;transform:none}
+  .v2 h1 em{clip-path:none!important}
 }
 `;
 
-function useReveal() {
-  useEffect(() => {
-    const els = Array.from(document.querySelectorAll("[data-reveal]"));
-    if (!("IntersectionObserver" in window)) {
-      els.forEach((e) => e.classList.add("is-in"));
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            (e.target as HTMLElement).classList.add("is-in");
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { rootMargin: "0px 0px -12% 0px", threshold: 0.08 },
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, []);
-}
+/* -------------------------------- helpers -------------------------------- */
 
-/* ------------------------------ marquesina ------------------------------ */
-
-function Marquesa({ items, reverse = false, slow = false, className = "" }: { items: string[]; reverse?: boolean; slow?: boolean; className?: string }) {
-  const row = (
-    <div className="flex shrink-0 items-center">
-      {items.map((w, i) => (
-        <span key={`${w}-${i}`} className="flex items-center gap-6 px-6 text-[13px] font-bold uppercase tracking-[0.28em]">
-          {w}
-          <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: "currentColor" }} />
-        </span>
-      ))}
-    </div>
-  );
-  return (
-    <div className={`overflow-hidden ${className}`}>
-      <div className={`vv-marquee ${reverse ? "vv-marquee--rev" : ""} ${slow ? "vv-marquee--slow" : ""}`}>
-        {row}
-        {row}
-      </div>
-    </div>
-  );
-}
-
-
-/* ---------------------------- plano de fondo ---------------------------- */
-
-/**
- * Plano técnico translúcido: se dibuja solo por detrás del hero, como si
- * alguien estuviera midiendo el local. Opacidad muy baja para no ensuciar
- * la lectura del titular.
- */
-function Plano() {
-  const cotas = [
-    { x1: 96, x2: 566, y: 96, l: "470" },
-    { x1: 700, x2: 1340, y: 66, l: "640" },
-    { x1: 96, x2: 566, y: 692, l: "470" },
-  ];
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="absolute inset-0 opacity-[0.09]">
-        <svg viewBox="0 0 1440 780" preserveAspectRatio="xMidYMid slice" className="h-full w-full" fill="none" stroke={BONE} strokeWidth="1">
-          {/* muros del local */}
-          <g className="vv-trace" style={{ ["--len" as string]: 2400 }}>
-            <rect x="96" y="150" width="470" height="470" />
-            <rect x="700" y="120" width="640" height="560" />
-            <path d="M566 150 h134 M566 620 h134" />
-            <path d="M760 120 v-38 h180 v38" />
-          </g>
-
-          {/* cotas horizontales con numero */}
-          <g className="vv-trace vv-trace--b" style={{ ["--len" as string]: 1700 }} strokeWidth="0.9">
-            {cotas.map((c, i) => (
-              <g key={i}>
-                <path d={`M${c.x1} ${c.y} h${c.x2 - c.x1}`} />
-                <path d={`M${c.x1} ${c.y - 8} v16 M${c.x2} ${c.y - 8} v16`} />
-                <path d={`M${c.x1 + 6} ${c.y - 4} l-6 4 l6 4 M${c.x2 - 6} ${c.y - 4} l6 4 l-6 4`} strokeWidth="0.7" />
-              </g>
-            ))}
-          </g>
-
-          {/* cotas verticales */}
-          <g className="vv-trace vv-trace--c" style={{ ["--len" as string]: 1400 }} strokeWidth="0.9">
-            <path d="M40 150 v470 M32 150 h16 M32 620 h16" />
-            <path d="M648 120 v560 M640 120 h16 M640 680 h16" />
-          </g>
-
-          {/* círculo de eje y radios */}
-          <g className="vv-trace vv-trace--b" style={{ ["--len" as string]: 820 }} strokeWidth="0.8" opacity="0.9">
-            <circle cx="1010" cy="400" r="150" />
-            <circle cx="1010" cy="400" r="26" />
-            <path d="M860 400 h300 M1010 250 v300" strokeDasharray="3 5" />
-          </g>
-
-          {/* cruces de eje y regla inferior */}
-          <g opacity="0.9">
-            <path d="M1010 382 v36 M992 400 h36" strokeWidth="1.2" />
-            <path d="M340 385 v30 M325 400 h30" strokeWidth="1.2" />
-            <path d="M60 740 h1320" strokeWidth="0.6" opacity="0.6" />
-            {Array.from({ length: 46 }).map((_, i) => (
-              <line key={`t${i}`} x1={60 + i * 29} y1="740" x2={60 + i * 29} y2={i % 5 === 0 ? 754 : 747} strokeWidth="0.7" />
-            ))}
-          </g>
-
-          {/* numeros de cota */}
-          <g fill={BONE} stroke="none" fontSize="9" fontFamily="ui-monospace, monospace" letterSpacing="1.5" opacity="0.85">
-            <text x="300" y="88">470</text>
-            <text x="990" y="58">640</text>
-            <text x="300" y="684">470</text>
-            <text x="18" y="390" transform="rotate(-90 18 390)">470</text>
-            <text x="660" y="404" transform="rotate(-90 660 404)">560</text>
-            <text x="60" y="768" fontSize="8" opacity="0.7">0</text>
-            <text x="380" y="768" fontSize="8" opacity="0.7">100</text>
-            <text x="700" y="768" fontSize="8" opacity="0.7">200</text>
-            <text x="1020" y="768" fontSize="8" opacity="0.7">300 cm</text>
-            <text x="1010" y="404" fontSize="8" textAnchor="middle" opacity="0.7">Ø150</text>
-          </g>
-        </svg>
-      </div>
-
-      {/* barrido tenue */}
-      <div className="vv-scan absolute inset-x-0 top-0 h-[26%]" style={{ background: `linear-gradient(to bottom, transparent, ${BONE}0d, transparent)` }} />
-    </div>
-  );
-}
-
-/* ------------------------------- máquina ------------------------------- */
-
-function Spotlight({
-  m,
-  maquinas,
-  sel,
-  onSel,
-}: {
-  m: MaquinaV;
-  maquinas: MaquinaV[];
-  sel: number;
-  onSel: (i: number) => void;
-}) {
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const [dx, setDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-
-  const go = (dir: number) => onSel((sel + dir + maquinas.length) % maquinas.length);
-
-  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    drag.current = { x: e.clientX, y: e.clientY };
-    setDragging(true);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    setDx(Math.max(-80, Math.min(80, e.clientX - drag.current.x)));
-  };
-  const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const from = drag.current;
-    drag.current = null;
-    setDragging(false);
-    setDx(0);
-    if (!from) return;
-    const d = e.clientX - from.x;
-    if (Math.abs(d) > 40) go(d < 0 ? 1 : -1);
-  };
-
-  // elegís la máquina y te lleva a los productos del mismo rubro
-  const similares = "/productos?cat=herramientas-electricas";
-
-  return (
-    <div>
-      {/* ---------- disco: se puede arrastrar para pasar a la siguiente ---------- */}
-      <div
-        role="group"
-        aria-roledescription="carrusel"
-        aria-label="Máquinas destacadas: arrastrá para cambiar"
-        className="relative mx-auto aspect-square w-full max-w-[300px] cursor-grab touch-pan-y select-none active:cursor-grabbing"
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={() => { drag.current = null; setDragging(false); setDx(0); }}
-      >
-        <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(circle at 50% 45%, ${YELLOW}22 0%, ${YELLOW}0 62%)` }} />
-        <div className="vv-spin absolute inset-[3%] rounded-full border border-dashed" style={{ borderColor: `${YELLOW}55` }} />
-        <div className="absolute inset-[9%] rounded-full" style={{ background: `linear-gradient(160deg, ${YELLOW} 0%, #E9C300 100%)` }} />
-        <div className="absolute inset-[9%] rounded-full opacity-25 vv-noise" />
-
-        <div className="vv-float absolute left-1/2 top-1/2 w-[80%] -translate-x-1/2 -translate-y-1/2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={m.img}
-            alt={m.alt}
-            draggable={false}
-            className="w-full object-contain drop-shadow-[0_30px_50px_rgba(0,0,0,.35)]"
-            style={{
-              transform: `translateX(${dx}px) rotate(${dx * 0.03}deg)`,
-              transition: dragging ? "none" : "transform .45s cubic-bezier(.2,.7,.2,1)",
-            }}
-          />
-        </div>
-
-        {/* flechas discretas para desktop */}
-        <button
-          type="button"
-          aria-label="Máquina anterior"
-          onClick={() => go(-1)}
-          className="absolute left-0 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border transition hover:bg-white/10 sm:flex"
-          style={{ borderColor: `${BONE}26`, color: `${BONE}aa` }}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Máquina siguiente"
-          onClick={() => go(1)}
-          className="absolute right-0 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border transition hover:bg-white/10 sm:flex"
-          style={{ borderColor: `${BONE}26`, color: `${BONE}aa` }}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* ---------- selector: justo debajo del disco ---------- */}
-      <div className="mt-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="mx-auto flex w-max gap-1">
-        {maquinas.map((mm, i) => (
-          <button
-            key={mm.id}
-            type="button"
-            onClick={() => onSel(i)}
-            aria-pressed={i === sel}
-            className="shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] transition"
-            style={
-              i === sel
-                ? { background: YELLOW, borderColor: YELLOW, color: INK }
-                : { borderColor: `${BONE}26`, color: `${BONE}aa` }
-            }
-          >
-            {mm.corto}
-          </button>
-        ))}
-        </div>
-      </div>
-      <p className="mt-1.5 text-center text-[9px] font-bold uppercase tracking-[0.18em]" style={{ color: `${BONE}55` }}>
-        Arrastrá la foto o tocá un nombre
-      </p>
-
-      {/* ---------- un solo botón: ver los productos de ese rubro ---------- */}
-      <div className="mt-3 flex justify-center">
-        <Link
-          href={similares}
-          className="group inline-flex h-11 items-center gap-2 rounded-full px-5 text-[11.5px] font-black uppercase tracking-[0.1em] transition hover:brightness-110"
-          style={{ background: YELLOW, color: INK }}
-        >
-          Ver productos similares
-          <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
-        </Link>
-      </div>
-    </div>
-  );
-}
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
 /* ------------------------------ componente ------------------------------ */
 
@@ -373,374 +513,491 @@ export default function VidrieraVanguardia({
   comprasOnline: boolean;
 }) {
   const [sel, setSel] = useState(0);
-  useReveal();
+  const [q, setQ] = useState("");
+  const [js, setJs] = useState(false);
+
+  const root = useRef<HTMLDivElement>(null);
+  const prog = useRef<HTMLDivElement>(null);
+  const tira = useRef<HTMLDivElement>(null);
+  const poster = useRef<HTMLDivElement>(null);
+  const posterFoto = useRef<HTMLDivElement>(null);
+
   const m = maquinas[sel] ?? maquinas[0];
 
-  const stats = useMemo(
-    () => [
-      { k: fmtNumber(totalProductos), v: "productos activos" },
-      { k: fmtNumber(rubros.length), v: "rubros" },
-      { k: "4,6★", v: "en Google Maps" },
-      { k: "24 h", v: "respuesta WhatsApp" },
-    ],
-    [totalProductos, rubros.length],
-  );
+  useEffect(() => setJs(true), []);
+
+  /* revelados */
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const targets = Array.from(el.querySelectorAll<HTMLElement>(".rev, .sec-cab"));
+    if (!("IntersectionObserver" in window)) {
+      targets.forEach((t) => t.classList.add("on"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            (e.target as HTMLElement).classList.add("on");
+            io.unobserve(e.target);
+          }
+        });
+      },
+      { rootMargin: "0px 0px -10% 0px", threshold: 0.05 },
+    );
+    targets.forEach((t) => io.observe(t));
+    return () => io.disconnect();
+  }, []);
+
+  /* progreso + índice + parallax */
+  useEffect(() => {
+    let ticking = false;
+    const run = () => {
+      ticking = false;
+      const y = window.scrollY;
+      const alto = document.documentElement.scrollHeight - window.innerHeight;
+      if (prog.current) prog.current.style.width = (alto > 0 ? Math.min(100, (y / alto) * 100) : 0) + "%";
+
+      const pf = poster.current;
+      const pimg = posterFoto.current;
+      if (pf && pimg) {
+        const r = pf.getBoundingClientRect();
+        if (r.bottom > -240 && r.top < window.innerHeight + 240) {
+          const centro = r.top + r.height / 2 - window.innerHeight / 2;
+          pimg.style.transform = `translateY(${(-centro * 0.08).toFixed(1)}px)`;
+        }
+      }
+
+      const t = tira.current;
+      if (t && window.innerWidth >= 900) {
+        const ancho = t.scrollWidth / 2;
+        if (ancho > 0) t.style.transform = `translateX(${(-(y * 0.28) % ancho).toFixed(1)}px)`;
+      }
+    };
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(run);
+      }
+    };
+    run();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  const lista = useMemo(() => {
+    const n = norm(q.trim());
+    if (!n) return destacados;
+    return destacados.filter((p) => norm(`${p.name} ${p.brand ?? ""} ${p.unit ?? ""}`).includes(n));
+  }, [destacados, q]);
+
+  const tiraRubros = useMemo(() => [...rubros, ...rubros], [rubros]);
+  const specs = m ? m.specs.map((s) => s.v).join(" · ") : "";
 
   return (
-    <div style={{ background: INK, color: BONE }} className="relative overflow-hidden">
+    <div className={`v2${js ? " js" : ""}`} ref={root}>
       <style>{CSS}</style>
+      <div className="progreso" ref={prog} aria-hidden="true" />
 
       {/* ------------------------------- HERO ------------------------------- */}
-      <section className="relative">
-        {/* hairline grid de fondo */}
-        <Plano />
-        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.16]">
-          <div className="mx-auto flex h-full max-w-[1440px] justify-between px-4 sm:px-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <span key={i} className="h-full w-px" style={{ background: BONE }} />
-            ))}
-          </div>
-        </div>
-
-        <div className="relative mx-auto w-full max-w-[1440px] px-4 pb-10 pt-8 sm:px-6 sm:pt-10">
-          {/* barra fina */}
-          <div className="flex items-center justify-between border-b pb-4 text-[10.5px] font-bold uppercase tracking-[0.22em]" style={{ borderColor: `${BONE}26`, color: `${BONE}aa` }}>
-            <span className="flex items-center gap-2 whitespace-nowrap">
-              <span className="vv-blink inline-block h-1.5 w-1.5 rounded-full" style={{ background: ACID }} />
-              Mattaldi · Cba
-            </span>
-            <span className="hidden sm:inline">Lun a vie 8–12 / 15–19 h</span>
-            <span className="hidden items-center gap-1.5 whitespace-nowrap sm:flex">
-              <Star className="h-3 w-3" style={{ color: YELLOW }} fill={YELLOW} /> 4,6 · ferretería de barrio, stock real
-            </span>
-            <span className="flex items-center gap-1.5 whitespace-nowrap sm:hidden">
-              <Star className="h-3 w-3" style={{ color: YELLOW }} fill={YELLOW} /> 4,6
-            </span>
-          </div>
-
-          <div className="grid gap-8 pt-7 lg:grid-cols-12 lg:gap-6 lg:pt-9">
-            {/* ---------- titular ---------- */}
-            <div className="min-w-0 lg:col-span-7">
-              <p className="text-[11px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}80` }}>
-                Ferretería &amp; materiales — desde el mostrador de siempre
-              </p>
-
-              <h1 className="mt-4 text-[clamp(2.6rem,6.6vw,5.9rem)] font-black uppercase leading-[0.84] tracking-[-0.055em]">
-                <span className="block">Todo</span>
-                <span className="block">empieza</span>
-                <span className="block">
-                  en un{" "}
-                  <span className="inline-block -rotate-[1.2deg] px-2" style={{ background: YELLOW, color: INK }}>
-                    tornillo
-                  </span>
-                </span>
+      <section className="hero">
+        <div className="marco">
+          <div className="fila">
+            <div>
+              <h1>
+                todo
+                <br />
+                empieza
+                <br />
+                en un <em>tornillo</em>
               </h1>
-
-              <p className="mt-5 max-w-[46ch] text-[14.5px] leading-relaxed" style={{ color: `${BONE}cc` }}>
-                {fmtNumber(totalProductos)} productos con precio final y stock de verdad: corralón, pintura, herramientas, electricidad y todo para el campo.
-                Sin vueltas, sin cuentas raras.
+              <p className="baja">
+                un corralón no se explica: <b>se señala</b>. elegí el rubro o el trabajo y vas derecho, sin
+                buscar entre {fmtNumber(totalProductos)} productos ni adivinar nombres.
               </p>
-
-              {/* atajos de intención (el buscador vive solo en el encabezado) */}
-              <div className="mt-6 -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:px-0">
-                {[
-                  { l: "Pintar un cuarto", q: "pintura" },
-                  { l: "Hacer una vereda", q: "cemento" },
-                  { l: "Colgar una repisa", q: "tornillo" },
-                  { l: "Levantar un tabique", q: "ladrillo" },
-                  { l: "Arreglar una pérdida", q: "plomería" },
-                ].map((c) => (
-                  <Link
-                    key={c.l}
-                    href={`/productos?q=${encodeURIComponent(c.q)}`}
-                    className="shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] font-semibold transition hover:border-[#FDD613] hover:text-[#FDD613]"
-                    style={{ borderColor: `${BONE}26`, color: `${BONE}bb` }}
-                  >
-                    {c.l}
+              <div className="atajos">
+                {ATAJOS.map((a) => (
+                  <Link key={a.l} href={`/productos?q=${encodeURIComponent(a.q)}`} className="atajo">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 12h16M13 6l6 6-6 6" />
+                    </svg>
+                    <span>{a.l}</span>
+                    <em>{a.e}</em>
                   </Link>
                 ))}
               </div>
-
-              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-[10.5px] font-bold uppercase tracking-[0.2em]" style={{ color: `${BONE}70` }}>
-                <span className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" /> Envíos a la zona</span>
-                <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> San Juan 441</span>
-                <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> Retiro en el día</span>
-              </div>
             </div>
 
-            {/* ---------- spotlight de máquina ---------- */}
-            <div className="relative min-w-0 lg:col-span-5">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-[10.5px] font-bold uppercase tracking-[0.28em]" style={{ color: `${BONE}70` }}>
-                    {m.eyebrow}
-                  </p>
-                  <p className="mt-1 text-[clamp(1.15rem,1.7vw,1.6rem)] font-black uppercase leading-[1.02] tracking-[-0.02em]" style={{ color: YELLOW }}>
-                    {m.titulo} {m.titulo2}
-                  </p>
+            {m && (
+              <div className="senal-col">
+                <div className="senal">
+                <div className="senal-cab">
+                  <b>señal {String(sel + 1).padStart(2, "0")}</b>
+                  <span>{m.eyebrow.toLowerCase()}</span>
                 </div>
-                <span className="hidden shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] sm:block" style={{ borderColor: `${BONE}33`, color: `${BONE}88` }}>
-                  {String(sel + 1).padStart(2, "0")} / {String(maquinas.length).padStart(2, "0")}
-                </span>
-              </div>
-
-              <div className="mx-auto mt-2 max-w-[380px]">
-                <Spotlight m={m} maquinas={maquinas} sel={sel} onSel={setSel} />
-              </div>
-
-              <p className="mx-auto mt-3 max-w-[40ch] text-center text-[12px] leading-snug" style={{ color: `${BONE}99` }}>
-                {m.desc}
-              </p>
-
-              {/* specs */}
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: `${BONE}1f` }}>
-                {m.specs.map((sp) => (
-                  <div key={sp.l} className="text-center">
-                    <p className="text-[15px] font-black leading-none" style={{ color: BONE }}>{sp.v}</p>
-                    <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em]" style={{ color: `${BONE}66` }}>{sp.l}</p>
+                <div className="senal-foto">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={m.img} alt={m.alt} />
+                  <div className="senal-cinta">
+                    <span>{specs.toLowerCase()}</span>
+                    <span>consultá stock</span>
                   </div>
-                ))}
+                </div>
+                <div className="senal-pie">
+                  <div className="n">
+                    {m.eyebrow.toLowerCase()}
+                    <span>{m.desc.length > 74 ? m.desc.slice(0, 72).trimEnd() + "…" : m.desc}</span>
+                  </div>
+                  <div className="p">
+                    {m.hit ? fmtARS(m.hit.price) : "—"}
+                    {!m.hit && <small>consultá</small>}
+                  </div>
+                </div>
+                </div>
+
+                {maquinas.length > 1 && (
+                  <div className="chips" aria-label="Máquinas destacadas">
+                    {maquinas.map((mm, i) => (
+                      <button
+                        key={mm.id}
+                        type="button"
+                        aria-pressed={i === sel}
+                        onClick={() => setSel(i)}
+                        className={`chip${i === sel ? " on" : ""}`}
+                      >
+                        {mm.corto.toLowerCase()}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="senal-cta">
+                  {m.hit && (
+                    <Link href={`/productos/${m.hit.slug}`} className="pill solido">
+                      ver {m.corto.toLowerCase()}
+                    </Link>
+                  )}
+                  <a href={wa(m.wa)} target="_blank" rel="noreferrer" className="pill">
+                    consultar por whatsapp
+                  </a>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
         </div>
       </section>
 
-      {/* ----------------------------- MARQUESINA ----------------------------- */}
-      <div style={{ background: YELLOW, color: INK }}>
-        <div className="border-y py-2.5" style={{ borderColor: `${INK}22` }}>
-          <Marquesa items={PALABRAS} />
+      {/* ----------------------------- CONFIANZA ---------------------------- */}
+      <div className="confianza">
+        <div className="in">
+          {CONFIANZA.map((c) => (
+            <div className="conf" key={c.b}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {ICONO_CONF[c.k].map((d) => (
+                  <path key={d} d={d} />
+                ))}
+                {c.k === "tag" && <circle cx="16" cy="8" r="1.3" />}
+                {c.k === "camion" && (
+                  <>
+                    <circle cx="6.5" cy="19" r="1.6" />
+                    <circle cx="17.5" cy="19" r="1.6" />
+                  </>
+                )}
+              </svg>
+              <div>
+                <b>{c.b}</b>
+                <span>{c.s}</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* ------------------------------ STATS ------------------------------ */}
-      <section className="border-b" style={{ borderColor: `${BONE}1f` }}>
-        <div className="mx-auto grid w-full max-w-[1440px] grid-cols-2 gap-px px-4 py-8 sm:grid-cols-4 sm:px-6" data-reveal>
-          {stats.map((s) => (
-            <div key={s.v} className="px-1">
-              <p className="text-[clamp(1.5rem,3vw,2.4rem)] font-black leading-none tracking-[-0.04em]" style={{ color: YELLOW }}>{s.k}</p>
-              <p className="mt-1.5 text-[10px] font-bold uppercase tracking-[0.22em]" style={{ color: `${BONE}70` }}>{s.v}</p>
-            </div>
+      {/* ------------------------------ ÍNDICE ------------------------------ */}
+      <div className="indice" aria-hidden="true">
+        <div className="tira" ref={tira}>
+          {tiraRubros.map((r, i) => (
+            <Link key={`${r.slug}-${i}`} href={`/productos?cat=${r.slug}`} tabIndex={-1}>
+              <i>{String((i % Math.max(rubros.length, 1)) + 1).padStart(2, "0")}</i>
+              {r.name}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* ------------------------------ RUBROS ------------------------------ */}
+      <section className="sec marco" id="rubros">
+        <div className="sec-cab">
+          <h2>comprá por rubro</h2>
+          <span>
+            {rubros.length} rubros · {fmtNumber(totalProductos)} productos
+          </span>
+        </div>
+        <div className="signos rev">
+          {rubros.map((r, i) => (
+            <Link key={r.slug} href={`/productos?cat=${r.slug}`} className="signo">
+              <span className="num">{String(i + 1).padStart(2, "0")}</span>
+              <Pic k={rubroKey(r.name, r.slug)} />
+              <span className="nom">{r.name}</span>
+              {r.subs > 0 && <span className="cant">{r.subs} subrubros</span>}
+            </Link>
           ))}
         </div>
       </section>
 
-      {/* ------------------- CUADRADITOS DE PRODUCTOS ------------------- */}
-      <section className="relative border-t" style={{ borderColor: "#E6E2D8", background: "#FFFFFF" }}>
-        <div className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div data-reveal>
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.3em]" style={{ color: `${INK}80` }}>
-                Para arrancar hoy
-              </p>
-              <h2 className="mt-2 text-[clamp(1.9rem,4.4vw,3.4rem)] font-black uppercase leading-[0.9] tracking-[-0.04em]" style={{ color: INK }}>
-                Destacados de la semana
-              </h2>
-              <p className="mt-2 max-w-[42ch] text-[12.5px]" style={{ color: `${INK}99` }}>
-                Los cuadraditos del mostrador: tocá uno y lo sumás al carrito sin salir de acá.
-              </p>
-            </div>
-            <Link href="/productos" className="group inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.18em]" style={{ color: INK }}>
-              <span className="vv-line relative">Ver catálogo completo</span>
-              <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </Link>
+      {/* ------------------------------ PÓSTER ------------------------------ */}
+      <section className="poster" ref={poster}>
+        <div className="foto" ref={posterFoto}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/img/hero.jpg" alt="el patio del corralón, con los materiales apilados" loading="lazy" />
+        </div>
+        <div className="velo" aria-hidden="true" />
+        <div className="in">
+          <div>
+            <h2>
+              el corralón se ve
+              <br />
+              desde <em>la ruta</em>.
+            </h2>
+            <p>
+              cemento, hierro, chapa y áridos a granel. si no está en la góndola, está en el patio: y si no
+              está, te lo conseguimos.
+            </p>
           </div>
-
-          <div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
-            {destacados.map((p, i) => (
-              <article
-                key={p.id}
-                data-reveal
-                style={{ transitionDelay: `${Math.min(i * 70, 460)}ms` }}
-                className="group relative flex h-full flex-col"
-              >
-                <Link
-                  href={`/productos/${p.slug}`}
-                  className="relative block aspect-square overflow-hidden"
-                  style={{ background: "#F5F2EA" }}
-                >
-                  {p.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={fotoProducto(p.image).src ?? p.image}
-                      alt={p.name}
-                      className={
-                        fotoProducto(p.image).recorte
-                          ? "h-full w-full scale-[1.04] object-contain transition duration-[700ms] ease-out group-hover:scale-[1.12]"
-                          : "h-full w-full scale-[1.06] object-cover mix-blend-multiply transition duration-[700ms] ease-out group-hover:scale-[1.12]"
-                      }
-                      style={
-                        fotoProducto(p.image).recorte
-                          ? undefined
-                          : {
-                              WebkitMaskImage: "radial-gradient(ellipse 54% 54% at 50% 50%, #000 42%, transparent 88%)",
-                              maskImage: "radial-gradient(ellipse 54% 54% at 50% 50%, #000 42%, transparent 88%)",
-                            }
-                      }
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center">
-                      <ShoppingBag className="h-10 w-10" style={{ color: `${INK}33` }} />
-                    </div>
-                  )}
-                  <span
-                    className="absolute left-0 top-0 px-2 py-1 text-[9.5px] font-black uppercase tracking-[0.16em] transition-colors"
-                    style={{ background: INK, color: BONE }}
-                  >
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                    style={{ boxShadow: `inset 0 0 0 3px ${YELLOW}` }}
-                  />
-                </Link>
-
-                <div className="flex flex-1 flex-col pt-2.5">
-                  <Link href={`/productos/${p.slug}`} className="line-clamp-2 min-h-[2.7em] text-[12.5px] font-bold leading-snug hover:underline" style={{ color: INK }}>
-                    {p.name}
-                  </Link>
-                  <p className="mt-1 truncate text-[9.5px] font-bold uppercase tracking-[0.18em]" style={{ color: `${INK}80` }}>
-                    {p.unit}
-                    {p.brand ? ` · ${p.brand}` : ""}
-                  </p>
-                  <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
-                    <span className="whitespace-nowrap text-[16px] font-black tracking-[-0.03em]" style={{ color: INK }}>
-                      {fmtARS(p.price)}
-                    </span>
-                    {comprasOnline && (
-                      <AddToCartButton
-                        label="+"
-                        className="!h-9 !w-9 !rounded-full !bg-[#FDD613] !p-0 !text-[18px] !font-black !leading-none !text-[#0B0B0A] hover:!bg-[#e6b800]"
-                        item={{ productId: p.id, slug: p.slug, name: p.name, price: p.price, unit: p.unit, image: p.image, storeName: p.storeName }}
-                      />
-                    )}
-                  </div>
-                </div>
-              </article>
-            ))}
-
-            {/* último cuadradito: todo el catálogo */}
-            <Link
-              href="/productos"
-              data-reveal
-              style={{ background: YELLOW, color: INK, transitionDelay: `${Math.min(destacados.length * 70, 520)}ms` }}
-              className="group flex aspect-square flex-col justify-between p-4 transition hover:brightness-105"
-            >
-              <span className="text-[9.5px] font-black uppercase tracking-[0.2em]">{fmtNumber(totalProductos)} referencias</span>
-              <span className="text-[clamp(1.05rem,1.6vw,1.5rem)] font-black uppercase leading-[0.95] tracking-[-0.02em]">
-                Ver todo el catálogo
-              </span>
-              <span className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-[0.18em]">Entrar al mostrador</span>
-                <ArrowUpRight className="h-5 w-5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </span>
-            </Link>
+          <div className="datos">
+            <div className="dato">
+              <b>{fmtNumber(totalProductos)}</b>
+              <span>productos activos</span>
+            </div>
+            <div className="dato">
+              <b>{fmtNumber(rubros.length)}</b>
+              <span>rubros</span>
+            </div>
+            <div className="dato">
+              <b>4,6★</b>
+              <span>google maps</span>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ------------------------------ RUBROS ------------------------------ */}
-      <section id="rubros" className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style={{ borderColor: `${BONE}26` }}>
-          <div data-reveal>
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}70` }}>El mapa del corralón</p>
-            <h2 className="mt-2 text-[clamp(1.9rem,4.4vw,3.4rem)] font-black uppercase leading-[0.9] tracking-[-0.04em]">
-              Comprá por rubro
-            </h2>
-          </div>
-          <Link href="/productos" className="group inline-flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.18em]" style={{ color: YELLOW }}>
-            <span className="vv-line relative">Ver productos</span>
-            <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+      {/* ------------------------------ TABLERO ----------------------------- */}
+      <section className="sec marco" id="tablero">
+        <div className="sec-cab">
+          <h2>lo que más sale</h2>
+          <span>precio final · catálogo del local</span>
+        </div>
+        <div className="filtros">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="filtrá por nombre, marca o unidad…"
+            aria-label="filtrar productos de la vidriera"
+          />
+          <span className="cuenta">
+            {lista.length} de {destacados.length}
+          </span>
+        </div>
+
+        <div className="tablero rev">
+          {lista.map((p, i) => {
+            const foto = fotoProducto(p.image);
+            return (
+              <article key={p.id} className="prod">
+                <div className="top">
+                  <span className="idx">{String(i + 1).padStart(2, "0")}</span>
+                  {p.unit && <span className="uni">{p.unit}</span>}
+                </div>
+                <Link href={`/productos/${p.slug}`} className="foto" aria-label={p.name}>
+                  {foto.src ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={foto.src} alt={p.name} className={foto.recorte ? "cut" : "encuadre"} loading="lazy" />
+                  ) : (
+                    <span className="sinfoto">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7h16v12H4zM4 12h16" />
+                      </svg>
+                    </span>
+                  )}
+                </Link>
+                <Link href={`/productos/${p.slug}`} className="n">
+                  {p.name}
+                </Link>
+                <span className="m">{p.brand ?? p.storeName}</span>
+                <div className="pie">
+                  <span className="p">{fmtARS(p.price)}</span>
+                  {comprasOnline ? (
+                    <AddToCartButton
+                      compact
+                      className="v2add"
+                      item={{
+                        productId: p.id,
+                        slug: p.slug,
+                        name: p.name,
+                        price: p.price,
+                        unit: p.unit,
+                        image: p.image,
+                        storeName: p.storeName,
+                      }}
+                    />
+                  ) : (
+                    <Link href={`/productos/${p.slug}`} className="ver">
+                      ver
+                    </Link>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+
+          <Link href="/productos" className="tile-todo">
+            <span className="k">{fmtNumber(totalProductos)} referencias</span>
+            <span className="t">ver todo el catálogo</span>
+            <span className="f">
+              entrar al mostrador <span aria-hidden="true">→</span>
+            </span>
           </Link>
         </div>
 
-        <ul className="mt-2">
-          {rubros.map((r, i) => (
-            <li key={r.slug} data-reveal style={{ transitionDelay: `${Math.min(i * 40, 240)}ms` }}>
-              <Link
-                href={`/productos?cat=${r.slug}`}
-                className="group relative flex items-center gap-4 border-b py-4 transition-colors sm:gap-8"
-                style={{ borderColor: `${BONE}14` }}
-              >
-                <span aria-hidden className="pointer-events-none absolute inset-0 origin-left scale-x-0 opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" style={{ background: YELLOW }} />
-                <span className="relative w-8 shrink-0 text-[11px] font-black tabular-nums transition-colors group-hover:text-[#0B0B0A]" style={{ color: `${BONE}55` }}>
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <span className="relative min-w-0 flex-1 truncate text-[clamp(1.05rem,2.4vw,1.9rem)] font-black uppercase tracking-[-0.02em] transition-colors group-hover:text-[#0B0B0A]">
-                  {r.name}
-                </span>
-                <span className="relative hidden shrink-0 text-[10px] font-bold uppercase tracking-[0.2em] transition-colors group-hover:text-[#0B0B0A] sm:block" style={{ color: `${BONE}66` }}>
-                  {r.subs} subrubros
-                </span>
-                <ArrowUpRight className="relative h-4 w-4 shrink-0 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#0B0B0A]" style={{ color: `${BONE}66` }} />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {lista.length === 0 && (
+          <p className="vacio">no hay nada con eso. probá con “cemento”, “pintura” o “tornillo”.</p>
+        )}
       </section>
 
-      {/* ----------------------------- CÁLCULOS ----------------------------- */}
-      <section className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6">
-        <div className="border-b pb-4" style={{ borderColor: `${BONE}26` }} data-reveal>
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}70` }}>Cálculo de materiales</p>
-          <h2 className="mt-2 text-[clamp(1.9rem,4.4vw,3.4rem)] font-black uppercase leading-[0.9] tracking-[-0.04em]">
-            Calculá antes de comprar
-          </h2>
+      {/* ------------------------------ CÁLCULOS ---------------------------- */}
+      <section className="sec marco">
+        <div className="sec-cab">
+          <h2>calculá antes de comprar</h2>
+          <span>por m² · te lo ajustamos en el local</span>
         </div>
-        <ul className="mt-2">
-          {CALCULOS.map((c, i) => (
-            <li key={c.t} data-reveal style={{ transitionDelay: `${i * 60}ms` }}>
-              <Link href={c.href} className="group relative flex flex-col gap-1 border-b py-4 sm:flex-row sm:items-center sm:gap-6" style={{ borderColor: `${BONE}14` }}>
-                <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px origin-left scale-x-0 transition-transform duration-300 group-hover:scale-x-100" style={{ background: YELLOW }} />
-                <span className="text-[clamp(1.05rem,2.2vw,1.6rem)] font-black uppercase leading-tight tracking-[-0.02em] transition-colors group-hover:text-[#FDD613] sm:w-[58%]">
-                  {c.t}
-                </span>
-                <span className="flex-1 text-[12px] leading-snug" style={{ color: `${BONE}88` }}>{c.d}</span>
-                <ArrowRight className="hidden h-4 w-4 shrink-0 transition group-hover:translate-x-1 sm:block" style={{ color: YELLOW }} />
-              </Link>
-            </li>
+        <div className="rev">
+          {CALCULOS.map((c) => (
+            <Link key={c.t} href={c.href} className="calculo">
+              <Pic k={c.k} />
+              <span className="t">
+                {c.t}
+                <span>{c.d}</span>
+              </span>
+              <span className="flecha">→</span>
+            </Link>
           ))}
-        </ul>
+        </div>
+        <p className="nota-calculo">
+          los rendimientos son de referencia. si no sabés cuánto llevar, escribinos con las medidas y te lo
+          calculamos nosotros.
+        </p>
       </section>
 
-      {/* ------------------------------- LOCAL ------------------------------- */}
-      <section className="relative overflow-hidden border-t" style={{ borderColor: `${BONE}1f` }}>
-        <div className="mx-auto w-full max-w-[1440px] px-4 py-14 sm:px-6" data-reveal>
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.3em]" style={{ color: `${BONE}70` }}>Vení al local</p>
-          <p className="mt-3 text-[clamp(2rem,7vw,5.6rem)] font-black uppercase leading-[0.85] tracking-[-0.05em]" style={{ WebkitTextStroke: `1px ${BONE}55`, color: "transparent" }}>
-            San Juan 441
-          </p>
-          <div className="mt-6 grid gap-6 border-t pt-6 sm:grid-cols-3" style={{ borderColor: `${BONE}1f` }}>
-            <p className="text-[13px] leading-relaxed" style={{ color: `${BONE}bb` }}>
-              Mattaldi, Córdoba. Pinturas, herramientas, electricidad, plomería, construcción y todo para el campo.
-            </p>
-            <p className="text-[13px] leading-relaxed" style={{ color: `${BONE}bb` }}>
-              Lun a vie 8 a 12 y 15 a 19 h.<br />
-              (03583) 481-603 · WhatsApp 3583 404-907
-            </p>
-            <div className="flex flex-wrap items-start gap-2 sm:justify-end">
-              <a
-                href="https://wa.me/5493583404907?text=Hola%20DA-DI!%20Quiero%20hacer%20una%20consulta."
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-12 items-center gap-2 rounded-full px-6 text-[12px] font-black uppercase tracking-[0.14em] transition hover:brightness-110"
-                style={{ background: YELLOW, color: INK }}
-              >
-                Escribinos <ArrowUpRight className="h-4 w-4" />
-              </a>
-              <Link href="/productos" className="inline-flex h-12 items-center gap-2 rounded-full border px-6 text-[12px] font-bold uppercase tracking-[0.14em] transition hover:bg-white/10" style={{ borderColor: `${BONE}33`, color: BONE }}>
-                Ver productos <ArrowRight className="h-4 w-4" />
-              </Link>
+      {/* ------------------------------- PASOS ------------------------------ */}
+      <section className="sec marco">
+        <div className="sec-cab">
+          <h2>cómo se compra</h2>
+          <span>sin registro · sin vueltas</span>
+        </div>
+        <div className="pasos rev">
+          <div className="paso">
+            <b>01</b>
+            <div>
+              <h3>elegí</h3>
+              <p>por rubro, por trabajo o buscando el nombre. siempre con precio final a la vista.</p>
+            </div>
+          </div>
+          <div className="paso">
+            <b>02</b>
+            <div>
+              <h3>sumá</h3>
+              <p>armá el pedido y mandalo por whatsapp. te confirmamos stock antes de cobrar.</p>
+            </div>
+          </div>
+          <div className="paso">
+            <b>03</b>
+            <div>
+              <h3>retirá o te lo llevamos</h3>
+              <p>retiro en el día en san juan 441, o envío a la zona coordinado por whatsapp.</p>
             </div>
           </div>
         </div>
-        <div className="border-t py-2.5" style={{ borderColor: `${BONE}1f`, color: `${BONE}55` }}>
-          <Marquesa items={["PRECIO FINAL", "STOCK REAL", "ATENCIÓN PERSONA", "ENVÍOS A LA ZONA", "COMPRA PROTEGIDA"]} reverse slow />
+      </section>
+
+      {/* ------------------------------- LOCAL ------------------------------ */}
+      <section className="local">
+        <div className="marco grid rev">
+          <div>
+            <h2>san juan 441</h2>
+            <p className="dir">
+              mattaldi, córdoba. pinturas, herramientas, electricidad, plomería, construcción y todo para el
+              campo. el mismo mostrador de siempre, ahora con el stock a la vista.
+            </p>
+            <div className="cta">
+              <a
+                className="pill solido"
+                href={wa("Hola DA-DI! Quiero hacer una consulta.")}
+                target="_blank"
+                rel="noreferrer"
+              >
+                escribinos por whatsapp
+              </a>
+              <Link className="pill" href="/productos">
+                ver todos los productos
+              </Link>
+            </div>
+          </div>
+          <div>
+            <table className="horarios">
+              <tbody>
+                <tr>
+                  <td>lunes a viernes</td>
+                  <td>8 a 12 · 15 a 19</td>
+                </tr>
+                <tr>
+                  <td>sábado y domingo</td>
+                  <td>consultá por whatsapp</td>
+                </tr>
+                <tr>
+                  <td>teléfono</td>
+                  <td>(03583) 481-603</td>
+                </tr>
+                <tr>
+                  <td>whatsapp</td>
+                  <td>3583 404-907</td>
+                </tr>
+                <tr className="tot">
+                  <td>retiro en el día</td>
+                  <td>lun a vie · 8 a 19</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
+
+      {/* ------------------------------- SALIDA ----------------------------- */}
+      <div className="salida">
+        <div className="in">
+          <div className="t">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12h17M13 5l7 7-7 7" />
+            </svg>
+            <div>
+              <h3>vení al local</h3>
+              <p>san juan 441 · mattaldi, córdoba</p>
+            </div>
+          </div>
+          <div className="btns">
+            <a className="solido" href={wa("Hola DA-DI! Quiero hacer una consulta.")} target="_blank" rel="noreferrer">
+              escribinos
+            </a>
+            <Link href="/productos">ver los {fmtNumber(totalProductos)}</Link>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

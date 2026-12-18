@@ -1,0 +1,11 @@
+Fuentes embebidas en la vidriera
+================================
+
+archivo-var.woff2        Archivo (variable, latin) — Omnibus-Type
+plex-mono-400.woff2      IBM Plex Mono 400 — IBM
+plex-mono-500.woff2      IBM Plex Mono 500 — IBM
+
+Las tres se distribuyen bajo SIL Open Font License 1.1, que permite
+embeberlas y servirlas desde el propio sitio (no permite venderlas por
+separado ni relicenciarlas). No hay que cargar nada desde Google Fonts:
+los archivos viven en /public/fonts y se sirven desde el mismo dominio.
