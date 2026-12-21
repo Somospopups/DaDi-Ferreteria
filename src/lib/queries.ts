@@ -263,8 +263,8 @@ export async function panelStats(role: string, storeId: number | null) {
 
   // v34: las 6-7 cuentas del dashboard salen en UN SOLO viaje a la base (antes, una por una)
   if (isVendor) {
-    const [sales, month, orders, pending, products, lowStock] = await db.allMany<
-      [{ total: number }[], { total: number }[], { c: number }[], { c: number }[], { c: number; s: number }[], { c: number }[]]
+    const [sales, month, orders, pending, products] = await db.allMany<
+      [{ total: number }[], { total: number }[], { c: number }[], { c: number }[], { c: number; s: number; out: number; promo: number; low: number }[]]
     >([
       { sql: `SELECT COALESCE(SUM(oi.line_total),0) AS total FROM order_items oi JOIN orders o ON o.id = oi.order_id
        WHERE oi.store_id = ? AND o.status != 'cancelado'`, args: [storeId] },
@@ -273,8 +273,12 @@ export async function panelStats(role: string, storeId: number | null) {
       { sql: `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi WHERE oi.store_id = ?`, args: [storeId] },
       { sql: `SELECT COUNT(DISTINCT oi.order_id) AS c FROM order_items oi JOIN orders o ON o.id = oi.order_id
        WHERE oi.store_id = ? AND o.status IN ('pendiente','confirmado','en_preparacion')`, args: [storeId] },
-      { sql: "SELECT COUNT(*) AS c, COALESCE(SUM(stock),0) AS s FROM products WHERE store_id = ? AND active = 1", args: [storeId] },
-      { sql: "SELECT COUNT(*) AS c FROM products WHERE store_id = ? AND active = 1 AND stock < 30", args: [storeId] },
+      { sql: `SELECT COUNT(*) AS c,
+                     COALESCE(SUM(stock),0) AS s,
+                     SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END) AS out,
+                     SUM(CASE WHEN featured = 1 THEN 1 ELSE 0 END) AS promo,
+                     SUM(CASE WHEN stock < 30 THEN 1 ELSE 0 END) AS low
+              FROM products WHERE store_id = ? AND active = 1`, args: [storeId] },
     ]);
     return {
       salesTotal: sales[0]?.total ?? 0,
@@ -283,20 +287,22 @@ export async function panelStats(role: string, storeId: number | null) {
       pendingOrders: pending[0]?.c ?? 0,
       productsCount: products[0]?.c ?? 0,
       stockUnits: products[0]?.s ?? 0,
-      lowStock: lowStock[0]?.c ?? 0,
+      outOfStock: products[0]?.out ?? 0,
+      promoCount: products[0]?.promo ?? 0,
+      lowStock: products[0]?.low ?? 0,
       customersCount: 0,
       isVendor: true,
     };
   }
 
   const [sales, month, orders, pending, products, customers, vendors] = await db.allMany<
-    [{ total: number }[], { total: number }[], { c: number }[], { c: number }[], { c: number }[], { c: number }[], { c: number }[]]
+    [{ total: number }[], { total: number }[], { c: number }[], { c: number }[], { c: number; out: number; promo: number }[], { c: number }[], { c: number }[]]
   >([
     { sql: "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado'" },
     { sql: "SELECT COALESCE(SUM(total),0) AS total FROM orders WHERE status != 'cancelado' AND substr(created_at,1,7) = ?", args: [today.slice(0, 7)] },
     { sql: "SELECT COUNT(*) AS c FROM orders" },
     { sql: "SELECT COUNT(*) AS c FROM orders WHERE status IN ('pendiente','confirmado','en_preparacion')" },
-    { sql: "SELECT COUNT(*) AS c FROM products WHERE active = 1" },
+    { sql: "SELECT COUNT(*) AS c, SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END) AS out, SUM(CASE WHEN featured = 1 THEN 1 ELSE 0 END) AS promo FROM products WHERE active = 1" },
     { sql: "SELECT COUNT(*) AS c FROM users WHERE role = 'buyer'" },
     { sql: "SELECT COUNT(*) AS c FROM stores WHERE active = 1" },
   ]);
@@ -306,6 +312,8 @@ export async function panelStats(role: string, storeId: number | null) {
     ordersCount: orders[0]?.c ?? 0,
     pendingOrders: pending[0]?.c ?? 0,
     productsCount: products[0]?.c ?? 0,
+    outOfStock: products[0]?.out ?? 0,
+    promoCount: products[0]?.promo ?? 0,
     stockUnits: 0,
     lowStock: 0,
     customersCount: customers[0]?.c ?? 0,
@@ -314,20 +322,51 @@ export async function panelStats(role: string, storeId: number | null) {
   };
 }
 
-export async function salesByMonth(storeId: number | null): Promise<{ month: string; total: number }[]> {
+export type SalesMonthPoint = { month: string; total: number; orders: number };
+export type SalesDayPoint = { day: string; total: number; orders: number };
+
+export async function salesByDayCurrentMonth(storeId: number | null): Promise<SalesDayPoint[]> {
   const db = await getDb();
-  let rows: { month: string; total: number }[];
+  const ym = new Date().toISOString().slice(0, 7);
   if (storeId) {
-    rows = await db.all<{ month: string; total: number }>(
-      `SELECT substr(o.created_at,1,7) AS month, COALESCE(SUM(oi.line_total),0) AS total
+    return db.all<SalesDayPoint>(
+      `SELECT substr(o.created_at,1,10) AS day,
+              COALESCE(SUM(oi.line_total),0) AS total,
+              COUNT(DISTINCT o.id) AS orders
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       WHERE oi.store_id = ? AND o.status != 'cancelado' AND substr(o.created_at,1,7) = ?
+       GROUP BY day ORDER BY day`,
+      storeId, ym
+    );
+  }
+  return db.all<SalesDayPoint>(
+    `SELECT substr(created_at,1,10) AS day,
+            COALESCE(SUM(total),0) AS total,
+            COUNT(*) AS orders
+     FROM orders WHERE status != 'cancelado' AND substr(created_at,1,7) = ?
+     GROUP BY day ORDER BY day`,
+    ym
+  );
+}
+
+export async function salesByMonth(storeId: number | null): Promise<SalesMonthPoint[]> {
+  const db = await getDb();
+  let rows: SalesMonthPoint[];
+  if (storeId) {
+    rows = await db.all<SalesMonthPoint>(
+      `SELECT substr(o.created_at,1,7) AS month,
+              COALESCE(SUM(oi.line_total),0) AS total,
+              COUNT(DISTINCT o.id) AS orders
        FROM order_items oi JOIN orders o ON o.id = oi.order_id
        WHERE oi.store_id = ? AND o.status != 'cancelado'
        GROUP BY month ORDER BY month`,
       storeId
     );
   } else {
-    rows = await db.all<{ month: string; total: number }>(
-      `SELECT substr(created_at,1,7) AS month, COALESCE(SUM(total),0) AS total
+    rows = await db.all<SalesMonthPoint>(
+      `SELECT substr(created_at,1,7) AS month,
+              COALESCE(SUM(total),0) AS total,
+              COUNT(*) AS orders
        FROM orders WHERE status != 'cancelado' GROUP BY month ORDER BY month`
     );
   }

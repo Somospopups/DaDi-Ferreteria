@@ -41,7 +41,7 @@ export default function StaffUserActions({ user }: { user: StaffEditTarget }) {
               type="button"
               data-testid={`staff-edit-${user.id}`}
               title="Editar usuario y funciones"
-              className="rounded-lg p-2 text-gray-500 hover:bg-brand-light hover:text-brand"
+              className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-brand-light hover:text-brand"
             >
               <Pencil className="h-4 w-4" />
             </button>
@@ -54,7 +54,7 @@ export default function StaffUserActions({ user }: { user: StaffEditTarget }) {
             disabled={pending}
             onClick={() => { setErr(""); setConfirmOpen(true); }}
             title="Eliminar usuario"
-            className="rounded-lg p-2 text-gray-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+            className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
           </button>

@@ -39,7 +39,7 @@ export default function ProductRowActions({
       <button
         onClick={toggle}
         disabled={pending}
-        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-navy"
+        className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 hover:text-navy disabled:cursor-not-allowed"
         title={active ? "Desactivar" : "Activar"}
       >
         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : active ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -47,7 +47,7 @@ export default function ProductRowActions({
       <button
         onClick={() => setConfirmOpen(true)}
         disabled={pending}
-        className="rounded-lg p-2 text-gray-500 hover:bg-rose-50 hover:text-rose-600"
+        className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed"
         title="Dar de baja"
       >
         <Trash2 className="h-4 w-4" />

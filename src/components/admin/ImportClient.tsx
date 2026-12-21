@@ -10,6 +10,7 @@ import type { ImportField, ImportItem, ImportMapping, ImportOptions } from "@/li
 import { fmtDateTime } from "@/lib/format";
 import { ConfirmDialog } from "@/components/ui/IosDialog";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import AdminDataTable, { type TableColumn } from "./AdminDataTable";
 
 type StoreOpt = { id: number; name: string };
 type Profile = {
@@ -49,6 +50,75 @@ const FIELD_DEFS: { key: ImportField; label: string; hint: string }[] = [
 ];
 
 const fmtNum = (n: number) => new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Math.round(n));
+
+type PreviewRow = ImportItem & { rowId: string };
+
+const previewColumns: TableColumn<PreviewRow>[] = [
+  {
+    name: "Código",
+    selector: (r) => r.sku,
+    cell: (r) => <span className="font-mono text-[11px] text-gray-500">{r.sku || "—"}</span>,
+    width: "120px",
+  },
+  {
+    name: "Artículo",
+    selector: (r) => r.name,
+    cell: (r) => <span className="block truncate font-semibold text-gray-800">{r.name.slice(0, 58)}</span>,
+    grow: 2,
+    minWidth: "220px",
+  },
+  {
+    name: "Marca",
+    selector: (r) => r.brand ?? "",
+    cell: (r) => <span className="block truncate text-gray-500">{r.brand ?? "—"}</span>,
+    minWidth: "120px",
+  },
+  {
+    name: "Costo",
+    selector: (r) => r.cost ?? 0,
+    cell: (r) => <span className="whitespace-nowrap tabular-nums text-gray-500">{r.cost != null ? fmtNum(r.cost) : "—"}</span>,
+    right: true,
+    width: "110px",
+  },
+  {
+    name: "Margen",
+    selector: (r) => r.margin ?? 0,
+    cell: (r) => <span className="whitespace-nowrap tabular-nums text-gray-500">{r.margin != null ? `${r.margin}%` : "—"}</span>,
+    right: true,
+    width: "100px",
+  },
+  {
+    name: "Precio final",
+    selector: (r) => r.price ?? 0,
+    cell: (r) => <span className="whitespace-nowrap font-bold tabular-nums text-gray-900">{r.price != null ? `$ ${fmtNum(r.price)}` : "—"}</span>,
+    right: true,
+    minWidth: "130px",
+  },
+  {
+    name: "Unidad",
+    selector: (r) => r.unit,
+    cell: (r) => <span className="text-gray-500">{r.unit}</span>,
+    width: "90px",
+  },
+  {
+    name: "Estado",
+    selector: (r) => (r.ok ? "OK" : r.reason ?? ""),
+    cell: (r) =>
+      r.ok ? (
+        <span className="inline-flex whitespace-nowrap font-semibold text-brand-dark">OK</span>
+      ) : (
+        <span className="inline-flex whitespace-nowrap text-rose-600">{r.reason}</span>
+      ),
+    minWidth: "120px",
+  },
+];
+
+const previewRowStyles = [
+  {
+    when: (row: PreviewRow) => !row.ok,
+    style: { backgroundColor: "rgba(255, 241, 242, 0.5)" },
+  },
+];
 
 export default function ImportClient({
   stores: initialStores,
@@ -536,38 +606,15 @@ export default function ImportClient({
           </div>
 
           {/* Vista previa */}
-          <div className="overflow-x-auto rounded-lg border border-gray-200">
-            <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="bg-bone text-gray-500">
-                <tr>
-                  <th className="px-2.5 py-2">Código</th>
-                  <th className="px-2.5 py-2">Artículo</th>
-                  <th className="px-2.5 py-2">Marca</th>
-                  <th className="px-2.5 py-2 text-right">Costo</th>
-                  <th className="px-2.5 py-2 text-right">Margen</th>
-                  <th className="px-2.5 py-2 text-right">Precio final</th>
-                  <th className="px-2.5 py-2">Unidad</th>
-                  <th className="px-2.5 py-2">Estado</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {preview.items.slice(0, 10).map((it, i) => (
-                  <tr key={i} className={it.ok ? "" : "bg-rose-50/50"}>
-                    <td className="px-2.5 py-1.5 font-mono text-[11px] text-gray-500">{it.sku || "—"}</td>
-                    <td className="px-2.5 py-1.5 font-semibold text-gray-800">{it.name.slice(0, 58)}</td>
-                    <td className="px-2.5 py-1.5 text-gray-500">{it.brand ?? "—"}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums text-gray-500">{it.cost != null ? fmtNum(it.cost) : "—"}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums text-gray-500">{it.margin != null ? it.margin + "%" : "—"}</td>
-                    <td className="px-2.5 py-1.5 text-right font-bold tabular-nums text-gray-900">{it.price != null ? "$ " + fmtNum(it.price) : "—"}</td>
-                    <td className="px-2.5 py-1.5 text-gray-500">{it.unit}</td>
-                    <td className="px-2.5 py-1.5">
-                      {it.ok ? <span className="font-semibold text-brand-dark">OK</span> : <span className="text-rose-600">{it.reason}</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <AdminDataTable
+            columns={previewColumns}
+            data={preview.items.slice(0, 10).map((it, i) => ({ ...it, rowId: `${it.sku || "row"}-${i}` }))}
+            keyField="rowId"
+            pagination={false}
+            dense
+            conditionalRowStyles={previewRowStyles}
+            emptyText="No hay filas para mostrar."
+          />
           <p className="text-[11px] text-gray-400">Muestra de las primeras filas. Al importar se procesan las {fmtNum(preview.stats.total)} filas del archivo.</p>
 
           {/* Guardar formato + importar */}

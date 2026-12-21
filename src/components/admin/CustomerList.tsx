@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Phone, MessageCircle, Search, Wallet, X, Users, Check } from "lucide-react";
 import { fmtARS, fmtDate } from "@/lib/format";
+import AdminDataTable, { type ConditionalStyles, type TableColumn } from "./AdminDataTable";
 import CustomerFicha from "./CustomerFicha";
 import { getCustomerFichaAction } from "@/lib/actions/customers";
 import type { CustomerFichaData, CustomerRow, FichaSubView } from "@/lib/customer-types";
@@ -156,6 +157,120 @@ export default function CustomerList({
     { key: "aldia", label: "Al día", count: alDia },
   ];
 
+  const columns: TableColumn<CustomerRow>[] = [
+    {
+      name: "Cliente",
+      selector: (c) => c.name,
+      cell: (c) => (
+        <div className="min-w-0 max-w-[300px]">
+          <p className="truncate font-semibold text-gray-800">{c.name}</p>
+          <p className="truncate text-xs text-gray-400">{c.email}</p>
+        </div>
+      ),
+      sortable: true,
+      grow: 2,
+    },
+    {
+      name: "Ciudad",
+      selector: (c) => c.city ?? "—",
+      cell: (c) => <span className="block truncate text-xs text-gray-600">{c.city ?? "—"}</span>,
+      sortable: true,
+      minWidth: "130px",
+    },
+    {
+      name: "Cuenta",
+      selector: (c) => (c.debt_total > 0 ? `Debe ${fmtARS(c.debt_total)}` : "Al día"),
+      cell: (c) =>
+        c.debt_total > 0 ? (
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+              <Wallet className="h-3 w-3" /> Debe {fmtARS(c.debt_total)}
+            </span>
+            <p className="mt-1 whitespace-nowrap text-[10.5px] text-rose-400">
+              {c.debt_count} pedido{c.debt_count > 1 ? "s" : ""} sin cobrar
+            </p>
+          </div>
+        ) : (
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold text-brand-dark">
+            <Check className="h-3 w-3" /> Al día
+          </span>
+        ),
+      sortable: true,
+      minWidth: "170px",
+    },
+    {
+      name: "Registro",
+      selector: (c) => c.created_at,
+      cell: (c) => <span className="whitespace-nowrap text-xs text-gray-500">{fmtDate(c.created_at)}</span>,
+      sortable: true,
+      width: "130px",
+    },
+    {
+      name: "Pedidos",
+      selector: (c) => c.orders_count,
+      cell: (c) => <span className="font-semibold text-gray-700">{c.orders_count}</span>,
+      sortable: true,
+      right: true,
+      width: "110px",
+    },
+    {
+      name: "Total comprado",
+      selector: (c) => c.orders_total,
+      cell: (c) => <span className="whitespace-nowrap font-semibold text-gray-700">{fmtARS(c.orders_total)}</span>,
+      sortable: true,
+      right: true,
+      minWidth: "150px",
+    },
+    {
+      name: "Acciones",
+      cell: (c) => {
+        const wa = waLink(c.phone);
+        return (
+          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+            {wa && (
+              <a
+                href={wa}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                title="Escribir por WhatsApp"
+                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#25d366] text-white transition hover:brightness-95"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+              </a>
+            )}
+            {c.phone && (
+              <a
+                href={`tel:${c.phone}`}
+                onClick={(e) => e.stopPropagation()}
+                title={`Llamar al ${c.phone}`}
+                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-navy text-yellow transition hover:bg-black"
+              >
+                <Phone className="h-3.5 w-3.5" />
+              </a>
+            )}
+            <button
+              type="button"
+              onMouseEnter={() => prefetchFicha(c.id)}
+              onFocus={() => prefetchFicha(c.id)}
+              onClick={(e) => { e.stopPropagation(); openFicha(c.id); }}
+              className="ml-1 inline-flex cursor-pointer items-center whitespace-nowrap rounded-lg bg-yellow px-2.5 py-1.5 text-[11px] font-extrabold text-ink transition hover:bg-yellow-dark"
+            >
+              Abrir ficha
+            </button>
+          </div>
+        );
+      },
+      right: true,
+      ignoreRowClick: true,
+      minWidth: "190px",
+    },
+  ];
+
+  const selectedRowStyle: ConditionalStyles<CustomerRow>[] = [
+    { when: (c) => c.id === openId, style: { backgroundColor: "#f2faef" } },
+  ];
+
   return (
     <div className="space-y-4">
       {/* Buscador + filtros — v33: SIEMPRE visibles, también con la ficha abierta */}
@@ -251,102 +366,15 @@ export default function CustomerList({
           </button>
         </div>
       ) : (
-        /* ====== Listado con el mismo estilo que la pantalla «Usuarios» ====== */
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto thin-scroll">
-            <table className="w-full min-w-[880px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-500">
-                <tr>
-                  <th className="px-3 py-3">Cliente</th>
-                  <th className="px-3 py-3">Ciudad</th>
-                  <th className="px-3 py-3">Cuenta</th>
-                  <th className="px-3 py-3">Registro</th>
-                  <th className="px-3 py-3 text-right">Pedidos</th>
-                  <th className="whitespace-nowrap px-4 py-3 text-right">Total comprado</th>
-                  <th className="px-3 py-3 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {visible.map((c) => {
-                  const wa = waLink(c.phone);
-                  return (
-                    <tr
-                      key={c.id}
-                      id={`cli-row-${c.id}`}
-                      onClick={() => openFicha(c.id)}
-                      onMouseEnter={() => prefetchFicha(c.id)}
-                      onFocus={() => prefetchFicha(c.id)}
-                      onKeyDown={(e) => { if (e.key === "Enter") openFicha(c.id); }}
-                      tabIndex={0}
-                      role="button"
-                      aria-label={`Abrir ficha de ${c.name}`}
-                      className="cursor-pointer transition hover:bg-gray-50/60 focus:bg-gray-50/60 focus:outline-none"
-                    >
-                      <td className="px-3 py-3">
-                        <div className="min-w-0 max-w-[300px]">
-                          <p className="truncate font-semibold text-gray-800">{c.name}</p>
-                          <p className="truncate text-xs text-gray-400">{c.email}</p>
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{c.city ?? "—"}</td>
-                      <td className="px-3 py-3">
-                        {c.debt_total > 0 ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
-                              <Wallet className="h-3 w-3" /> Debe {fmtARS(c.debt_total)}
-                            </span>
-                            <p className="mt-1 text-[10.5px] text-rose-400">{c.debt_count} pedido{c.debt_count > 1 ? "s" : ""} sin cobrar</p>
-                          </>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold text-brand-dark">
-                            <Check className="h-3 w-3" /> Al día
-                          </span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-500">{fmtDate(c.created_at)}</td>
-                      <td className="px-3 py-3 text-right font-semibold text-gray-700">{c.orders_count}</td>
-                      <td className="px-3 py-3 text-right font-semibold text-gray-700">{fmtARS(c.orders_total)}</td>
-                      <td className="px-3 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          {wa && (
-                            <a
-                              href={wa}
-                              target="_blank"
-                              rel="noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              title="Escribir por WhatsApp"
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#25d366] text-white transition hover:brightness-95"
-                            >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                          {c.phone && (
-                            <a
-                              href={`tel:${c.phone}`}
-                              onClick={(e) => e.stopPropagation()}
-                              title={`Llamar al ${c.phone}`}
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-yellow transition hover:bg-black"
-                            >
-                              <Phone className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            onMouseEnter={() => prefetchFicha(c.id)}
-                            onClick={(e) => { e.stopPropagation(); openFicha(c.id); }}
-                            className="ml-1 whitespace-nowrap rounded-lg bg-yellow px-2 py-1.5 text-[11px] font-extrabold text-ink transition hover:bg-yellow-dark"
-                          >
-                            Abrir ficha
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        /* ====== Listado con DataTable ====== */
+        <AdminDataTable
+          columns={columns}
+          data={visible}
+          conditionalRowStyles={selectedRowStyle}
+          onRowClicked={(c) => openFicha(c.id)}
+          onRowMouseEnter={(c) => prefetchFicha(c.id)}
+          pointerOnHover
+        />
       )}
         </div>
       )}
