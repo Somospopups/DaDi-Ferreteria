@@ -1,16 +1,25 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, Search, Pencil, PackageX, Upload, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Search, Upload } from "lucide-react";
 import { requirePanelUser } from "@/lib/auth";
 import { can, homeFor } from "@/lib/panel";
 import { getDb } from "@/lib/db";
-import { fmtARS } from "@/lib/format";
-import { ProductThumb } from "@/components/store/ProductCard";
-import ProductRowActions from "@/components/admin/ProductRowActions";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
+import ProductsTable from "@/components/admin/ProductsTable";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Productos — Admin" };
+
+const SORT_MAP: Record<string, string> = {
+  name: "p.name",
+  store: "s.name",
+  category: "c.name",
+  price: "p.price",
+  stock: "p.stock",
+  active: "p.active",
+  id: "p.id",
+};
+const PAGE_SIZES = [25, 50, 100];
 
 type Row = {
   id: number;
@@ -31,12 +40,19 @@ type Row = {
 export default async function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; store?: string; state?: string; low?: string; page?: string }>;
+  searchParams: Promise<{
+    q?: string; store?: string; state?: string; low?: string;
+    page?: string; perPage?: string; sort?: string; dir?: string;
+  }>;
 }) {
   const session = await requirePanelUser();
   if (!can(session, "productos")) redirect(homeFor(session));
   const sp = await searchParams;
-  const PAGE_SIZE = 100;
+  const perPageNum = Number(sp.perPage);
+  const PAGE_SIZE = PAGE_SIZES.includes(perPageNum) ? perPageNum : 100;
+  const sortKey = sp.sort && SORT_MAP[sp.sort] ? sp.sort : "id";
+  const dir = sp.dir === "asc" ? "asc" : "desc";
+  const orderSql = `ORDER BY ${SORT_MAP[sortKey]} ${dir === "asc" ? "ASC" : "DESC"}, p.id DESC`;
   const isVendor = session.role === "vendor";
   const db = await getDb();
 
@@ -71,28 +87,27 @@ export default async function AdminProductsPage({
   const rows = await db.all(`SELECT p.id, p.name, p.brand, p.sku, p.price, p.unit, p.stock, p.image, p.active, p.featured, p.store_id,
               s.name AS store_name, c.name AS category_name
        ${fromSql}
-       WHERE ${whereSql} ORDER BY p.id DESC LIMIT ? OFFSET ?`, ...params, PAGE_SIZE, offset) as Row[];
+       WHERE ${whereSql} ${orderSql} LIMIT ? OFFSET ?`, ...params, PAGE_SIZE, offset) as Row[];
 
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    // los filtros conservan la página actual solo si el patch no la toca; al cambiar filtros se vuelve a la 1
-    const merged = { q: sp.q, store: sp.store, state: sp.state, low: sp.low, page: undefined, ...patch };
+    // los filtros conservan orden y tamaño de página; al cambiarlos se vuelve a la 1
+    const merged = {
+      q: sp.q,
+      store: sp.store,
+      state: sp.state,
+      low: sp.low,
+      perPage: sp.perPage,
+      sort: sp.sort,
+      dir: sp.dir,
+      page: undefined,
+      ...patch,
+    };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/admin/products?${s}` : "/admin/products";
   };
-  // números de página visibles: 1 … (ventana de 5 alrededor de la actual) … última
-  const pageItems: (number | "…")[] = (() => {
-    if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-    const out: (number | "…")[] = [1];
-    const from = Math.max(2, page - 1);
-    const to = Math.min(pages - 1, page + 1);
-    if (from > 2) out.push("…");
-    for (let n = from; n <= to; n++) out.push(n);
-    if (to < pages - 1) out.push("…");
-    out.push(pages);
-    return out;
-  })();
+  const baseHref = qs({ page: undefined });
   const firstShown = total === 0 ? 0 : offset + 1;
   const lastShown = Math.min(offset + rows.length, total);
 
@@ -135,111 +150,16 @@ export default async function AdminProductsPage({
       </div>
 
       {/* Table */}
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto thin-scroll">
-          <table className="w-full min-w-[900px] text-left text-sm">
-            <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-4 py-3">Producto</th>
-                <th className="px-4 py-3">Tienda</th>
-                <th className="px-4 py-3">Categoría</th>
-                <th className="px-4 py-3 text-right">Precio</th>
-                <th className="px-4 py-3 text-right">Stock</th>
-                <th className="px-4 py-3 text-center">Estado</th>
-                <th className="px-4 py-3 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {rows.map((p) => (
-                <tr key={p.id} className="hover:bg-gray-50/60">
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center gap-3">
-                      <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-gray-100">
-                        <ProductThumb image={p.image} name={p.name} className="h-full w-full" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="line-clamp-1 max-w-[300px] font-semibold text-gray-800">{p.name}</p>
-                        <p className="text-xs text-gray-400">{p.brand ?? "Sin marca"}{p.sku ? ` · Cód. ${p.sku}` : ""} · ID {p.id}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-2.5 text-gray-600">{p.store_name}</td>
-                  <td className="px-4 py-2.5 text-xs text-gray-500">{p.category_name ?? "—"}</td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold">{fmtARS(p.price)}</td>
-                  <td className={`whitespace-nowrap px-4 py-2.5 text-right font-bold ${p.stock < 30 ? "text-amber-600" : "text-gray-800"}`}>{p.stock.toLocaleString("es-AR")}</td>
-                  <td className="px-4 py-2.5 text-center">
-                    {p.active ? (
-                      <span className="rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">Activo</span>
-                    ) : (
-                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-500">Inactivo</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center justify-end gap-1">
-                      <Link href={`/admin/products/${p.id}`} className="rounded-lg p-2 text-gray-500 hover:bg-brand-light hover:text-brand" title="Editar">
-                        <Pencil className="h-4 w-4" />
-                      </Link>
-                      <ProductRowActions id={p.id} active={Boolean(p.active)} name={p.name} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-14 text-center">
-                    <PackageX className="mx-auto h-8 w-8 text-gray-300" />
-                    <p className="mt-2 text-sm text-gray-500">No hay productos con estos filtros.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        {pages > 1 && (
-          <div data-testid="pager" className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3">
-            <p data-testid="pager-info" className="text-xs text-gray-500">
-              Página <b className="text-gray-700">{page.toLocaleString("es-AR")}</b> de {pages.toLocaleString("es-AR")} ·{" "}
-              {firstShown.toLocaleString("es-AR")}–{lastShown.toLocaleString("es-AR")} de {total.toLocaleString("es-AR")}
-            </p>
-            <div className="flex flex-wrap items-center gap-1">
-              {page > 1 ? (
-                <Link href={qs({ page: page - 1 > 1 ? String(page - 1) : undefined })} className="btn-outline px-2.5 py-1.5 text-xs" aria-label="Página anterior">
-                  <ChevronLeft className="h-3.5 w-3.5" /> Anterior
-                </Link>
-              ) : (
-                <span className="btn-outline pointer-events-none px-2.5 py-1.5 text-xs opacity-40" aria-disabled="true">
-                  <ChevronLeft className="h-3.5 w-3.5" /> Anterior
-                </span>
-              )}
-              {pageItems.map((it, i) =>
-                it === "…" ? (
-                  <span key={`e${i}`} className="px-1.5 text-xs text-gray-400">…</span>
-                ) : (
-                  <Link
-                    key={it}
-                    href={qs({ page: it > 1 ? String(it) : undefined })}
-                    aria-current={it === page ? "page" : undefined}
-                    className={`min-w-[30px] rounded-lg px-2.5 py-1.5 text-center text-xs font-bold transition ${
-                      it === page ? "bg-brand text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                    }`}
-                  >
-                    {it}
-                  </Link>
-                )
-              )}
-              {page < pages ? (
-                <Link href={qs({ page: String(page + 1) })} className="btn-outline px-2.5 py-1.5 text-xs" aria-label="Página siguiente">
-                  Siguiente <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              ) : (
-                <span className="btn-outline pointer-events-none px-2.5 py-1.5 text-xs opacity-40" aria-disabled="true">
-                  Siguiente <ChevronRight className="h-3.5 w-3.5" />
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+      <ProductsTable
+        key={`${sortKey}-${dir}-${PAGE_SIZE}-${sp.q ?? ""}-${sp.store ?? ""}-${sp.state ?? ""}-${sp.low ?? ""}`}
+        rows={rows}
+        total={total}
+        page={page}
+        perPage={PAGE_SIZE}
+        sort={sortKey}
+        dir={dir}
+        baseHref={baseHref}
+      />
     </div>
   );
 }

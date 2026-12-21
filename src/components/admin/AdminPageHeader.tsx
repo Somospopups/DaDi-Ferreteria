@@ -32,7 +32,7 @@ export default function AdminPageHeader({
         {description && <p className="mt-0.5 text-sm text-gray-500">{description}</p>}
       </div>
       {(actions || backHref) && (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
           {actions}
           {backHref && (
             <Link href={backHref} className="btn-outline inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold">

@@ -140,7 +140,7 @@ export default function AdminShell({ user, children }: { user: PanelUser; childr
           <h1 className="text-base font-bold text-gray-900">{title}</h1>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );
