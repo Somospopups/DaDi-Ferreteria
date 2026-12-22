@@ -2,10 +2,9 @@ import { redirect } from "next/navigation";
 import { ShieldCheck, Users, Store } from "lucide-react";
 import { requirePanelUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { fmtDate } from "@/lib/format";
-import { homeFor, KIND_LABEL, FUNCS, resolveStaff, type FuncKey, type StaffKind } from "@/lib/panel";
+import { homeFor, resolveStaff, type StaffKind } from "@/lib/panel";
 import StaffUserModal from "@/components/admin/StaffUserModal";
-import StaffUserActions from "@/components/admin/StaffUserActions";
+import StaffTable, { type StaffRow } from "@/components/admin/StaffTable";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +14,6 @@ type Row = {
   id: number; name: string; email: string; role: string; phone: string | null; created_at: string;
   is_owner: number | null; staff_kind: string | null; perms: string | null;
   store_name: string | null;
-};
-
-const KIND_BADGE: Record<StaffKind, string> = {
-  administrativo: "bg-navy/10 text-navy",
-  caja: "bg-yellow/30 text-ink",
-  vendedor: "bg-brand-light text-brand-dark",
 };
 
 export default async function AdminCustomersPage() {
@@ -43,7 +36,16 @@ export default async function AdminCustomersPage() {
   const rest = staff.filter((s) => !s.owner);
   const byKind = (k: StaffKind) => rest.filter((s) => s.kind === k).length;
 
-  const funcLabel = (k: FuncKey) => FUNCS.find((f) => f.key === k)?.label ?? k;
+  const staffRows: StaffRow[] = staff.map(({ row: u, owner, kind, perms }) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    kind,
+    perms,
+    owner,
+    store_name: u.store_name,
+    created_at: u.created_at,
+  }));
 
   return (
     <div className="space-y-6">
@@ -77,71 +79,7 @@ export default async function AdminCustomersPage() {
             <p className="text-xs text-gray-500">El dueño tiene acceso a absolutamente todo. Cada usuario entra solo a las funciones tildadas.</p>
           </div>
         </div>
-        <div className="overflow-x-auto thin-scroll">
-          <table className="w-full min-w-[900px] text-left text-sm" data-testid="staff-table">
-            <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-4 py-3">Usuario</th>
-                <th className="px-4 py-3">Tipo</th>
-                <th className="px-4 py-3">Funciones</th>
-                <th className="px-4 py-3">Tienda</th>
-                <th className="px-4 py-3">Registro</th>
-                <th className="px-4 py-3 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {staff.map(({ row: u, owner, kind, perms }) => (
-                <tr key={u.id} className="hover:bg-gray-50/60" data-testid={`staff-row-${u.id}`}>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${owner ? "bg-navy" : kind === "vendedor" ? "bg-brand" : "bg-amber"}`}>{u.name.slice(0, 1)}</span>
-                      <div>
-                        <p className="font-semibold text-gray-800">{u.name}</p>
-                        <p className="text-xs text-gray-400">{u.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {owner ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-navy px-2.5 py-1 text-[11px] font-bold text-yellow">
-                        <ShieldCheck className="h-3 w-3" /> Dueño
-                      </span>
-                    ) : (
-                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${KIND_BADGE[kind]}`}>{KIND_LABEL[kind]}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {owner ? (
-                      <span className="text-xs font-bold text-gray-700">Acceso total</span>
-                    ) : perms.length === 0 ? (
-                      <span className="text-xs font-semibold text-gray-400">Sin funciones</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1" data-testid={`staff-perms-${u.id}`}>
-                        {perms.map((k) => (
-                          <span key={k} className="rounded-md bg-gray-100 px-2 py-0.5 text-[10.5px] font-bold text-gray-600">{funcLabel(k)}</span>
-                        ))}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-gray-600">{u.store_name ?? "—"}</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">{fmtDate(u.created_at)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end">
-                      <StaffUserActions
-                        user={{ id: u.id, name: u.name, email: u.email, kind, perms, owner }}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {staff.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-sm text-gray-400">Todavía no hay usuarios.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <StaffTable rows={staffRows} />
       </div>
     </div>
   );

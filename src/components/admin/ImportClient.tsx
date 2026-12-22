@@ -135,8 +135,9 @@ export default function ImportClient({
   const [confirmBatch, setConfirmBatch] = useState<Batch | null>(null);
   const [notice, setNotice] = useState("");
   const [stores, setStores] = useState<StoreOpt[]>(initialStores);
-  const [storeId, setStoreId] = useState<number | "">("");
-  const [storeLabel, setStoreLabel] = useState("");
+  const singleStore = initialStores.length === 1 ? initialStores[0] : null;
+  const [storeId, setStoreId] = useState<number | "">(singleStore?.id ?? "");
+  const [storeLabel, setStoreLabel] = useState(singleStore?.name ?? "");
   const [newStore, setNewStore] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -420,16 +421,20 @@ export default function ImportClient({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label">Proveedor (tienda destino)</label>
-            <select ref={selectRef} value={storeId} onChange={(e) => {
-              const v = e.target.value === "" ? "" : Number(e.target.value);
-              setStoreId(v);
-              setStoreLabel(v === "" ? "" : (stores.find((x) => x.id === v)?.name ?? ""));
-            }} className="input py-2.5">
-              <option value="">— Elegí un proveedor —</option>
-              {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            {isAdmin && (
+            <label className="label">{singleStore ? "Tienda" : "Proveedor (tienda destino)"}</label>
+            {singleStore ? (
+              <div className="input flex items-center bg-gray-50 py-2.5 text-sm font-semibold text-gray-700">{singleStore.name}</div>
+            ) : (
+              <select ref={selectRef} value={storeId} onChange={(e) => {
+                const v = e.target.value === "" ? "" : Number(e.target.value);
+                setStoreId(v);
+                setStoreLabel(v === "" ? "" : (stores.find((x) => x.id === v)?.name ?? ""));
+              }} className="input py-2.5">
+                <option value="">— Elegí un proveedor —</option>
+                {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            )}
+            {!singleStore && isAdmin && (
               <div className="mt-2 flex gap-2">
                 <input value={newStore} onChange={(e) => setNewStore(e.target.value)} placeholder="…o creá uno nuevo: ej. AGROCENTRO" className="input py-2" />
                 <button type="button" onClick={createStore} disabled={creating} className="btn-outline shrink-0 px-3">

@@ -34,10 +34,9 @@ export default async function ProductCard({ p }: { p: ProductCardData }) {
         )}
       </Link>
       <div className="flex flex-1 flex-col p-3">
-        <Link href={`/productos?store=${p.store_slug}`} className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 hover:text-amber">
-          <span className="inline-block h-2 w-2 rounded-full" style={{ background: p.store_color }} />
-          {p.store_name}
-        </Link>
+        {p.brand ? (
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">{p.brand}</p>
+        ) : null}
         <Link href={`/productos/${p.slug}`} className="mt-1 line-clamp-2 min-h-[2.5rem] text-[13.5px] font-medium leading-snug text-gray-800 hover:text-amber">
           {p.name}
         </Link>

@@ -46,10 +46,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
         {/* Info */}
         <div>
-          <Link href={`/productos?store=${p.store_slug}`} className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-brand">
-            <span className="inline-block h-2 w-2 rounded-full" style={{ background: p.store_color }} />
-            {p.store_name}
-          </Link>
+          {p.brand && (
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
+              {p.brand}
+            </p>
+          )}
           <h1 className="mt-2 text-3xl font-extrabold leading-tight tracking-tight text-gray-900">{p.name}</h1>
           <div className="mt-2 flex items-center gap-3 text-sm">
             {p.brand && <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-gray-600">{p.brand}</span>}
@@ -114,8 +115,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             <div className="col-span-2 flex items-start gap-2 rounded-lg border border-gray-100 p-3">
               <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
               <div>
-                <p className="font-semibold text-gray-800">Retiro en tienda</p>
-                <p className="text-xs text-gray-500">{p.store_name} · {p.store_city ?? "Córdoba"}, {p.store_city === "Córdoba" ? "Córdoba" : "Argentina"} — coordiná el retiro con el pedido abonado.</p>
+                <p className="font-semibold text-gray-800">Retiro en local</p>
+                <p className="text-xs text-gray-500">{p.store_city ?? "Córdoba"}, {p.store_city === "Córdoba" ? "Córdoba" : "Argentina"} — coordiná el retiro con el pedido abonado.</p>
               </div>
             </div>
           </div>
@@ -129,19 +130,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      {/* Store card */}
-      <div className="card mt-10 flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-xl text-xl font-black text-white" style={{ background: p.store_color }}>
-            {p.store_name.slice(0, 1)}
-          </span>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Vendido por</p>
-            <p className="text-lg font-bold text-gray-900">{p.store_name}</p>
-            <p className="text-sm text-gray-500">{p.store_city}</p>
-          </div>
-        </div>
-      </div>
+
 
       {/* Related */}
       {related.length > 0 && (

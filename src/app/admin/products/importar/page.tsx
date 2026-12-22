@@ -13,13 +13,14 @@ export default async function ImportarPage() {
   const db = await getDb();
   const isVendor = session.role === "vendor";
 
-  const stores = isVendor
-    ? (await db.all("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name", session.uid) as { id: number; name: string }[])
-    : (await db.all("SELECT id, name FROM stores ORDER BY name") as { id: number; name: string }[]);
+  // Single-store MVP: una única tienda por cliente/marca (ignora legacy multitienda).
+  const canonical = (await db.get("SELECT id, name FROM stores WHERE active = 1 ORDER BY id LIMIT 1") as { id: number; name: string } | undefined);
+  const stores = canonical ? [canonical] : [];
+  const singleStore = stores.length === 1;
+  const scopeStoreId = canonical?.id ?? (isVendor ? session.storeId : null);
 
-  const importCount = isVendor
-    ? ((await db.get("SELECT COUNT(*) AS c FROM products WHERE sku IS NOT NULL AND sku <> '' AND store_id IN (SELECT id FROM stores WHERE owner_user_id = ?)", session.uid) as { c: number }).c)
-    : ((await db.get("SELECT COUNT(*) AS c FROM products WHERE sku IS NOT NULL AND sku <> ''") as { c: number }).c);
+  // Single-store: conteo global del catálogo compartido.
+  const importCount = ((await db.get("SELECT COUNT(*) AS c FROM products WHERE sku IS NOT NULL AND sku <> ''") as { c: number }).c);
 
   return <ImportClient stores={stores} isAdmin={!isVendor} importCount={importCount} />;
 }

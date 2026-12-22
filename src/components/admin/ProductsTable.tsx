@@ -34,108 +34,117 @@ type Props = {
   dir: "asc" | "desc";
   /** URL con los filtros activos, sin `page`, `perPage`, `sort` ni `dir`. */
   baseHref: string;
+  showStore?: boolean;
 };
 
-const columns: TableColumn<Row>[] = [
-  {
-    id: "name",
-    name: "Producto",
-    sortField: "name",
-    selector: (p) => p.name,
-    cell: (p) => (
-      <div className="flex items-center gap-3">
-        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-gray-100">
-          <ProductThumb image={p.image} name={p.name} className="h-full w-full" />
+function buildColumns(showStore: boolean): TableColumn<Row>[] {
+  const cols: TableColumn<Row>[] = [
+    {
+      id: "name",
+      name: "Producto",
+      sortField: "name",
+      selector: (p) => p.name,
+      cell: (p) => (
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-gray-100">
+            <ProductThumb image={p.image} name={p.name} className="h-full w-full" />
+          </div>
+          <div className="min-w-0">
+            <p className="line-clamp-1 max-w-[300px] font-semibold text-gray-800">{p.name}</p>
+            <p className="text-xs text-gray-400">
+              {p.brand ?? "Sin marca"}{p.sku ? ` · Cód. ${p.sku}` : ""} · ID {p.id}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="line-clamp-1 max-w-[300px] font-semibold text-gray-800">{p.name}</p>
-          <p className="text-xs text-gray-400">
-            {p.brand ?? "Sin marca"}{p.sku ? ` · Cód. ${p.sku}` : ""} · ID {p.id}
-          </p>
-        </div>
-      </div>
-    ),
-    sortable: true,
-    grow: 2,
-  },
-  {
-    id: "store",
-    name: "Tienda",
-    sortField: "store",
-    selector: (p) => p.store_name,
-    cell: (p) => <span className="block truncate text-gray-600">{p.store_name}</span>,
-    sortable: true,
-    minWidth: "140px",
-  },
-  {
-    id: "category",
-    name: "Categoría",
-    sortField: "category",
-    selector: (p) => p.category_name ?? "",
-    cell: (p) => <span className="block truncate text-xs text-gray-500">{p.category_name ?? "—"}</span>,
-    sortable: true,
-    minWidth: "150px",
-  },
-  {
-    id: "price",
-    name: "Precio",
-    sortField: "price",
-    selector: (p) => p.price,
-    cell: (p) => <span className="whitespace-nowrap font-semibold text-gray-800">{fmtARS(p.price)}</span>,
-    sortable: true,
-    right: true,
-    width: "130px",
-  },
-  {
-    id: "stock",
-    name: "Stock",
-    sortField: "stock",
-    selector: (p) => p.stock,
-    cell: (p) => (
-      <span className={`whitespace-nowrap font-bold ${p.stock < 30 ? "text-amber-600" : "text-gray-800"}`}>
-        {p.stock.toLocaleString("es-AR")}
-      </span>
-    ),
-    sortable: true,
-    right: true,
-    width: "110px",
-  },
-  {
-    id: "active",
-    name: "Estado",
-    sortField: "active",
-    selector: (p) => (p.active ? "Activo" : "Inactivo"),
-    cell: (p) =>
-      p.active ? (
-        <span className="inline-flex whitespace-nowrap rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold text-brand-dark">Activo</span>
-      ) : (
-        <span className="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-500">Inactivo</span>
       ),
-    sortable: true,
-    center: true,
-    width: "120px",
-  },
-  {
-    name: "Acciones",
-    cell: (p) => (
-      <div className="flex items-center justify-end gap-1">
-        <Link
-          href={`/admin/products/${p.id}`}
-          className="inline-flex cursor-pointer items-center justify-center rounded-lg p-2 text-gray-500 transition hover:bg-brand-light hover:text-brand"
-          title="Editar"
-        >
-          <Pencil className="h-4 w-4" />
-        </Link>
-        <ProductRowActions id={p.id} active={Boolean(p.active)} name={p.name} />
-      </div>
-    ),
-    right: true,
-    ignoreRowClick: true,
-    width: "120px",
-  },
-];
+      sortable: true,
+      grow: 2,
+    },
+  ];
+  if (showStore) {
+    cols.push({
+      id: "store",
+      name: "Tienda",
+      sortField: "store",
+      selector: (p) => p.store_name,
+      cell: (p) => <span className="block truncate text-gray-600">{p.store_name}</span>,
+      sortable: true,
+      minWidth: "140px",
+    });
+  }
+  cols.push(
+    {
+      id: "category",
+      name: "Categoría",
+      sortField: "category",
+      selector: (p) => p.category_name ?? "",
+      cell: (p) => <span className="block truncate text-xs text-gray-500">{p.category_name ?? "—"}</span>,
+      sortable: true,
+      minWidth: "150px",
+    },
+    {
+      id: "price",
+      name: "Precio",
+      sortField: "price",
+      selector: (p) => p.price,
+      cell: (p) => <span className="whitespace-nowrap font-semibold text-gray-800">{fmtARS(p.price)}</span>,
+      sortable: true,
+      right: true,
+      width: "130px",
+    },
+    {
+      id: "stock",
+      name: "Stock",
+      sortField: "stock",
+      selector: (p) => p.stock,
+      cell: (p) => (
+        <span className={`whitespace-nowrap font-bold ${p.stock < 30 ? "text-amber-600" : "text-gray-800"}`}>
+          {p.stock.toLocaleString("es-AR")}
+        </span>
+      ),
+      sortable: true,
+      right: true,
+      width: "110px",
+    },
+    {
+      id: "active",
+      name: "Estado",
+      sortField: "active",
+      selector: (p) => (p.active ? "Activo" : "Inactivo"),
+      cell: (p) =>
+        p.active ? (
+          <span className="inline-flex whitespace-nowrap rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold text-brand-dark">Activo</span>
+        ) : (
+          <span className="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold text-gray-500">Inactivo</span>
+        ),
+      sortable: true,
+      center: true,
+      width: "120px",
+    },
+    {
+      name: "Acciones",
+      cell: (p) => (
+        <div className="flex items-center justify-end gap-1">
+          <Link
+            href={`/admin/products/${p.id}`}
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg p-2 text-gray-500 transition hover:bg-brand-light hover:text-brand"
+            title="Editar"
+          >
+            <Pencil className="h-4 w-4" />
+          </Link>
+          <ProductRowActions id={p.id} active={Boolean(p.active)} name={p.name} />
+        </div>
+      ),
+      right: true,
+      ignoreRowClick: true,
+      width: "120px",
+    }
+  );
+  return cols;
+}
 
-export default function ProductsTable({ rows, total, page, perPage, sort, dir, baseHref }: Props) {
+export default function ProductsTable({ rows, total, page, perPage, sort, dir, baseHref, showStore = true }: Props) {
+  const columns = buildColumns(showStore);
   const router = useRouter();
   const lastSortHref = useRef<string | null>(null);
 

@@ -21,12 +21,11 @@ async function panelGuard(f?: FuncKey): Promise<PanelUser | null> {
   return user;
 }
 
-/** Which store ids can this user manage? admin → all, vendor → own */
-async function manageableStoreIds(session: { role: string; storeId: number | null; uid: number }): Promise<number[] | "all"> {
-  if (session.role === "admin") return "all";
-  const db = await getDb();
-  const rows = await db.all("SELECT id FROM stores WHERE owner_user_id = ?", session.uid) as { id: number }[];
-  return rows.map((r) => r.id);
+/** Which store ids can this user manage?
+ *  Single-store MVP: catálogo compartido; el acceso se controla por permisos (panelGuard/can).
+ *  (Al reactivar multi-store, restaurar restricción por owner_user_id/tienda.) */
+async function manageableStoreIds(_session: { role: string; storeId: number | null; uid: number }): Promise<number[] | "all"> {
+  return "all";
 }
 
 export async function saveProductAction(formData: FormData): Promise<FormResult> {
@@ -124,7 +123,13 @@ export async function updateOrderStatusAction(orderId: number, status: string): 
   const db = await getDb();
   const scope = await manageableStoreIds(session);
   if (scope !== "all") {
-    const has = await db.get("SELECT 1 FROM order_items WHERE order_id = ? AND store_id IN (SELECT id FROM stores WHERE owner_user_id = ?)", orderId, session.uid);
+    if (scope.length === 0) return { ok: false, error: "No autorizado." };
+    const placeholders = scope.map(() => "?").join(",");
+    const has = await db.get(
+      `SELECT 1 FROM order_items WHERE order_id = ? AND store_id IN (${placeholders})`,
+      orderId,
+      ...scope
+    );
     if (!has) return { ok: false, error: "No autorizado." };
   }
   await db.run("UPDATE orders SET status = ? WHERE id = ?", status, orderId);

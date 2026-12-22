@@ -1,10 +1,10 @@
-import { listCategories, listProducts, listStores } from "@/lib/queries";
+import { listCategories, listProducts } from "@/lib/queries";
 import { isFeatureOn } from "@/lib/settings";
 import Mostrador, { type MostradorItem, type MostradorPill } from "@/components/store/Mostrador";
 
 export const dynamic = "force-dynamic";
 
-type SP = Promise<{ q?: string; cat?: string; store?: string; sort?: string; page?: string }>;
+type SP = Promise<{ q?: string; cat?: string; sort?: string; page?: string }>;
 
 const PAGE_SIZE = 24;
 
@@ -46,7 +46,6 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
   const sp = await searchParams;
   const q = sp.q?.trim() ?? "";
   const cat = sp.cat ?? "";
-  const store = sp.store ?? "";
   const sort = sp.sort ?? "";
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
@@ -63,14 +62,12 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
     }
   }
 
-  const [categories, stores, comprasOnline, { items, total }] = await Promise.all([
+  const [categories, comprasOnline, { items, total }] = await Promise.all([
     listCategories(),
-    listStores(),
     isFeatureOn("compras_online"),
     listProducts({
       q: qEfectiva,
       category: catEfectiva || undefined,
-      store: store || undefined,
       sort,
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
@@ -78,7 +75,6 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
   ]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const activeStore = stores.find((s) => s.slug === store);
 
   const payload: MostradorItem[] = items.map((p) => ({
     id: p.id,
@@ -101,9 +97,9 @@ export default async function ProductosPage({ searchParams }: { searchParams: SP
       page={page}
       pages={pages}
       q={q}
-      cat={store && !cat ? "" : catEfectiva}
+      cat={catEfectiva}
       sort={sort}
-      intentLabel={activeStore ? `${intentLabel} · ${activeStore.name}`.trim() : intentLabel}
+      intentLabel={intentLabel}
       comprasOnline={comprasOnline}
       pills={PILLS}
       categorias={categories.map((c) => ({

@@ -66,7 +66,6 @@ export default function CartView({ loggedIn, comprasOnline = true }: { loggedIn:
               <div className="flex flex-1 flex-col">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{it.storeName}</p>
                     <Link href={`/productos/${it.slug}`} className="text-sm font-semibold leading-snug text-gray-800 hover:text-brand">
                       {it.name}
                     </Link>

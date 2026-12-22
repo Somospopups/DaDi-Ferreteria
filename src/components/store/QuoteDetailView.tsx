@@ -20,14 +20,6 @@ export default function QuoteDetailView({ quote, items: initialItems }: { quote:
 
   const total = items.reduce((acc, it) => acc + it.p_price * it.quantity, 0);
 
-  // Group by store
-  const groups = new Map<string, QuoteItem[]>();
-  for (const it of items) {
-    const key = it.store_name ?? "Otra tienda";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(it);
-  }
-
   function changeQty(itemId: number, qty: number) {
     startTransition(async () => {
       await updateQuoteItemAction(itemId, qty);
@@ -92,39 +84,31 @@ export default function QuoteDetailView({ quote, items: initialItems }: { quote:
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
           <div className="space-y-5">
-            {Array.from(groups.entries()).map(([storeName, its]) => {
-              const storeTotal = its.reduce((a, i) => a + i.p_price * i.quantity, 0);
-              return (
-                <section key={storeName} className="card overflow-hidden">
-                  <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50 px-5 py-3">
-                    <p className="flex items-center gap-2 text-sm font-bold text-gray-800">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: its[0].store_color ?? "#15814b" }} />
-                      {storeName}
-                    </p>
-                    <p className="text-sm font-extrabold text-gray-900">{fmtARS(storeTotal)}</p>
+            <section className="card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50 px-5 py-3">
+                <p className="text-sm font-bold text-gray-800">Productos del presupuesto</p>
+                <p className="text-sm font-extrabold text-gray-900">{fmtARS(total)}</p>
+              </div>
+              <div className="divide-y divide-gray-100">
+                {items.map((it) => (
+                  <div key={it.id} className="flex items-center gap-4 px-5 py-3">
+                    <Link href={`/productos/${it.p_slug}`} className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gray-50">
+                      <ProductThumb image={it.p_image} name={it.p_name} className="h-full w-full" />
+                    </Link>
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/productos/${it.p_slug}`} className="line-clamp-2 text-sm font-semibold text-gray-800 hover:text-brand">{it.p_name}</Link>
+                      <p className="text-xs text-gray-500">{fmtARS(it.p_price)} por {it.p_unit}</p>
+                    </div>
+                    <div className="flex items-center rounded-lg border border-gray-200">
+                      <button onClick={() => changeQty(it.id, it.quantity - 1)} className="flex h-7 w-7 items-center justify-center text-gray-500 hover:bg-gray-100"><Minus className="h-3 w-3" /></button>
+                      <span className="flex h-7 w-14 items-center justify-center border-x border-gray-200 text-sm font-semibold">{it.quantity}</span>
+                      <button onClick={() => changeQty(it.id, it.quantity + 1)} className="flex h-7 w-7 items-center justify-center text-gray-500 hover:bg-gray-100"><Plus className="h-3 w-3" /></button>
+                    </div>
+                    <p className="hidden w-28 text-right text-sm font-extrabold text-gray-900 sm:block">{fmtARS(it.p_price * it.quantity)}</p>
                   </div>
-                  <div className="divide-y divide-gray-100">
-                    {its.map((it) => (
-                      <div key={it.id} className="flex items-center gap-4 px-5 py-3">
-                        <Link href={`/productos/${it.p_slug}`} className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gray-50">
-                          <ProductThumb image={it.p_image} name={it.p_name} className="h-full w-full" />
-                        </Link>
-                        <div className="min-w-0 flex-1">
-                          <Link href={`/productos/${it.p_slug}`} className="line-clamp-2 text-sm font-semibold text-gray-800 hover:text-brand">{it.p_name}</Link>
-                          <p className="text-xs text-gray-500">{fmtARS(it.p_price)} por {it.p_unit}</p>
-                        </div>
-                        <div className="flex items-center rounded-lg border border-gray-200">
-                          <button onClick={() => changeQty(it.id, it.quantity - 1)} className="flex h-7 w-7 items-center justify-center text-gray-500 hover:bg-gray-100"><Minus className="h-3 w-3" /></button>
-                          <span className="flex h-7 w-14 items-center justify-center border-x border-gray-200 text-sm font-semibold">{it.quantity}</span>
-                          <button onClick={() => changeQty(it.id, it.quantity + 1)} className="flex h-7 w-7 items-center justify-center text-gray-500 hover:bg-gray-100"><Plus className="h-3 w-3" /></button>
-                        </div>
-                        <p className="hidden w-28 text-right text-sm font-extrabold text-gray-900 sm:block">{fmtARS(it.p_price * it.quantity)}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
+                ))}
+              </div>
+            </section>
           </div>
 
           <aside className="h-fit">

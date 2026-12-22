@@ -56,23 +56,22 @@ export default async function AdminProductsPage({
   const isVendor = session.role === "vendor";
   const db = await getDb();
 
-  const stores = isVendor
-    ? (await db.all("SELECT id, name FROM stores WHERE owner_user_id = ? ORDER BY name", session.uid) as { id: number; name: string }[])
-    : (await db.all("SELECT id, name FROM stores ORDER BY name") as { id: number; name: string }[]);
+  // Single-store MVP: una única tienda por cliente/marca.
+  // Se fuerza modo single-store aunque la DB tenga registros legacy de multitienda.
+  // Productos/clientes: visibles para todo el equipo (mismo catálogo). La tienda canónica se usa para altas/importaciones.
+  const canonicalStore = (await db.get(
+    "SELECT id, name FROM stores WHERE active = 1 ORDER BY id LIMIT 1"
+  )) as { id: number; name: string } | undefined;
+  const stores = canonicalStore ? [canonicalStore] : [];
+  const singleStore = canonicalStore ?? null;
 
   const where: string[] = ["1=1"];
   const params: unknown[] = [];
-  if (isVendor) {
-    where.push("p.store_id IN (SELECT id FROM stores WHERE owner_user_id = ?)");
-    params.push(session.uid);
-  }
+  // Sin filtro por tienda: catálogo único compartido por admin y vendedores.
+
   if (sp.q) {
     where.push("(p.name LIKE ? OR p.brand LIKE ? OR p.sku LIKE ?)");
     params.push(`%${sp.q}%`, `%${sp.q}%`, `%${sp.q}%`);
-  }
-  if (sp.store) {
-    where.push("p.store_id = ?");
-    params.push(Number(sp.store));
   }
   if (sp.state === "activos") where.push("p.active = 1");
   if (sp.state === "inactivos") where.push("p.active = 0");
@@ -115,7 +114,7 @@ export default async function AdminProductsPage({
     <div className="space-y-5">
       <AdminPageHeader
         title="Productos"
-        description={`${total.toLocaleString("es-AR")} productos ${isVendor ? "de tu tienda" : "en el ecosistema"}${pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""}${sp.low === "1" ? " · con stock bajo" : ""}`}
+        description={`${total.toLocaleString("es-AR")} productos en la tienda${pages > 1 ? ` · mostrando ${firstShown.toLocaleString("es-AR")}–${lastShown.toLocaleString("es-AR")}` : ""}${sp.low === "1" ? " · con stock bajo" : ""}`}
         actions={<><Link href="/admin/products/importar" className="btn-outline"><Upload className="h-4 w-4" /> Importar lista</Link><Link href="/admin/products/new" className="btn-primary"><Plus className="h-4 w-4" /> Nuevo producto</Link></>}
       />
 
@@ -126,19 +125,21 @@ export default async function AdminProductsPage({
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input name="q" defaultValue={sp.q ?? ""} placeholder="Buscar por nombre o marca…" className="input pl-9" />
           </div>
-          <select name="store" defaultValue={sp.store ?? ""} className="input w-auto min-w-40">
-            <option value="">Todas las tiendas</option>
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+          {!singleStore && (
+            <select name="store" defaultValue={sp.store ?? ""} className="input w-auto min-w-40">
+              <option value="">Todas las tiendas</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          )}
           <select name="state" defaultValue={sp.state ?? ""} className="input w-auto min-w-36">
             <option value="">Todos los estados</option>
             <option value="activos">Activos</option>
             <option value="inactivos">Inactivos</option>
           </select>
           <button className="btn-navy">Filtrar</button>
-          {(sp.q || sp.store || sp.state || sp.low) && (
+          {(sp.q || (!singleStore && sp.store) || sp.state || sp.low) && (
             <Link href="/admin/products" className="text-sm text-gray-500 hover:text-brand">Limpiar</Link>
           )}
         </form>
@@ -159,6 +160,7 @@ export default async function AdminProductsPage({
         sort={sortKey}
         dir={dir}
         baseHref={baseHref}
+        showStore={!singleStore}
       />
     </div>
   );
