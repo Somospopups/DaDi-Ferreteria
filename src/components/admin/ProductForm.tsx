@@ -89,7 +89,7 @@ export default function ProductForm({
 
       <form action={handleSubmit} className="space-y-5">
         {product && <input type="hidden" name="id" value={product.id} />}
-        {lockedStore && product && <input type="hidden" name="store_id" value={product.store_id} />}
+        {lockedStore && <input type="hidden" name="store_id" value={product?.store_id ?? stores[0]?.id ?? ""} />}
 
         {error && (
           <p className="flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">
@@ -185,14 +185,16 @@ export default function ProductForm({
 
         <div className="card space-y-4 p-5">
           <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500">Publicación</h3>
-          <div>
-            <label className="label">Tienda vendedora *</label>
-            <select name="store_id" defaultValue={product?.store_id ?? stores[0]?.id} disabled={lockedStore} className="input py-2.5 disabled:bg-gray-100">
-              {stores.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </div>
+          {!lockedStore && (
+            <div>
+              <label className="label">Tienda vendedora *</label>
+              <select name="store_id" defaultValue={product?.store_id ?? stores[0]?.id} disabled={lockedStore} className="input py-2.5 disabled:bg-gray-100">
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="label">Imagen (URL o ruta)</label>
             <input name="image" value={image} onChange={(e) => setImage(e.target.value)} className="input py-2.5" placeholder="/img/products/cemento.jpg  o  https://…" />

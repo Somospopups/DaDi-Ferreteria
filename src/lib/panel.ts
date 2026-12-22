@@ -67,13 +67,21 @@ const loadPanelUserByUid = cache(async function loadPanelUserByUid(uid: number):
 
   const { owner, kind, perms } = resolveStaff(row);
 
-  // El vendedor trabaja sobre SUS tiendas: el id de tienda se resuelve siempre desde la base.
+  // Contexto de tienda para el panel.
+  // - Modo single-store (MVP): si no hay tienda asignada al usuario, se usa la única tienda del negocio.
+  // - Compatibilidad: si el vendedor tiene tienda asignada por owner_user_id, se respeta.
   let storeId: number | null = null;
   if (row.role === "vendor" && !owner) {
     const st = (await db.get("SELECT id FROM stores WHERE owner_user_id = ? ORDER BY id LIMIT 1", row.id)) as
       | { id: number }
       | undefined;
     storeId = st?.id ?? null;
+  }
+  if (storeId == null) {
+    const fallback = (await db.get("SELECT id FROM stores WHERE active = 1 ORDER BY id LIMIT 1")) as
+      | { id: number }
+      | undefined;
+    storeId = fallback?.id ?? null;
   }
 
   return {

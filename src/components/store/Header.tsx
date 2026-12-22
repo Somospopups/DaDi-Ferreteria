@@ -75,13 +75,16 @@ export default function Header({
   const mobileImageInputRef = useRef<HTMLInputElement>(null);
 
   // Al bajar, el encabezado se achica y queda SOLO la barra de búsqueda a la vista.
+  // Usamos histeresis: el cambio de altura del header mueve el scroll por el
+  // anclaje del navegador; con un único umbral eso lo hacía oscilar en ese punto.
   useEffect(() => {
     let raf = 0;
     const onScroll = () => {
       if (raf) return;
       raf = window.requestAnimationFrame(() => {
         raf = 0;
-        setCompacto(window.scrollY > 320);
+        const y = window.scrollY;
+        setCompacto((prev) => (prev ? y > 280 : y > 380));
       });
     };
     onScroll();
@@ -387,8 +390,9 @@ export default function Header({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-gray-900">{highlight(p.name, showImage ? "" : term)}</p>
                     <p className="truncate text-xs text-gray-500">
-                      {p.brand ? <>{highlight(p.brand, showImage ? "" : term)} · </> : null}
-                      {p.category_name ?? p.store_name}
+                      {p.brand ? <>{highlight(p.brand, showImage ? "" : term)}</> : null}
+                      {p.brand && p.category_name ? " · " : null}
+                      {p.category_name ?? ""}
                     </p>
                     {p.description ? (
                       <p className="mt-0.5 line-clamp-1 text-[11px] text-gray-400">{highlight(p.description, showImage ? "" : term)}</p>

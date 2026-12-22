@@ -149,7 +149,7 @@ export default function QuotesView({
                       </Link>
                       <div className="min-w-0 flex-1">
                         <Link href={`/productos/${it.p_slug}`} className="line-clamp-1 text-sm font-semibold text-gray-800 hover:text-brand">{it.p_name}</Link>
-                        <p className="text-xs text-gray-500">{it.store_name} · {fmtARS(it.p_price)} por {it.p_unit}</p>
+                        <p className="text-xs text-gray-500">{fmtARS(it.p_price)} por {it.p_unit}</p>
                       </div>
                       <div className="flex items-center rounded-lg border border-gray-200">
                         <button onClick={() => changeQty(it.id, it.quantity - 1)} className="flex h-7 w-7 items-center justify-center text-gray-500 hover:bg-gray-100"><Minus className="h-3 w-3" /></button>

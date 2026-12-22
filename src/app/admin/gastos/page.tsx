@@ -71,7 +71,18 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         <div className="card flex items-center gap-3 p-4"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy/10 text-navy"><WalletCards className="h-5 w-5" /></span><div><p className="text-xl font-extrabold text-gray-900">{fmtARS(amountShown)}</p><p className="text-xs font-semibold text-gray-500">Importe mostrado</p></div></div>
       </div>
 
-      <ExpenseReportForm initialDate={today} />
+      <details className="card overflow-hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-bold text-gray-900 [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-2">
+            <Receipt className="h-5 w-5 text-brand" />
+            Cargar una rendición
+          </span>
+          <span className="text-xs font-semibold text-gray-500">Abrir / cerrar</span>
+        </summary>
+        <div className="border-t border-gray-100 px-5 py-5">
+          <ExpenseReportForm initialDate={today} />
+        </div>
+      </details>
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

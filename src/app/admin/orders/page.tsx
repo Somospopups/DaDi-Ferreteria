@@ -14,8 +14,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const session = await requirePanelUser();
   if (!can(session, "pedidos")) redirect(homeFor(session));
   const sp = await searchParams;
-  const isVendor = session.role === "vendor";
-  const storeId = isVendor ? session.storeId : null;
+  // Dueño/admin: vista global. Vendedor: solo su propia operación.
+  const storeId = session.owner ? null : (session.storeId ?? null);
 
   const rows = await listOrdersPanel(storeId, { status: sp.status, limit: 200 });
 
@@ -23,7 +23,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     <div className="space-y-5">
       <AdminPageHeader
         title="Pedidos"
-        description={`${rows.length} pedidos ${sp.status ? `en estado "${ORDER_STATUS_LABEL[sp.status as OrderStatus] ?? sp.status}"` : "en total"}${isVendor ? " con productos de tu tienda" : ""}`}
+        description={`${rows.length} pedidos ${sp.status ? `en estado "${ORDER_STATUS_LABEL[sp.status as OrderStatus] ?? sp.status}"` : "en total"}`}
       />
 
       {/* Status tabs */}

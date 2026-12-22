@@ -78,7 +78,7 @@ export default async function FacturacionPage() {
         title="Facturación"
         icon={<ReceiptText className="h-6 w-6" />}
         description="Todas las facturas y notas de crédito de todos los clientes, en un solo lugar."
-        actions={<span className={`rounded-full px-3 py-1.5 text-xs font-bold ${fe.ready ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}>{fe.ready ? "ARCA conectado ✓" : `Para emitir falta: ${fe.missing.join(", ")}`}</span>}
+        actions={<span className={`max-w-full whitespace-normal rounded-full px-3 py-1.5 text-xs font-bold leading-snug ${fe.ready ? "bg-brand-light text-brand-dark" : "bg-yellow/30 text-ink"}`}>{fe.ready ? "ARCA conectado ✓" : `Para emitir falta: ${fe.missing.join(", ")}`}</span>}
       />
 
       <FacturacionList docs={docs} />

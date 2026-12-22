@@ -27,14 +27,14 @@ export const KIND_LABEL: Record<StaffKind, string> = {
 export const KIND_DESC: Record<StaffKind, string> = {
   administrativo: "Maneja todo el panel: productos, pedidos, clientes y facturación.",
   caja: "Cobra y factura: pedidos, clientes y facturación (sin productos).",
-  vendedor: "Publica y gestiona los productos y pedidos de su tienda.",
+  vendedor: "Vende en mostrador y online: productos, pedidos, clientes y facturación.",
 };
 
 /** Funciones predeterminadas de cada tipo de usuario del panel. */
 export const PRESETS: Record<StaffKind, FuncKey[]> = {
   administrativo: ["productos", "pedidos", "clientes", "facturacion"],
   caja: ["pedidos", "clientes", "facturacion"],
-  vendedor: ["productos", "pedidos"],
+  vendedor: ["productos", "pedidos", "clientes", "facturacion"],
 };
 
 export function isStaffKind(v: unknown): v is StaffKind {
