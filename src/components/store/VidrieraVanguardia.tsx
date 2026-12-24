@@ -308,15 +308,6 @@ const CSS = `
   text-transform:uppercase;color:rgba(243,239,230,.5)}
 
 /* tablero */
-.v2 .filtros{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--linea);
-  align-items:center}
-.v2 .filtros input{flex:1;min-width:180px;border:1px solid var(--linea);background:transparent;
-  font-family:var(--mono);font-size:11px;letter-spacing:.05em;padding:8px 11px;outline:0;
-  text-transform:none;transition:border-color .2s}
-.v2 .filtros input:focus{border-color:var(--tinta)}
-.v2 .filtros input::placeholder{color:#8A8478}
-.v2 .cuenta{margin-left:auto;font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--gris);
-  text-transform:none;white-space:nowrap}
 
 .v2 .tablero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-left:1px solid var(--linea)}
 @media(min-width:720px){ .v2 .tablero{grid-template-columns:repeat(3,minmax(0,1fr))} }
@@ -367,7 +358,6 @@ const CSS = `
   text-transform:none;line-height:1}
 .v2 .tile-todo .f{display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);
   font-size:10px;letter-spacing:.09em;text-transform:uppercase}
-.v2 .vacio{padding:26px 4px;font-family:var(--mono);font-size:12px;color:var(--gris);text-transform:none}
 
 /* cálculos */
 .v2 .calculo{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:14px;
@@ -501,12 +491,6 @@ const CSS = `
 
 /* -------------------------------- helpers -------------------------------- */
 
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
 /* ------------------------------ componente ------------------------------ */
 
 export default function VidrieraVanguardia({
@@ -523,7 +507,6 @@ export default function VidrieraVanguardia({
   comprasOnline: boolean;
 }) {
   const [sel, setSel] = useState(0);
-  const [q, setQ] = useState("");
   const [js, setJs] = useState(false);
 
   const root = useRef<HTMLDivElement>(null);
@@ -599,12 +582,6 @@ export default function VidrieraVanguardia({
       window.removeEventListener("resize", onScroll);
     };
   }, []);
-
-  const lista = useMemo(() => {
-    const n = norm(q.trim());
-    if (!n) return destacados;
-    return destacados.filter((p) => norm(`${p.name} ${p.brand ?? ""} ${p.unit ?? ""}`).includes(n));
-  }, [destacados, q]);
 
   const tiraRubros = useMemo(() => [...rubros, ...rubros], [rubros]);
   const specs = m ? m.specs.map((s) => s.v).join(" · ") : "";
@@ -690,7 +667,6 @@ export default function VidrieraVanguardia({
               </div>
             )}
           </div>
-
 
         </div>
       </section>
@@ -795,21 +771,8 @@ export default function VidrieraVanguardia({
           <h2>Lo que más sale</h2>
           <span>Precio final · catálogo del local</span>
         </div>
-        <div className="filtros">
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Filtrá por nombre, marca o unidad…"
-            aria-label="filtrar productos de la vidriera"
-          />
-          <span className="cuenta">
-            {lista.length} de {destacados.length}
-          </span>
-        </div>
-
         <div className="tablero rev">
-          {lista.map((p) => {
+          {destacados.map((p) => {
             const foto = fotoProducto(p.image);
             return (
               <article key={p.id} className="group card flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-yellow/60 hover:shadow-md">
@@ -889,9 +852,6 @@ export default function VidrieraVanguardia({
           </Link>
         </div>
 
-        {lista.length === 0 && (
-          <p className="vacio">No hay nada con eso. Probá con “cemento”, “pintura” o “tornillo”.</p>
-        )}
       </section>
 
       {/* ------------------------------ CÁLCULOS ---------------------------- */}

@@ -11,7 +11,6 @@ import {
   Minus,
   Package,
   Plus,
-  Search,
   ShoppingCart,
   Home as HomeIcon,
   Store,
@@ -377,30 +376,6 @@ export default function Mostrador({
           <h1 className="mt-1.5 text-[clamp(1.45rem,3.6vw,2.35rem)] font-extrabold leading-[1.1] tracking-[-0.02em]" style={{ color: C.ink }}>
             Hola, ¿qué tenés que arreglar o construir hoy?
           </h1>
-
-          <form action="/productos" method="get" className="mt-4 flex items-stretch gap-2" role="search">
-            {cat && <input type="hidden" name="cat" value={cat} />}
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2" style={{ color: C.soft }} />
-              <input
-                type="search"
-                name="q"
-                defaultValue={q}
-                placeholder="Escribí lo que querés hacer: “pintar un cuarto”, “hacer una vereda”, “colgar una repisa”…"
-                aria-label="Buscar por lo que querés hacer"
-                className="h-12 w-full rounded-xl border bg-white pl-11 pr-3 text-[14px] outline-none transition focus:border-[#4A5240] sm:h-13 sm:text-[15px]"
-                style={{ borderColor: C.line, color: C.ink }}
-              />
-            </div>
-            <button
-              type="submit"
-              className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-[14px] font-bold text-white transition hover:bg-[#3C4335] sm:h-13 sm:px-6"
-              style={{ background: C.olive }}
-            >
-              <Search className="h-4 w-4 sm:hidden" />
-              <span className="hidden sm:inline">Buscar</span>
-            </button>
-          </form>
 
           {/* pills rápidas */}
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
