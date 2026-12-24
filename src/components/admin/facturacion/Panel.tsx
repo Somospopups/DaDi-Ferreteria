@@ -962,8 +962,9 @@ export default function FacturacionPanel({
         </div>
       )}
 
-      {/* solapas de las ventas en proceso: van entre el dock y la barra de pasos */}
-      {tab === "mostrador" && ventas.length > 0 && (
+      {/* solapas de las ventas en proceso: sólo aparecen cuando hay más de una
+          (o sea, cuando tocaste el +). Con una sola venta no se muestra nada. */}
+      {tab === "mostrador" && ventas.length > 1 && (
         <div
           role="tablist"
           aria-label="Ventas en proceso"
