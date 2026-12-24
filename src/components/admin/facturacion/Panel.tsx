@@ -18,8 +18,10 @@ import {
   Calculator,
   Check,
   ChevronDown,
+  Download,
   FileMinus2,
   FileText,
+  MessageCircle,
   Package,
   Plus,
   Printer,
@@ -33,7 +35,7 @@ import Mostrador, { borradorVacio, type BorradorDatos, type CliLite, type Pedido
 import Dialogo, { DialogoTexto } from "./Dialogo";
 import { EstilosMovimiento } from "./movimiento";
 import { useFacturacion } from "./almacen";
-import { imprimir, type Emisor } from "./impresion";
+import { descargarComprobante, imprimir, linkWa, mensajeWa, waNumero, type Emisor } from "./impresion";
 import {
   COND_IVA,
   cuitValido,
@@ -131,15 +133,17 @@ function BotonChico({
 }: {
   children: React.ReactNode;
   onClick: () => void;
-  tone?: "gris" | "tinta" | "rojo";
+  tone?: "gris" | "tinta" | "rojo" | "wa";
   title?: string;
 }) {
   const cls =
     tone === "tinta"
       ? "border-ink bg-ink text-white hover:bg-black"
-      : tone === "rojo"
-        ? "border-red-200 bg-white text-red-600 hover:bg-red-50"
-        : "border-[#e0dbcd] bg-white text-gray-700 hover:border-ink hover:text-ink";
+      : tone === "wa"
+        ? "border-[#1da851] bg-[#25d366] text-white hover:bg-[#1da851]"
+        : tone === "rojo"
+          ? "border-red-200 bg-white text-red-600 hover:bg-red-50"
+          : "border-[#e0dbcd] bg-white text-gray-700 hover:border-ink hover:text-ink";
   return (
     <button
       type="button"
@@ -170,6 +174,69 @@ function Renglones({ doc }: { doc: Doc }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Manda el comprobante por WhatsApp. Si el cliente no tiene teléfono
+ *  cargado, despliega un campo al lado para escribirlo sin salir de la lista. */
+function EnviarWa({ doc, emisor }: { doc: Doc; emisor: Emisor }) {
+  const [pidiendo, setPidiendo] = useState(false);
+  const [tel, setTel] = useState(doc.cliente.phone ?? "");
+  const destino = waNumero(tel);
+
+  const mandar = () => {
+    if (!destino) {
+      setPidiendo(true);
+      return;
+    }
+    window.open(linkWa(destino, mensajeWa(doc, emisor)), "_blank", "noopener,noreferrer");
+  };
+
+  return (
+    <>
+      <BotonChico
+        tone="wa"
+        onClick={mandar}
+        title={destino ? `Mandar el comprobante a ${tel}` : "El cliente no tiene teléfono cargado: escribilo acá"}
+      >
+        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+      </BotonChico>
+      {pidiendo && (
+        <span className="mv-subir flex w-full items-center gap-1.5 rounded-lg border border-[#cfe8d8] bg-[#f3fbf6] p-1.5">
+          <MessageCircle className="ml-1 h-3.5 w-3.5 shrink-0 text-[#128C4B]" />
+          <input
+            autoFocus
+            value={tel}
+            onChange={(e) => setTel(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && destino) mandar();
+              if (e.key === "Escape") setPidiendo(false);
+            }}
+            placeholder="WhatsApp del cliente (ej. 3538 555123)"
+            inputMode="tel"
+            aria-label="WhatsApp del cliente"
+            className="h-7 min-w-0 flex-1 rounded-md border border-[#d8d2c4] bg-white px-2 text-[12px] outline-none focus:border-[#25d366]"
+          />
+          <button
+            type="button"
+            onClick={mandar}
+            className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11.5px] font-extrabold text-white transition ${
+              destino ? "bg-[#25d366] hover:bg-[#1da851] active:scale-95" : "cursor-not-allowed bg-gray-300"
+            }`}
+          >
+            Enviar
+          </button>
+          <button
+            type="button"
+            onClick={() => setPidiendo(false)}
+            className="mr-0.5 rounded-md p-1 text-gray-400 transition hover:bg-white hover:text-ink"
+            aria-label="Cerrar"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </span>
+      )}
+    </>
   );
 }
 
@@ -271,6 +338,7 @@ function FichaDoc({
             <BotonChico tone="tinta" onClick={() => imprimir(doc, emisor, "a4")}>
               <Printer className="h-3.5 w-3.5" /> Imprimir
             </BotonChico>
+            <EnviarWa doc={doc} emisor={emisor} />
             {onFacturar && doc.kind === "remito" && (
               <BotonChico tone="tinta" onClick={() => onFacturar(doc)}>
                 <ReceiptText className="h-3.5 w-3.5" /> Facturar
@@ -283,6 +351,9 @@ function FichaDoc({
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 <BotonChico onClick={() => imprimir(doc, emisor, "ticket")}>
                   <Printer className="h-3.5 w-3.5" /> Ticket 80
+                </BotonChico>
+                <BotonChico onClick={() => descargarComprobante(doc, emisor, "a4")}>
+                  <Download className="h-3.5 w-3.5" /> Descargar
                 </BotonChico>
                 {onRemito && doc.kind === "factura" && !anulado && (
                   <BotonChico onClick={() => onRemito(doc)}>

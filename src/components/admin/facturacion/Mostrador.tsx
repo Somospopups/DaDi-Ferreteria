@@ -36,7 +36,7 @@ import {
 import { BotonCamara, usePistola } from "./LectorCodigos";
 import { EstilosMovimiento } from "./movimiento";
 import { MapaEnvio } from "./Mapa";
-import { htmlA4, htmlTicket, imprimir, type Emisor } from "./impresion";
+import { descargarComprobante, htmlA4, htmlTicket, imprimir, linkWa, mensajeWa, waNumero, type Emisor } from "./impresion";
 import type { FacturacionStore } from "./almacen";
 import {
   DibujoBillete,
@@ -238,26 +238,8 @@ export function borradorVacio(ptoVta = 1): BorradorDatos {
 }
 
 /** baja el comprobante como archivo (se abre con cualquier navegador y se imprime igual) */
-function descargarComprobante(doc: Doc, emisor: Emisor, formato: "ticket" | "a4") {
-  const html = formato === "ticket" ? htmlTicket(doc, emisor) : htmlA4(doc, emisor);
-  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${doc.kind}-${doc.letra}-${doc.numeroFmt}.html`.replace(/[^\w.-]+/g, "-");
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 /** arma el número para WhatsApp: 54 9 + área + número */
-function waNumero(tel: string) {
-  const d = soloDigitos(tel);
-  if (!d) return "";
-  if (d.startsWith("54")) return d;
-  const sinCero = d.replace(/^0+/, "");
-  if (sinCero.length === 10) return `549${sinCero}`;
-  return `54${sinCero}`;
-}
 
 /** Cabecera compacta de cada pantalla: dibujo + título + bajada en una línea */
 function Hero({ dibujo, titulo, bajada }: { dibujo: React.ReactNode; titulo: string; bajada: string }) {
@@ -568,12 +550,8 @@ export default function Mostrador({
   if (ultimo) {
     const html = vistaFinal === "ticket" ? htmlTicket(ultimo, emisor) : htmlA4(ultimo, emisor);
     const tel = waNumero(telEnvio);
-    const saludo = ultimo.cliente.id != null ? ` ${ultimo.cliente.name}` : "";
-    const mensaje = `Hola${saludo}! Te paso el comprobante de tu compra en DaDi Ferretería: ${nombreComprobante(
-      ultimo.kind,
-      ultimo.letra,
-    )} ${ultimo.numeroFmt} por ${plata(ultimo.totalCents)}. Cualquier cosa escribinos. — San Juan 441, Mattaldi`;
-    const wa = `https://wa.me/${tel}?text=${encodeURIComponent(mensaje)}`;
+    const mensaje = mensajeWa(ultimo, emisor);
+    const wa = linkWa(tel, mensaje);
 
     return (
       <div className="card overflow-hidden">

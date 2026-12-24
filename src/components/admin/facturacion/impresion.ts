@@ -289,24 +289,94 @@ export function htmlA4(doc: Doc, e: Emisor): string {
 /* ------------------------------- imprimir -------------------------------- */
 
 export function imprimir(doc: Doc, emisor: Emisor, formato: "ticket" | "a4") {
+  if (typeof window === "undefined") return;
   const html = formato === "ticket" ? htmlTicket(doc, emisor) : htmlA4(doc, emisor);
-  const ventana = window.open("", "_blank", "width=920,height=760");
-  if (!ventana) {
-    // bloqueado por el navegador: se baja como archivo para abrir e imprimir
-    const blob = new Blob([html], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${doc.kind}-${doc.numeroFmt}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-    return;
+
+  // Se imprime desde un iframe oculto en vez de una ventana nueva: el navegador
+  // bloquea las ventanas emergentes (Brave, Safari y los bloqueadores de popups)
+  // y el botón parecía no hacer nada. El iframe no lo bloquea nadie.
+  const previo = document.getElementById("dadi-impresion");
+  if (previo) previo.remove();
+
+  const marco = document.createElement("iframe");
+  marco.id = "dadi-impresion";
+  marco.title = "Comprobante";
+  // fuera de la vista pero con tamaño real, para que el comprobante se arme
+  // con el ancho de verdad (ticket 80 mm / hoja A4)
+  marco.style.cssText =
+    "position:fixed;left:-12000px;top:0;width:820px;height:1200px;border:0;opacity:0;pointer-events:none";
+  marco.onload = () => {
+    window.setTimeout(() => {
+      const v = marco.contentWindow;
+      if (!v) return;
+      try {
+        v.focus();
+        v.print();
+      } catch {
+        /* si el navegador no deja, el comprobante queda igual en pantalla */
+      }
+    }, 150);
+  };
+  marco.srcdoc = html;
+  document.body.appendChild(marco);
+}
+
+/* ------------------- mandar el comprobante al cliente ------------------- */
+
+/** deja sólo los dígitos de un teléfono */
+export function soloDigitos(s: string): string {
+  return String(s ?? "").replace(/\D/g, "");
+}
+
+/**
+ * Número listo para wa.me: si viene sin código de país se le pone 549
+ * (Argentina, celular) y se le saca el 0 y el 15 que se escriben acá.
+ */
+export function waNumero(tel: string): string {
+  let d = soloDigitos(tel);
+  if (!d) return "";
+  if (d.length > 10 && d.startsWith("54")) {
+    // ya viene con código de país: sólo nos aseguramos el 9 de celular
+    if (!d.startsWith("549")) d = `549${d.slice(2)}`;
+    return d;
   }
-  ventana.document.open();
-  ventana.document.write(html);
-  ventana.document.close();
-  ventana.focus();
-  window.setTimeout(() => ventana.print(), 350);
+  if (d.startsWith("0")) d = d.slice(1);
+  if (d.length === 10) {
+    const area = d.slice(0, 3);
+    const resto = d.slice(3).replace(/^15/, "");
+    return `549${area}${resto}`;
+  }
+  return d;
+}
+
+/** El texto que le llega al cliente junto con el comprobante. */
+export function mensajeWa(doc: Doc, e: Emisor): string {
+  const n = doc.cliente.name?.trim() ?? "";
+  const saludo = n && !/consumidor\s*final/i.test(n) ? ` ${n}` : "";
+  return `Hola${saludo}! Te paso el comprobante de tu compra en ${e.razon}: ${nombreComprobante(
+    doc.kind,
+    doc.letra,
+  )} ${doc.numeroFmt} por ${plata(doc.totalCents)}. Cualquier cosa escribinos. — ${e.direccion}`;
+}
+
+/** Link de WhatsApp con el mensaje ya escrito. */
+export function linkWa(tel: string, mensaje: string): string {
+  return `https://wa.me/${tel}?text=${encodeURIComponent(mensaje)}`;
+}
+
+/** Baja el comprobante como archivo HTML (se abre y se imprime igual). */
+export function descargarComprobante(doc: Doc, emisor: Emisor, formato: "ticket" | "a4") {
+  const html = formato === "ticket" ? htmlTicket(doc, emisor) : htmlA4(doc, emisor);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${doc.kind}-${doc.letra}-${doc.numeroFmt}.html`.replace(/[^\w.-]+/g, "-");
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function nombreArchivo(doc: Doc): string {
