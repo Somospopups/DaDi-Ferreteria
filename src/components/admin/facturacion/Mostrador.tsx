@@ -1,24 +1,30 @@
 "use client";
 
 /**
- * Pestaña "Mostrador": cargar un comprobante y emitirlo.
+ * Mostrador (versión simple).
  *
- * Se arma como una mesa de mostrador: a la izquierda entran los productos
- * (pistola, cámara o buscador), a la derecha se elige el cliente, el tipo de
- * comprobante y se emite. Emitir acá NO toca la base ni ARCA: el documento
- * queda en el navegador, con CAE simulado y la leyenda de simulación.
+ * La idea es que se entienda de una: tres pasos, un solo campo y un solo
+ * botón grande al final.
+ *
+ *   1. Cargá los productos   → un campo que sirve para escanear Y para buscar
+ *   2. ¿Para quién es?       → consumidor final por defecto
+ *   3. Emitir                → tipo, letra, total y listo
+ *
+ * Lo que casi no se usa (fecha, punto de venta, medio de pago, observaciones,
+ * precio/descuento/IVA de cada renglón) está plegado en "Más opciones", así
+ * no compite con lo importante.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Printer, Receipt, ScanLine, Trash2, Truck, X } from "lucide-react";
-import LectorCodigos from "./LectorCodigos";
+import { Check, ChevronDown, Pencil, Plus, Printer, ScanLine, Trash2, X } from "lucide-react";
+import { BotonCamara, usePistola } from "./LectorCodigos";
 import { imprimir, type Emisor } from "./impresion";
 import type { FacturacionStore } from "./almacen";
 import {
-  COND_IVA,
-  MEDIOS_PAGO,
-  CONSUMIDOR_FINAL,
   ALICUOTAS,
+  COND_IVA,
+  CONSUMIDOR_FINAL,
+  MEDIOS_PAGO,
   cuitValido,
   fechaCorta,
   hoyISO,
@@ -90,6 +96,18 @@ function clienteDesde(c: CliLite): Cliente {
   };
 }
 
+/** Título de paso: número chico + texto grande. */
+function Paso({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <div className="mb-2.5 flex items-center gap-2">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-[12px] font-black text-yellow">
+        {n}
+      </span>
+      <h3 className="text-[15px] font-extrabold leading-tight text-ink">{children}</h3>
+    </div>
+  );
+}
+
 export default function Mostrador({
   productos,
   clientes,
@@ -109,8 +127,9 @@ export default function Mostrador({
 }) {
   const [items, setItems] = useState<Item[]>([]);
   const [cliente, setCliente] = useState<Cliente>(CONSUMIDOR_FINAL);
+  const [entrada, setEntrada] = useState("");
+  const [eligiendoCliente, setEligiendoCliente] = useState(false);
   const [buscaCliente, setBuscaCliente] = useState("");
-  const [busca, setBusca] = useState("");
   const [kind, setKind] = useState<DocKind>("factura");
   const [letra, setLetra] = useState<Letra>("B");
   const [fecha, setFecha] = useState(hoyISO());
@@ -118,60 +137,60 @@ export default function Mostrador({
   const [medioPago, setMedioPago] = useState(MEDIOS_PAGO[0]);
   const [obs, setObs] = useState("");
   const [formato, setFormato] = useState<"ticket" | "a4">("a4");
+  const [editando, setEditando] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [ultimo, setUltimo] = useState<Doc | null>(null);
   const [origenPedido, setOrigenPedido] = useState<number | null>(null);
 
-  /* ------------------------- traer un pedido web ------------------------- */
+  /* -------- un pedido del sitio entra cargado al mostrador -------- */
   useEffect(() => {
     if (!pedidoInicial) return;
     const cli = clientes.find((c) => c.id === pedidoInicial.userId);
     if (cli) setCliente(clienteDesde(cli));
-    const lineas: Item[] = pedidoInicial.items.map((it) => ({
-      key: nuevoId("it"),
-      productId: it.productId,
-      sku: productos.find((p) => p.id === it.productId)?.sku ?? null,
-      name: it.name,
-      unit: it.unit ?? "unidad",
-      qty: it.qty,
-      precioCents: Math.round(it.price * 100),
-      iva: 21,
-      descPct: 0,
-    }));
-    setItems(lineas);
+    setItems(
+      pedidoInicial.items.map((it) => ({
+        key: nuevoId("it"),
+        productId: it.productId,
+        sku: productos.find((p) => p.id === it.productId)?.sku ?? null,
+        name: it.name,
+        unit: it.unit ?? "unidad",
+        qty: it.qty,
+        precioCents: Math.round(it.price * 100),
+        iva: 21,
+        descPct: 0,
+      })),
+    );
     setOrigenPedido(pedidoInicial.id);
-    setAviso({ tipo: "ok", texto: `Traído el pedido #${pedidoInicial.id} con ${lineas.length} renglón(es).` });
+    setAviso({ tipo: "ok", texto: `Listo: el pedido #${pedidoInicial.id} ya está cargado abajo.` });
     onLimpiarPedido();
   }, [pedidoInicial, clientes, productos, onLimpiarPedido]);
 
   const totales = useMemo(() => totalesDe(items, letra), [items, letra]);
-  const faltan = useMemo(
-    () => revisarAntesDeEmitir(kind, letra, items, cliente),
-    [kind, letra, items, cliente],
-  );
+  const faltan = useMemo(() => revisarAntesDeEmitir(kind, letra, items, cliente), [kind, letra, items, cliente]);
 
-  const resultados = useMemo(() => {
-    const q = norm(busca.trim());
-    if (!q) return [];
+  const sugerencias = useMemo(() => {
+    const q = norm(entrada.trim());
+    if (q.length < 2) return [];
     return productos
       .filter((p) => norm(p.name).includes(q) || norm(p.sku ?? "").includes(q) || norm(p.brand ?? "").includes(q))
-      .slice(0, 8);
-  }, [busca, productos]);
+      .slice(0, 6);
+  }, [entrada, productos]);
 
   const clientesFiltrados = useMemo(() => {
     const q = norm(buscaCliente.trim());
-    if (!q) return [];
+    if (!q) return clientes.slice(0, 6);
     return clientes.filter((c) => norm(c.name).includes(q) || norm(c.cuit ?? "").includes(q)).slice(0, 6);
   }, [buscaCliente, clientes]);
 
-  /* ------------------------------ líneas ------------------------------ */
-  function agregar(p: ProdLite, qty = 1) {
+  /* ------------------------------ productos ------------------------------ */
+  function agregar(p: ProdLite, cant = 1) {
     setAviso(null);
+    setUltimo(null);
     setItems((prev) => {
       const i = prev.findIndex((x) => x.productId === p.id);
       if (i >= 0) {
         const copia = [...prev];
-        copia[i] = { ...copia[i], qty: copia[i].qty + qty };
+        copia[i] = { ...copia[i], qty: copia[i].qty + cant };
         return copia;
       }
       return [
@@ -182,49 +201,54 @@ export default function Mostrador({
           sku: p.sku,
           name: p.name,
           unit: p.unit,
-          qty,
+          qty: cant,
           precioCents: Math.round(p.price * 100),
           iva: 21,
           descPct: 0,
         },
       ];
     });
-    setBusca("");
+    setEntrada("");
   }
 
-  function porCodigo(codigo: string) {
-    const limpio = codigo.trim();
+  /** Lo que llega del lector (pistola o cámara) o de apretar Enter. */
+  function interpretar(texto: string) {
+    const limpio = texto.trim();
+    if (!limpio) return;
     const dig = soloDigitos(limpio);
-    const encontrado =
+
+    const porCodigo =
       productos.find((p) => (p.sku ?? "").trim() === limpio) ??
       productos.find((p) => (p.sku ?? "").trim().toLowerCase() === limpio.toLowerCase()) ??
-      (dig.length >= 6
-        ? productos.find((p) => soloDigitos(p.sku ?? "") === dig) ??
-          productos.find((p) => soloDigitos(p.sku ?? "").replace(/^0+/, "") === dig.replace(/^0+/, ""))
+      (dig.length >= 5
+        ? (productos.find((p) => soloDigitos(p.sku ?? "") === dig) ??
+          productos.find((p) => soloDigitos(p.sku ?? "").replace(/^0+/, "") === dig.replace(/^0+/, "")))
         : undefined);
-
-    if (encontrado) {
-      agregar(encontrado);
-      setAviso({ tipo: "ok", texto: `${encontrado.name} agregado.` });
+    if (porCodigo) {
+      agregar(porCodigo);
       return;
     }
+
+    const porNombre = sugerencias[0];
+    if (porNombre) {
+      agregar(porNombre);
+      return;
+    }
+
     setAviso({
       tipo: "error",
-      texto: `El código ${limpio} no está cargado en ningún producto. Buscalo por nombre o cargale el código al producto.`,
+      texto: `No encontré "${limpio}". Probá con una parte del nombre, o cargale el código al producto en Productos.`,
     });
-    setBusca(limpio);
   }
+
+  usePistola((codigo) => interpretar(codigo));
 
   function cambiar(key: string, patch: Partial<Item>) {
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   }
 
-  function quitar(key: string) {
-    setItems((prev) => prev.filter((i) => i.key !== key));
-  }
-
-  /* ------------------------------ emitir ------------------------------ */
-  function emitirEImprimir(imprimirDespues: boolean) {
+  /* ------------------------------- emitir ------------------------------- */
+  function emitir(imprimirDespues: boolean) {
     if (faltan.length > 0) {
       setAviso({ tipo: "error", texto: faltan.join(" · ") });
       return;
@@ -240,79 +264,219 @@ export default function Mostrador({
       observaciones: obs,
       origen: origenPedido ? { tipo: "pedido", ref: origenPedido, label: `Pedido #${origenPedido}` } : null,
     });
-    if (!doc) return;
     setUltimo(doc);
     setItems([]);
     setObs("");
     setOrigenPedido(null);
-    setAviso({
-      tipo: "ok",
-      texto: `${nombreComprobante(doc.kind, doc.letra)} ${doc.numeroFmt} emitida (simulada) por ${plata(doc.totalCents)}.`,
-    });
+    setAviso(null);
     if (imprimirDespues) imprimir(doc, emisor, formato);
   }
 
-  const puedeEmitir = items.length > 0 && faltan.length === 0;
+  const puede = items.length > 0 && faltan.length === 0;
+  const esFactura = kind === "factura";
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
-      {/* ------------------------------- carga ------------------------------- */}
+    <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+      {/* ============================ PASO 1 ============================ */}
       <div className="space-y-3">
-        <div className="card p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-[15px] font-extrabold text-ink">
-              <ScanLine className="h-4 w-4" /> Cargar productos
-            </h3>
-            {origenPedido && (
-              <span className="rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold text-brand-dark">
-                pedido #{origenPedido} cargado
-              </span>
-            )}
-          </div>
+        <div className="card p-4">
+          <Paso n={1}>Cargá los productos</Paso>
 
-          <div className="mt-2.5">
-            <LectorCodigos onCodigo={porCodigo} />
-          </div>
-
-          <div className="relative mt-2.5">
+          <div className="relative">
+            <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
             <input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="O buscá por nombre, marca o código…"
-              className="input"
-              aria-label="Buscar producto"
+              value={entrada}
+              onChange={(e) => setEntrada(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  interpretar(entrada);
+                }
+              }}
+              placeholder="Escaneá el código o escribí el nombre"
+              className="input h-12 pl-11 text-[15px]"
+              aria-label="Escaneá el código o escribí el nombre del producto"
+              autoComplete="off"
             />
-            {resultados.length > 0 && (
-              <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-[#eae5da] bg-white shadow-lg">
-                {resultados.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => agregar(p)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition hover:bg-[#fffbe8]"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-semibold text-ink">{p.name}</span>
-                      <span className="block truncate font-mono text-[10.5px] text-gray-500">
-                        {p.sku ? `${p.sku} · ` : ""}
-                        {p.brand ?? "sin marca"} · stock {p.stock}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[13px] font-bold text-ink">${p.price.toLocaleString("es-AR")}</span>
-                  </button>
-                ))}
-              </div>
+            {entrada && (
+              <button
+                type="button"
+                onClick={() => setEntrada("")}
+                className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-[#f1ede2]"
+                aria-label="Limpiar"
+              >
+                <X className="h-4 w-4" />
+              </button>
             )}
           </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <BotonCamara onCodigo={interpretar} />
+            <p className="text-[11.5px] leading-tight text-gray-500">
+              Con la pistola no hace falta tocar nada: apuntá y dispará.
+            </p>
+          </div>
+
+          {sugerencias.length > 0 && (
+            <div className="mt-2 overflow-hidden rounded-xl border border-[#eae5da] bg-white shadow-sm">
+              {sugerencias.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => agregar(p)}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition hover:bg-[#fffbe8]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] font-semibold text-ink">{p.name}</span>
+                    <span className="block truncate font-mono text-[10.5px] text-gray-500">
+                      {p.sku ? `${p.sku} · ` : ""}
+                      {p.brand ?? "sin marca"}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[13px] font-bold text-ink">${p.price.toLocaleString("es-AR")}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="card overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-[#eae5da] px-3 py-2">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">
-              {items.length} renglón{items.length === 1 ? "" : "es"} · {totales.unidades} unidad
-              {totales.unidades === 1 ? "" : "es"}
-            </span>
-            {items.length > 0 && (
+        {aviso && (
+          <div
+            role="status"
+            className={`rounded-xl border px-3 py-2 text-[12px] font-semibold ${
+              aviso.tipo === "ok" ? "border-brand/30 bg-brand-soft text-brand-dark" : "border-red-200 bg-red-50 text-red-700"
+            }`}
+          >
+            {aviso.texto}
+          </div>
+        )}
+
+        {/* lista de lo cargado */}
+        {items.length === 0 ? (
+          <div className="card px-4 py-10 text-center">
+            <Plus className="mx-auto h-7 w-7 text-gray-300" />
+            <p className="mt-2 text-[13px] font-semibold text-gray-500">
+              Todavía no cargaste nada. Escaneá el primer producto y aparece acá.
+            </p>
+          </div>
+        ) : (
+          <div className="card overflow-hidden">
+            <ul>
+              {items.map((it) => {
+                const abierto = editando === it.key;
+                return (
+                  <li key={it.key} className="border-b border-[#f0ece1] last:border-0">
+                    <div className="flex items-center gap-2 px-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13.5px] font-semibold text-ink">{it.name}</p>
+                        <p className="truncate text-[11px] text-gray-500">
+                          {plata(it.precioCents)} c/u
+                          {it.descPct > 0 ? ` · ${it.descPct}% off` : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center rounded-lg border border-[#e0dbcd]">
+                        <button
+                          type="button"
+                          className="h-8 w-7 text-[16px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
+                          onClick={() => cambiar(it.key, { qty: Math.max(0, it.qty - 1) })}
+                          aria-label="restar"
+                        >
+                          −
+                        </button>
+                        <input
+                          value={it.qty}
+                          onChange={(e) => cambiar(it.key, { qty: Math.max(0, Number(soloDigitos(e.target.value)) || 0) })}
+                          className="w-9 border-0 bg-transparent text-center font-mono text-[13px] outline-none"
+                          inputMode="numeric"
+                          aria-label={`cantidad de ${it.name}`}
+                        />
+                        <button
+                          type="button"
+                          className="h-8 w-7 text-[16px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
+                          onClick={() => cambiar(it.key, { qty: it.qty + 1 })}
+                          aria-label="sumar"
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      <span className="w-[86px] shrink-0 text-right font-mono text-[13.5px] font-extrabold text-ink">
+                        {plata(lineaCents(it))}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditando(abierto ? null : it.key)}
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-[#f1ede2] ${
+                          abierto ? "bg-[#f1ede2] text-ink" : "text-gray-400"
+                        }`}
+                        aria-label={`editar ${it.name}`}
+                        title="Cambiar precio, descuento o IVA"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((i) => i.key !== it.key))}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
+                        aria-label={`quitar ${it.name}`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {abierto && (
+                      <div className="grid gap-2 bg-[#fffdf7] px-3 pb-3 pt-1 sm:grid-cols-3">
+                        <label className="block">
+                          <span className="label">Precio unitario</span>
+                          <input
+                            key={`p-${it.key}-${it.precioCents}`}
+                            defaultValue={(it.precioCents / 100).toFixed(2).replace(".", ",")}
+                            onBlur={(e) => cambiar(it.key, { precioCents: precioACents(e.target.value) })}
+                            className="input font-mono text-[13px]"
+                            inputMode="decimal"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="label">Descuento %</span>
+                          <input
+                            key={`d-${it.key}-${it.descPct}`}
+                            defaultValue={it.descPct || ""}
+                            onBlur={(e) =>
+                              cambiar(it.key, { descPct: Math.min(100, Math.max(0, Number(soloDigitos(e.target.value)) || 0)) })
+                            }
+                            placeholder="0"
+                            className="input font-mono text-[13px]"
+                            inputMode="numeric"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="label">IVA</span>
+                          <select
+                            value={it.iva}
+                            onChange={(e) => cambiar(it.key, { iva: Number(e.target.value) as Alicuota })}
+                            className="input text-[13px]"
+                          >
+                            {ALICUOTAS.map((a) => (
+                              <option key={a} value={a}>
+                                {a}%
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="flex items-center justify-between gap-2 border-t border-[#eae5da] bg-[#faf8f2] px-3 py-2">
+              <span className="text-[11.5px] font-semibold text-gray-600">
+                {items.length} producto{items.length === 1 ? "" : "s"} · {totales.unidades} unidad
+                {totales.unidades === 1 ? "" : "es"}
+              </span>
               <button
                 type="button"
                 onClick={() => setItems([])}
@@ -320,149 +484,117 @@ export default function Mostrador({
               >
                 <Trash2 className="h-3.5 w-3.5" /> vaciar
               </button>
-            )}
+            </div>
           </div>
+        )}
 
-          {items.length === 0 ? (
-            <div className="px-4 py-10 text-center">
-              <Receipt className="mx-auto h-8 w-8 text-gray-300" />
-              <p className="mt-2 text-[13px] font-semibold text-gray-500">
-                Todavía no hay productos. Escaneá un código o buscá por nombre.
+        {origenPedido && (
+          <p className="text-[11.5px] font-semibold text-brand-dark">
+            Este comprobante viene del pedido #{origenPedido} de la tienda.
+          </p>
+        )}
+      </div>
+
+      {/* ====================== PASO 2 y 3 (columna) ====================== */}
+      <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
+        <div className="card p-4">
+          <Paso n={2}>¿Para quién es?</Paso>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#eae5da] bg-[#fffdf7] px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-[13.5px] font-bold text-ink">{cliente.name}</p>
+              <p className="truncate font-mono text-[11px] text-gray-600">
+                {cliente.doc ? `${cliente.doc} · ` : ""}
+                {COND_IVA[cliente.condIva] ?? ""}
               </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] border-collapse text-[12.5px]">
-                <thead>
-                  <tr className="bg-[#faf8f2] text-[10px] uppercase tracking-[0.08em] text-gray-500">
-                    <th className="px-2.5 py-2 text-left">Producto</th>
-                    <th className="w-[70px] px-1 py-2 text-center">Cant.</th>
-                    <th className="w-[100px] px-1 py-2 text-right">Precio</th>
-                    <th className="w-[62px] px-1 py-2 text-center">Desc.</th>
-                    <th className="w-[74px] px-1 py-2 text-center">IVA</th>
-                    <th className="w-[100px] px-2 py-2 text-right">Importe</th>
-                    <th className="w-[34px]" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((it) => (
-                    <tr key={it.key} className="border-t border-[#f0ece1]">
-                      <td className="px-2.5 py-1.5">
-                        <span className="block font-semibold text-ink">{it.name}</span>
-                        <span className="block font-mono text-[10px] text-gray-500">
-                          {it.sku ? `${it.sku} · ` : ""}
-                          {it.unit}
-                        </span>
-                      </td>
-                      <td className="px-1 py-1.5 text-center">
-                        <div className="inline-flex items-center rounded-lg border border-[#e0dbcd]">
-                          <button
-                            type="button"
-                            className="h-7 w-6 text-[15px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
-                            onClick={() => cambiar(it.key, { qty: Math.max(0, it.qty - 1) })}
-                            aria-label="restar"
-                          >
-                            −
-                          </button>
-                          <input
-                            value={it.qty}
-                            onChange={(e) => cambiar(it.key, { qty: Math.max(0, Number(soloDigitos(e.target.value)) || 0) })}
-                            className="w-9 border-0 bg-transparent text-center font-mono text-[12.5px] outline-none"
-                            inputMode="numeric"
-                            aria-label={`cantidad de ${it.name}`}
-                          />
-                          <button
-                            type="button"
-                            className="h-7 w-6 text-[15px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
-                            onClick={() => cambiar(it.key, { qty: it.qty + 1 })}
-                            aria-label="sumar"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </td>
-                      <td className="px-1 py-1.5 text-right">
-                        <input
-                          defaultValue={(it.precioCents / 100).toFixed(2).replace(".", ",")}
-                          key={`p-${it.key}-${it.precioCents}`}
-                          onBlur={(e) => cambiar(it.key, { precioCents: precioACents(e.target.value) })}
-                          className="w-[88px] rounded-md border border-transparent bg-transparent px-1 py-0.5 text-right font-mono text-[12.5px] hover:border-[#e0dbcd] focus:border-yellow focus:outline-none"
-                          inputMode="decimal"
-                          aria-label={`precio de ${it.name}`}
-                        />
-                      </td>
-                      <td className="px-1 py-1.5 text-center">
-                        <input
-                          defaultValue={it.descPct || ""}
-                          key={`d-${it.key}-${it.descPct}`}
-                          onBlur={(e) => cambiar(it.key, { descPct: Math.min(100, Math.max(0, Number(soloDigitos(e.target.value)) || 0)) })}
-                          className="w-9 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-center font-mono text-[12px] hover:border-[#e0dbcd] focus:border-yellow focus:outline-none"
-                          placeholder="0"
-                          inputMode="numeric"
-                          aria-label={`descuento de ${it.name}`}
-                        />
-                      </td>
-                      <td className="px-1 py-1.5 text-center">
-                        <select
-                          value={it.iva}
-                          onChange={(e) => cambiar(it.key, { iva: Number(e.target.value) as Alicuota })}
-                          className="rounded-md border border-[#e0dbcd] bg-white px-1 py-0.5 font-mono text-[11.5px]"
-                          aria-label={`IVA de ${it.name}`}
-                        >
-                          {ALICUOTAS.map((a) => (
-                            <option key={a} value={a}>
-                              {a}%
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono text-[13px] font-bold text-ink">
-                        {plata(lineaCents(it))}
-                      </td>
-                      <td className="pr-1 text-center">
-                        <button
-                          type="button"
-                          onClick={() => quitar(it.key)}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
-                          aria-label={`quitar ${it.name}`}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <button
+              type="button"
+              onClick={() => {
+                setEligiendoCliente((v) => !v);
+                setBuscaCliente("");
+              }}
+              className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline"
+            >
+              {eligiendoCliente ? "listo" : "cambiar"}
+            </button>
+          </div>
+
+          {eligiendoCliente && (
+            <div className="mt-2">
+              <input
+                value={buscaCliente}
+                onChange={(e) => setBuscaCliente(e.target.value)}
+                placeholder="Nombre o CUIT"
+                className="input text-[13px]"
+                aria-label="Buscar cliente"
+              />
+              <div className="mt-1 max-h-52 overflow-y-auto rounded-xl border border-[#eae5da] bg-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCliente(CONSUMIDOR_FINAL);
+                    setEligiendoCliente(false);
+                  }}
+                  className="flex w-full flex-col items-start border-b border-[#f0ece1] px-3 py-1.5 text-left hover:bg-[#fffbe8]"
+                >
+                  <span className="text-[12.5px] font-semibold text-ink">Consumidor final</span>
+                  <span className="text-[10.5px] text-gray-500">sin datos</span>
+                </button>
+                {clientesFiltrados.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setCliente(clienteDesde(c));
+                      setEligiendoCliente(false);
+                    }}
+                    className="flex w-full flex-col items-start px-3 py-1.5 text-left hover:bg-[#fffbe8]"
+                  >
+                    <span className="truncate text-[12.5px] font-semibold text-ink">{c.name}</span>
+                    <span className="truncate font-mono text-[10.5px] text-gray-500">
+                      {c.cuit ?? "sin CUIT"} · {COND_IVA[c.ivaCond ?? 5] ?? ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* la factura A es la única que pide datos: se muestran sólo ahí */}
+          {esFactura && letra === "A" && (
+            <div className="mt-2 grid gap-2">
+              <input
+                value={cliente.name === CONSUMIDOR_FINAL.name ? "" : cliente.name}
+                onChange={(e) => setCliente({ ...cliente, name: e.target.value })}
+                placeholder="Razón social"
+                className="input text-[13px]"
+                aria-label="Razón social"
+              />
+              <input
+                value={cliente.doc}
+                onChange={(e) => setCliente({ ...cliente, doc: e.target.value.replace(/\D/g, "").slice(0, 11), docTipo: 80 })}
+                placeholder="CUIT"
+                className={`input font-mono text-[13px] ${cliente.doc && !cuitValido(cliente.doc) ? "border-red-400" : ""}`}
+                inputMode="numeric"
+                aria-label="CUIT"
+              />
+              {cliente.doc && !cuitValido(cliente.doc) && (
+                <p className="text-[11px] font-semibold text-red-600">Ese CUIT no cierra: revisá el último número.</p>
+              )}
             </div>
           )}
         </div>
 
-        <div className="card p-3">
-          <label className="label" htmlFor="obs">
-            Observaciones del comprobante
-          </label>
-          <textarea
-            id="obs"
-            value={obs}
-            onChange={(e) => setObs(e.target.value)}
-            rows={2}
-            className="input resize-none"
-            placeholder="Ej.: retira el cliente por el local, se entrega en obra el lunes…"
-          />
-        </div>
-      </div>
+        <div className="card p-4">
+          <Paso n={3}>Emitir</Paso>
 
-      {/* ------------------------------ emisión ------------------------------ */}
-      <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        <div className="card p-3">
-          <h3 className="text-[15px] font-extrabold text-ink">Comprobante</h3>
-
-          <div className="mt-2 grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => setKind("factura")}
-              className={`rounded-lg border px-2 py-2 text-[12px] font-bold transition ${
-                kind === "factura" ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
+              className={`rounded-xl border py-2 text-[13px] font-bold transition ${
+                esFactura ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
               }`}
             >
               Factura
@@ -470,300 +602,148 @@ export default function Mostrador({
             <button
               type="button"
               onClick={() => setKind("remito")}
-              className={`rounded-lg border px-2 py-2 text-[12px] font-bold transition ${
-                kind === "remito" ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
+              className={`rounded-xl border py-2 text-[13px] font-bold transition ${
+                !esFactura ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
               }`}
             >
               Remito
             </button>
-            <button
-              type="button"
-              onClick={() => onIrA("notas")}
-              className="rounded-lg border border-[#e0dbcd] bg-white px-2 py-2 text-[12px] font-bold text-gray-600 transition hover:border-ink"
-              title="Las notas de crédito se hacen desde una factura"
-            >
-              Nota de créd.
-            </button>
           </div>
 
-          {kind === "factura" && (
-            <div className="mt-2">
-              <label className="label">Letra</label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(["A", "B", "C"] as Letra[]).map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() => setLetra(l)}
-                    className={`rounded-lg border py-1.5 text-[13px] font-black transition ${
-                      letra === l ? "border-yellow bg-yellow text-ink" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
-                    }`}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-[11px] leading-snug text-gray-500">
-                {letra === "A" && "Discrimina IVA. Necesita CUIT del cliente responsable inscripto."}
-                {letra === "B" && "A consumidor final o monotributo. El IVA no se discrimina."}
-                {letra === "C" && "Para monotributistas. Sin IVA discriminado."}
-              </p>
-            </div>
-          )}
-
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <div>
-              <label className="label" htmlFor="fecha">
-                Fecha
-              </label>
-              <input
-                id="fecha"
-                type="date"
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                className="input font-mono text-[12.5px]"
-              />
-            </div>
-            <div>
-              <label className="label" htmlFor="pto">
-                Punto de venta
-              </label>
-              <input
-                id="pto"
-                value={ptoVta}
-                onChange={(e) => setPtoVta(Math.max(1, Number(soloDigitos(e.target.value)) || 1))}
-                className="input font-mono text-[12.5px]"
-                inputMode="numeric"
-              />
-            </div>
-          </div>
-
-          {kind === "factura" && (
-            <div className="mt-2">
-              <label className="label" htmlFor="pago">
-                Medio de pago
-              </label>
-              <select id="pago" value={medioPago} onChange={(e) => setMedioPago(e.target.value)} className="input text-[13px]">
-                {MEDIOS_PAGO.map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        {/* cliente */}
-        <div className="card p-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[15px] font-extrabold text-ink">Cliente</h3>
-            <button
-              type="button"
-              onClick={() => {
-                setCliente(CONSUMIDOR_FINAL);
-                setBuscaCliente("");
-              }}
-              className="text-[11.5px] font-semibold text-brand-dark hover:underline"
-            >
-              consumidor final
-            </button>
-          </div>
-
-          <div className="mt-2 rounded-lg border border-[#eae5da] bg-[#fffdf7] px-2.5 py-2">
-            <p className="text-[13px] font-bold text-ink">{cliente.name}</p>
-            <p className="font-mono text-[11px] text-gray-600">
-              {cliente.doc ? `${cliente.doc} · ` : ""}
-              {COND_IVA[cliente.condIva] ?? ""}
-            </p>
-          </div>
-
-          <input
-            value={buscaCliente}
-            onChange={(e) => setBuscaCliente(e.target.value)}
-            placeholder="Buscar cliente por nombre o CUIT…"
-            className="input mt-2"
-            aria-label="Buscar cliente"
-          />
-          {clientesFiltrados.length > 0 && (
-            <div className="mt-1 overflow-hidden rounded-xl border border-[#eae5da] bg-white shadow-sm">
-              {clientesFiltrados.map((c) => (
+          {esFactura && (
+            <div className="mt-2 flex items-center gap-1.5">
+              <span className="text-[11.5px] font-semibold text-gray-500">Letra</span>
+              {(["A", "B", "C"] as Letra[]).map((l) => (
                 <button
-                  key={c.id}
+                  key={l}
                   type="button"
-                  onClick={() => {
-                    setCliente(clienteDesde(c));
-                    setBuscaCliente("");
-                  }}
-                  className="flex w-full flex-col items-start px-3 py-1.5 text-left transition hover:bg-[#fffbe8]"
-                >
-                  <span className="text-[12.5px] font-semibold text-ink">{c.name}</span>
-                  <span className="font-mono text-[10.5px] text-gray-500">
-                    {c.cuit ?? "sin CUIT"} · {COND_IVA[c.ivaCond ?? 5] ?? ""}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {letra === "A" && (
-            <div className="mt-2 grid gap-2">
-              <input
-                value={cliente.name}
-                onChange={(e) => setCliente({ ...cliente, name: e.target.value })}
-                placeholder="Razón social"
-                className="input text-[13px]"
-                aria-label="Razón social"
-              />
-              <div className="flex gap-2">
-                <input
-                  value={cliente.doc}
-                  onChange={(e) => setCliente({ ...cliente, doc: e.target.value.replace(/\D/g, "").slice(0, 11), docTipo: 80 })}
-                  placeholder="CUIT del cliente"
-                  className={`input font-mono text-[12.5px] ${
-                    cliente.doc && !cuitValido(cliente.doc) ? "border-red-400" : ""
+                  onClick={() => setLetra(l)}
+                  className={`h-8 w-8 rounded-lg border text-[13px] font-black transition ${
+                    letra === l ? "border-ink bg-yellow text-ink" : "border-[#e0dbcd] bg-white text-gray-500 hover:border-ink"
                   }`}
-                  inputMode="numeric"
-                  aria-label="CUIT"
-                />
-                <input
-                  value={cliente.address ?? ""}
-                  onChange={(e) => setCliente({ ...cliente, address: e.target.value })}
-                  placeholder="Domicilio"
-                  className="input text-[12.5px]"
-                  aria-label="Domicilio"
-                />
-              </div>
-              {cliente.doc && !cuitValido(cliente.doc) && (
-                <p className="text-[11px] font-semibold text-red-600">El CUIT no cierra: revisá el dígito verificador.</p>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* totales */}
-        <div className="card overflow-hidden">
-          <div className="space-y-1 px-3 py-2.5 text-[13px]">
-            {kind !== "remito" && letra === "A" ? (
-              <>
-                {totales.porAlicuota.map((a) => (
-                  <div key={a.iva} className="flex justify-between text-gray-600">
-                    <span>
-                      Neto {a.iva}% · IVA {a.iva}%
-                    </span>
-                    <span className="font-mono">
-                      {plata(a.netoCents)} · {plata(a.ivaCents)}
-                    </span>
-                  </div>
-                ))}
-              </>
-            ) : (
-              <div className="flex justify-between text-gray-600">
-                <span>IVA contenido</span>
-                <span className="font-mono">{plata(totales.ivaCents)}</span>
-              </div>
-            )}
-          </div>
-          <div className="flex items-center justify-between border-t border-[#eae5da] bg-[#fffbe8] px-3 py-3">
-            <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-gray-600">Total</span>
-            <span className="font-mono text-[22px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</span>
-          </div>
-        </div>
-
-        {faltan.length > 0 && items.length > 0 && (
-          <ul className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-700">
-            {faltan.map((f) => (
-              <li key={f}>· {f}</li>
-            ))}
-          </ul>
-        )}
-
-        <div className="card p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">Imprimir en</span>
-            <div className="inline-flex overflow-hidden rounded-lg border border-[#e0dbcd]">
-              {(["ticket", "a4"] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFormato(f)}
-                  className={`px-2.5 py-1 text-[11.5px] font-bold ${formato === f ? "bg-ink text-white" : "bg-white text-gray-600"}`}
+                  title={l === "A" ? "Responsable inscripto, discrimina IVA" : l === "B" ? "Consumidor final" : "Monotributo"}
                 >
-                  {f === "ticket" ? "Ticket 80" : "A4"}
+                  {l}
                 </button>
               ))}
+              <span className="ml-1 text-[11px] leading-tight text-gray-500">
+                {letra === "A" ? "discrimina IVA" : letra === "B" ? "consumidor final" : "monotributo"}
+              </span>
             </div>
+          )}
+
+          <div className="mt-3 flex items-end justify-between border-t border-[#eae5da] pt-3">
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">Total</span>
+            <span className="font-mono text-[26px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</span>
           </div>
 
-          <button
-            type="button"
-            disabled={!puedeEmitir}
-            onClick={() => emitirEImprimir(true)}
-            className="btn-primary h-11 w-full bg-brand text-white hover:bg-brand-dark"
-          >
+          <button type="button" disabled={!puede} onClick={() => emitir(true)} className="btn-primary mt-3 h-12 w-full bg-brand text-[15px] text-white hover:bg-brand-dark">
             <Printer className="h-4 w-4" />
-            Emitir e imprimir
-          </button>
-          <button
-            type="button"
-            disabled={!puedeEmitir}
-            onClick={() => emitirEImprimir(false)}
-            className="btn-outline mt-2 h-10 w-full"
-          >
-            <Check className="h-4 w-4" />
-            {kind === "remito" ? "Emitir remito" : "Emitir sin imprimir"}
+            {esFactura ? "Emitir e imprimir" : "Hacer remito e imprimir"}
           </button>
 
-          {kind === "factura" && items.length > 0 && (
+          <div className="mt-1.5 flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => {
-                setKind("remito");
-                setAviso({ tipo: "ok", texto: "Pasado a remito: mismo contenido, sin CAE." });
-              }}
-              className="mt-2 inline-flex w-full items-center justify-center gap-1.5 text-[11.5px] font-semibold text-gray-500 hover:text-ink"
+              disabled={!puede}
+              onClick={() => emitir(false)}
+              className="text-[11.5px] font-semibold text-gray-500 underline-offset-2 hover:text-ink hover:underline disabled:opacity-40"
             >
-              <Truck className="h-3.5 w-3.5" /> pasar estas líneas a remito
+              sin imprimir
             </button>
+            <button
+              type="button"
+              onClick={() => setFormato(formato === "a4" ? "ticket" : "a4")}
+              className="text-[11.5px] font-semibold text-gray-500 hover:text-ink"
+              title="Cambiar el tamaño de hoja"
+            >
+              {formato === "a4" ? "hoja A4" : "ticket 80"} · cambiar
+            </button>
+          </div>
+
+          {!puede && items.length > 0 && faltan.length > 0 && (
+            <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-700">
+              Falta: {faltan.join(" · ")}
+            </p>
           )}
+
+          <details className="mt-3 border-t border-[#eae5da] pt-2">
+            <summary className="flex cursor-pointer items-center gap-1 text-[11.5px] font-semibold text-gray-500 hover:text-ink">
+              <ChevronDown className="h-3.5 w-3.5" /> Más opciones
+            </summary>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="label">Fecha</span>
+                <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="input font-mono text-[12.5px]" />
+              </label>
+              <label className="block">
+                <span className="label">Punto de venta</span>
+                <input
+                  value={ptoVta}
+                  onChange={(e) => setPtoVta(Math.max(1, Number(soloDigitos(e.target.value)) || 1))}
+                  className="input font-mono text-[12.5px]"
+                  inputMode="numeric"
+                />
+              </label>
+              {esFactura && (
+                <label className="col-span-2 block">
+                  <span className="label">Medio de pago</span>
+                  <select value={medioPago} onChange={(e) => setMedioPago(e.target.value)} className="input text-[12.5px]">
+                    {MEDIOS_PAGO.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="col-span-2 block">
+                <span className="label">Observaciones</span>
+                <textarea
+                  value={obs}
+                  onChange={(e) => setObs(e.target.value)}
+                  rows={2}
+                  className="input resize-none text-[12.5px]"
+                  placeholder="Opcional"
+                />
+              </label>
+            </div>
+          </details>
         </div>
 
-        {aviso && (
-          <div
-            className={`rounded-xl border px-3 py-2 text-[12px] font-semibold ${
-              aviso.tipo === "ok"
-                ? "border-brand/30 bg-brand-soft text-brand-dark"
-                : "border-red-200 bg-red-50 text-red-700"
-            }`}
-            role="status"
-          >
-            {aviso.texto}
-          </div>
-        )}
-
+        {/* resultado: qué se emitió y qué se puede hacer ahora */}
         {ultimo && (
-          <div className="card p-3">
-            <p className="text-[12px] font-bold text-ink">
+          <div className="card border-brand/40 bg-brand-soft p-4">
+            <p className="flex items-center gap-1.5 text-[12px] font-bold text-brand-dark">
+              <Check className="h-4 w-4" /> Listo, quedó emitido
+            </p>
+            <p className="mt-1 text-[14px] font-extrabold text-ink">
               {nombreComprobante(ultimo.kind, ultimo.letra)} {ultimo.numeroFmt}
             </p>
-            <p className="font-mono text-[11px] text-gray-500">
+            <p className="font-mono text-[11.5px] text-gray-600">
               {fechaCorta(ultimo.fecha)} · {plata(ultimo.totalCents)}
-              {ultimo.cae ? ` · CAE ${ultimo.cae}` : ""}
+              {ultimo.cae ? ` · control ${ultimo.cae}` : ""}
             </p>
-            <div className="mt-2 flex gap-2">
-              <button type="button" className="btn-outline h-9 flex-1" onClick={() => imprimir(ultimo, emisor, "ticket")}>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button type="button" className="btn-outline h-9" onClick={() => imprimir(ultimo, emisor, "ticket")}>
                 Ticket
               </button>
-              <button type="button" className="btn-outline h-9 flex-1" onClick={() => imprimir(ultimo, emisor, "a4")}>
+              <button type="button" className="btn-outline h-9" onClick={() => imprimir(ultimo, emisor, "a4")}>
                 A4
               </button>
               <button
                 type="button"
-                className="btn-outline h-9 flex-1"
+                className="btn-outline h-9"
                 onClick={() => onIrA(ultimo.kind === "remito" ? "remitos" : "comprobantes")}
               >
-                Ver lista
+                Ver en la lista
               </button>
             </div>
           </div>
+        )}
+
+        {cliente.name !== CONSUMIDOR_FINAL.name && esFactura && letra !== "A" && (
+          <p className="px-1 text-[11px] leading-snug text-gray-500">
+            Con datos del cliente cargados conviene factura A; la B se usa para consumidor final.
+          </p>
         )}
       </div>
     </div>

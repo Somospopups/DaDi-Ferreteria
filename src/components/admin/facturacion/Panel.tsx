@@ -46,6 +46,18 @@ type TabId = "mostrador" | "pedidos" | "remitos" | "comprobantes" | "notas" | "r
 
 const ESTADOS_PEDIDO = ["todos", "pendiente", "enviado", "entregado"] as const;
 
+/** Título de paso, igual que en el mostrador. */
+function Paso({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <div className="mb-2.5 flex items-center gap-2">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-[12px] font-black text-yellow">
+        {n}
+      </span>
+      <h3 className="text-[15px] font-extrabold leading-tight text-ink">{children}</h3>
+    </div>
+  );
+}
+
 function Chip({ children, tone = "gris" }: { children: React.ReactNode; tone?: "gris" | "verde" | "rojo" | "amarillo" }) {
   const cls =
     tone === "verde"
@@ -192,33 +204,40 @@ function FichaDoc({
             {doc.observaciones && <p className="sm:col-span-2">Obs.: {doc.observaciones}</p>}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            <BotonChico onClick={() => imprimir(doc, emisor, "ticket")}>
-              <Printer className="h-3.5 w-3.5" /> Ticket
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <BotonChico tone="tinta" onClick={() => imprimir(doc, emisor, "a4")}>
+              <Printer className="h-3.5 w-3.5" /> Imprimir
             </BotonChico>
-            <BotonChico onClick={() => imprimir(doc, emisor, "a4")}>
-              <FileText className="h-3.5 w-3.5" /> A4
-            </BotonChico>
-            {onRemito && doc.kind === "factura" && !anulado && (
-              <BotonChico tone="tinta" onClick={() => onRemito(doc)}>
-                <Truck className="h-3.5 w-3.5" /> Hacer remito
-              </BotonChico>
-            )}
             {onFacturar && doc.kind === "remito" && (
               <BotonChico tone="tinta" onClick={() => onFacturar(doc)}>
                 <ReceiptText className="h-3.5 w-3.5" /> Facturar
               </BotonChico>
             )}
-            {onAnular && doc.kind === "factura" && !anulado && (
-              <BotonChico tone="rojo" onClick={() => onAnular(doc)}>
-                <Ban className="h-3.5 w-3.5" /> Anular con NC
-              </BotonChico>
-            )}
-            {onBorrar && (
-              <BotonChico tone="rojo" onClick={() => onBorrar(doc)} title="Borra el documento de la simulación">
-                <Trash2 className="h-3.5 w-3.5" /> Borrar
-              </BotonChico>
-            )}
+            <details className="inline-block">
+              <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg border border-[#e0dbcd] bg-white px-2 text-[11.5px] font-bold text-gray-600 hover:border-ink hover:text-ink">
+                Más
+              </summary>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <BotonChico onClick={() => imprimir(doc, emisor, "ticket")}>
+                  <Printer className="h-3.5 w-3.5" /> Ticket 80
+                </BotonChico>
+                {onRemito && doc.kind === "factura" && !anulado && (
+                  <BotonChico onClick={() => onRemito(doc)}>
+                    <Truck className="h-3.5 w-3.5" /> Hacer remito
+                  </BotonChico>
+                )}
+                {onAnular && doc.kind === "factura" && !anulado && (
+                  <BotonChico tone="rojo" onClick={() => onAnular(doc)}>
+                    <Ban className="h-3.5 w-3.5" /> Anular con nota de crédito
+                  </BotonChico>
+                )}
+                {onBorrar && (
+                  <BotonChico tone="rojo" onClick={() => onBorrar(doc)} title="Saca el documento de la simulación">
+                    <Trash2 className="h-3.5 w-3.5" /> Borrar
+                  </BotonChico>
+                )}
+              </div>
+            </details>
           </div>
         </div>
       )}
@@ -330,137 +349,126 @@ function NotasPanel({
 }) {
   const [docId, setDocId] = useState("");
   const [motivo, setMotivo] = useState("Devolución de mercadería");
-  const [tipo, setTipo] = useState<"total" | "parcial">("total");
   const [importe, setImporte] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
 
   const disponibles = facturas.filter((d) => d.estado !== "anulado");
   const sel = disponibles.find((d) => d.id === docId) ?? null;
 
-  function emitir() {
+  function anularTodo() {
     if (!sel) return;
-    if (!motivo.trim()) {
-      setAviso("Poné el motivo de la nota de crédito.");
+    onTotal(sel.id, motivo.trim() || "Anulación total");
+    setAviso(`${sel.numeroFmt} quedó anulada.`);
+  }
+
+  function ajustar() {
+    if (!sel) return;
+    const cents = Math.round(Number(importe.replace(",", ".")) * 100);
+    if (!cents || cents <= 0) {
+      setAviso("Poné un importe mayor a cero.");
       return;
     }
-    if (tipo === "total") {
-      onTotal(sel.id, motivo.trim());
-      setAviso(`Nota de crédito por el total de ${sel.numeroFmt}. La factura quedó anulada.`);
-    } else {
-      const cents = Math.round(Number(importe.replace(",", ".")) * 100);
-      if (!cents || cents <= 0) {
-        setAviso("El importe del ajuste tiene que ser mayor a cero.");
-        return;
-      }
-      if (cents > sel.totalCents) {
-        setAviso(`El ajuste no puede superar el total de la factura (${plata(sel.totalCents)}).`);
-        return;
-      }
-      onParcial(sel.id, cents, motivo.trim());
-      setAviso(`Nota de crédito parcial por ${plata(cents)} sobre ${sel.numeroFmt}.`);
+    if (cents > sel.totalCents) {
+      setAviso(`No puede ser más que el total de la factura (${plata(sel.totalCents)}).`);
+      return;
     }
+    onParcial(sel.id, cents, motivo.trim() || "Ajuste");
+    setAviso(`Ajuste de ${plata(cents)} hecho sobre ${sel.numeroFmt}. La factura sigue valiendo.`);
     setImporte("");
   }
 
   return (
     <div className="space-y-4">
-      <div className="card p-3">
-        <h3 className="text-[15px] font-extrabold text-ink">Nueva nota de crédito</h3>
-        <p className="text-[11.5px] text-gray-500">
-          Se hace siempre sobre una factura emitida. Por el total la anula; parcial ajusta el importe.
-        </p>
+      <div className="card p-4">
+        <Paso n={1}>Elegí la factura</Paso>
 
         {disponibles.length === 0 ? (
-          <p className="mt-3 rounded-lg bg-yellow/20 px-3 py-2 text-[12px] font-semibold text-ink">
-            Todavía no hay facturas emitidas en esta simulación. Emití una en el Mostrador y volvé.
+          <p className="rounded-lg bg-yellow/20 px-3 py-2 text-[12px] font-semibold text-ink">
+            Todavía no hay facturas. Emití una en el Mostrador y volvé.
           </p>
         ) : (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="nc-factura">
-                Factura
-              </label>
-              <select id="nc-factura" value={docId} onChange={(e) => setDocId(e.target.value)} className="input text-[13px]">
-                <option value="">— elegí una factura —</option>
-                {disponibles.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {nombreComprobante(d.kind, d.letra)} {d.numeroFmt} · {d.cliente.name} · {plata(d.totalCents)}
-                  </option>
-                ))}
-              </select>
+          <select value={docId} onChange={(e) => setDocId(e.target.value)} className="input h-12 text-[14px]">
+            <option value="">— elegí una factura —</option>
+            {disponibles.map((d) => (
+              <option key={d.id} value={d.id}>
+                {nombreComprobante(d.kind, d.letra)} {d.numeroFmt} · {d.cliente.name} · {plata(d.totalCents)}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {sel && (
+          <>
+            <div className="mt-3 flex items-end justify-between border-t border-[#eae5da] pt-3">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">Total de esa factura</span>
+              <span className="font-mono text-[20px] font-extrabold text-ink">{plata(sel.totalCents)}</span>
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="nc-motivo">
-                Motivo
-              </label>
-              <input id="nc-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} className="input text-[13px]" />
-            </div>
+            <label className="mt-3 block">
+              <span className="label">Motivo</span>
+              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} className="input text-[13px]" />
+            </label>
 
-            <div>
-              <span className="label">Alcance</span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(["total", "parcial"] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTipo(t)}
-                    className={`rounded-lg border py-1.5 text-[12px] font-bold capitalize ${
-                      tipo === t ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <button type="button" onClick={anularTodo} className="btn-primary h-11 bg-ink text-white hover:bg-black">
+                <Ban className="h-4 w-4" /> Anular la factura
+              </button>
+              <div className="flex items-center gap-1.5">
+                <input
+                  value={importe}
+                  onChange={(e) => setImporte(e.target.value)}
+                  placeholder="Importe a devolver"
+                  className="input h-11 flex-1 font-mono text-[13px]"
+                  inputMode="decimal"
+                  aria-label="Importe del ajuste"
+                />
+                <button type="button" onClick={ajustar} className="btn-outline h-11 shrink-0" title="Nota de crédito parcial">
+                  Ajustar
+                </button>
               </div>
             </div>
 
-            <div>
-              <label className="label" htmlFor="nc-importe">
-                Importe del ajuste
-              </label>
-              <input
-                id="nc-importe"
-                value={importe}
-                onChange={(e) => setImporte(e.target.value)}
-                disabled={tipo === "total"}
-                placeholder={sel ? plata(sel.totalCents) : "$ 0,00"}
-                className="input font-mono text-[13px] disabled:bg-[#f5f2ea] disabled:text-gray-400"
-                inputMode="decimal"
-              />
-            </div>
+            <p className="mt-2 text-[11px] leading-snug text-gray-500">
+              <b>Anular</b> hace una nota por el total y deja la factura sin efecto. <b>Ajustar</b> devuelve sólo una parte:
+              la factura sigue valiendo.
+            </p>
 
-            <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
-              <button type="button" onClick={emitir} className="btn-primary h-10">
-                <FileMinus2 className="h-4 w-4" /> Emitir nota de crédito
-              </button>
-              <button
-                type="button"
-                disabled={!sel}
-                onClick={() => sel && imprimir(sel, emisor, "a4")}
-                className="btn-outline h-10"
-              >
-                <Printer className="h-4 w-4" /> Ver la factura
-              </button>
-              <span className="text-[11px] text-gray-400">punto de venta {String(ptoVta).padStart(4, "0")}</span>
-            </div>
+            <details className="mt-2">
+              <summary className="cursor-pointer text-[11.5px] font-semibold text-gray-500 hover:text-ink">
+                Ver la factura original
+              </summary>
+              <div className="mt-1.5 flex gap-1.5">
+                <BotonChico onClick={() => imprimir(sel, emisor, "a4")}>
+                  <FileText className="h-3.5 w-3.5" /> A4
+                </BotonChico>
+                <BotonChico onClick={() => imprimir(sel, emisor, "ticket")}>
+                  <Printer className="h-3.5 w-3.5" /> Ticket 80
+                </BotonChico>
+              </div>
+            </details>
+            <p className="mt-1.5 font-mono text-[10.5px] text-gray-400">punto de venta {String(ptoVta).padStart(4, "0")}</p>
+          </>
+        )}
 
-            {aviso && (
-              <p className="sm:col-span-2 rounded-lg bg-brand-soft px-2.5 py-1.5 text-[12px] font-semibold text-brand-dark">{aviso}</p>
-            )}
-          </div>
+        {aviso && (
+          <p className="mt-2 rounded-lg bg-brand-soft px-2.5 py-1.5 text-[12px] font-semibold text-brand-dark">{aviso}</p>
         )}
       </div>
 
-      {notas.length === 0 ? (
-        <Vacio>Todavía no hay notas de crédito.</Vacio>
-      ) : (
-        <div className="space-y-2">
-          {notas.map((n) => (
-            <FichaDoc key={n.id} doc={n} emisor={emisor} onBorrar={onBorrar} />
-          ))}
-        </div>
-      )}
+      <div>
+        <h3 className="mb-2 text-[13px] font-extrabold uppercase tracking-[0.1em] text-gray-500">
+          Notas hechas ({notas.length})
+        </h3>
+        {notas.length === 0 ? (
+          <Vacio>Todavía no hay notas de crédito.</Vacio>
+        ) : (
+          <div className="space-y-2">
+            {notas.map((n) => (
+              <FichaDoc key={n.id} doc={n} emisor={emisor} onBorrar={onBorrar} />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -639,7 +647,7 @@ export default function FacturacionPanel({
     { id: "mostrador", label: "Mostrador", icon: <ShoppingCart className="h-4 w-4" />, badge: 0, tone: "bg-yellow text-ink" },
     { id: "pedidos", label: "Pedidos", icon: <Package className="h-4 w-4" />, badge: pendientes, tone: "bg-[#eef2ff] text-[#4338ca]" },
     { id: "remitos", label: "Remitos", icon: <Truck className="h-4 w-4" />, badge: remito.length, tone: "bg-[#ecfdf5] text-[#047857]" },
-    { id: "comprobantes", label: "Documentos", icon: <ReceiptText className="h-4 w-4" />, badge: factura.length, tone: "bg-[#fff7ed] text-[#c2410c]" },
+    { id: "comprobantes", label: "Facturas", icon: <ReceiptText className="h-4 w-4" />, badge: factura.length, tone: "bg-[#fff7ed] text-[#c2410c]" },
     { id: "notas", label: "Notas de crédito", icon: <FileMinus2 className="h-4 w-4" />, badge: nc.length, tone: "bg-[#fdf2f8] text-[#9d174d]" },
     { id: "resumen", label: "Resumen del día", icon: <BarChart3 className="h-4 w-4" />, badge: 0, tone: "bg-[#f1ede2] text-ink" },
   ];
@@ -684,16 +692,13 @@ export default function FacturacionPanel({
       {/* cartel de simulación */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-yellow bg-[#fffbe8] px-3 py-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-yellow">
-          <Check className="h-3 w-3" /> simulado
+          prueba
         </span>
         <p className="min-w-0 flex-1 text-[11.5px] font-semibold leading-snug text-ink">
-          Todo el circuito es de prueba: los comprobantes llevan CAE inventado y la leyenda <b>SIN VALIDEZ FISCAL</b>. Se
-          guardan en este navegador, no se envían a ARCA y no entran a la base.
+          Los comprobantes son de mentira: no van a ARCA y no se guardan en la base. Quedan en este navegador.
         </p>
-        {store.listo && (
-          <span className="font-mono text-[10.5px] text-gray-500">
-            {store.docs.length} documento(s) guardado(s)
-          </span>
+        {store.listo && store.docs.length > 0 && (
+          <span className="font-mono text-[10.5px] text-gray-500">{store.docs.length} guardado(s)</span>
         )}
       </div>
 
@@ -771,7 +776,7 @@ export default function FacturacionPanel({
 
       {tab === "comprobantes" &&
         (factura.length === 0 ? (
-          <Vacio>Todavía no hay comprobantes. Emití el primero en el Mostrador.</Vacio>
+          <Vacio>Todavía no hay facturas. Hacé la primera en el Mostrador.</Vacio>
         ) : (
           <div className="space-y-2">
             {factura.map((d) => (
