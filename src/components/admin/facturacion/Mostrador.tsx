@@ -21,7 +21,9 @@ import {
   Building2,
   Check,
   ChevronRight,
+  Download,
   IdCard,
+  MessageCircle,
   Pencil,
   Printer,
   Receipt,
@@ -34,7 +36,7 @@ import {
 import { BotonCamara, usePistola } from "./LectorCodigos";
 import { EstilosMovimiento } from "./movimiento";
 import { MapaEnvio } from "./Mapa";
-import { imprimir, type Emisor } from "./impresion";
+import { htmlA4, htmlTicket, imprimir, type Emisor } from "./impresion";
 import type { FacturacionStore } from "./almacen";
 import {
   DibujoBillete,
@@ -235,6 +237,28 @@ export function borradorVacio(ptoVta = 1): BorradorDatos {
   };
 }
 
+/** baja el comprobante como archivo (se abre con cualquier navegador y se imprime igual) */
+function descargarComprobante(doc: Doc, emisor: Emisor, formato: "ticket" | "a4") {
+  const html = formato === "ticket" ? htmlTicket(doc, emisor) : htmlA4(doc, emisor);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${doc.kind}-${doc.letra}-${doc.numeroFmt}.html`.replace(/[^\w.-]+/g, "-");
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** arma el número para WhatsApp: 54 9 + área + número */
+function waNumero(tel: string) {
+  const d = soloDigitos(tel);
+  if (!d) return "";
+  if (d.startsWith("54")) return d;
+  const sinCero = d.replace(/^0+/, "");
+  if (sinCero.length === 10) return `549${sinCero}`;
+  return `54${sinCero}`;
+}
+
 /** Cabecera compacta de cada pantalla: dibujo + título + bajada en una línea */
 function Hero({ dibujo, titulo, bajada }: { dibujo: React.ReactNode; titulo: string; bajada: string }) {
   return (
@@ -301,6 +325,10 @@ export default function Mostrador({
   const [aviso, setAviso] = useState<string | null>(null);
   const [ultimo, setUltimo] = useState<Doc | null>(null);
   const [origenPedido, setOrigenPedido] = useState<number | null>(borrador.origenPedido);
+  /* pantalla final: qué se muestra y a qué número se manda el comprobante */
+  const [vistaFinal, setVistaFinal] = useState<"ticket" | "a4">("ticket");
+  const [telEnvio, setTelEnvio] = useState("");
+
   /** renglón que está saliendo (para animar el borrado antes de sacarlo) */
   const [saliendo, setSaliendo] = useState<string | null>(null);
 
@@ -508,6 +536,7 @@ export default function Mostrador({
       origen: origenPedido ? { tipo: "pedido", ref: origenPedido, label: `Pedido #${origenPedido}` } : null,
     });
     setUltimo(doc);
+    setTelEnvio(doc.cliente.phone ?? "");
     setAviso(null);
     if (imprimirDespues) imprimir(doc, emisor, formato);
   }
@@ -533,49 +562,150 @@ export default function Mostrador({
   }
 
   /* ----------------------------- pantalla final ----------------------------- */
+  // Un solo cuadro partido al medio: el check a la izquierda y el comprobante a la
+  // derecha, con los botones flotando encima de la factura (descargar, WhatsApp,
+  // imprimir). La leyenda de simulación queda en el propio comprobante.
   if (ultimo) {
-    return (
-      <div className="mx-auto max-w-lg">
-        <div className="card p-6 text-center" style={{ animation: "dadiIn .3s ease-out both" }}>
-          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-brand-dark">
-            <DibujoCheck className="h-10 w-10" />
-          </span>
-          <h3 className="mt-3 text-[19px] font-extrabold text-ink">Quedó emitido</h3>
-          <p className="mt-1 text-[14px] font-bold text-ink">
-            {nombreComprobante(ultimo.kind, ultimo.letra)} {ultimo.numeroFmt}
-          </p>
-          <p className="font-mono text-[12px] text-gray-500">
-            {fechaCorta(ultimo.fecha)} · {ultimo.cliente.name}
-          </p>
-          <p className="mt-3 font-mono text-[30px] font-extrabold leading-none text-ink">{plata(ultimo.totalCents)}</p>
-          {ultimo.entrega && (
-            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#f1ede2] px-3 py-1 text-[11.5px] font-semibold text-gray-600">
-              {ultimo.entrega.modo === "envio" ? <DibujoCamion className="h-4 w-4" /> : <DibujoLocal className="h-4 w-4" />}
-              {textoEntrega(ultimo.entrega)}
-            </p>
-          )}
+    const html = vistaFinal === "ticket" ? htmlTicket(ultimo, emisor) : htmlA4(ultimo, emisor);
+    const tel = waNumero(telEnvio);
+    const saludo = ultimo.cliente.id != null ? ` ${ultimo.cliente.name}` : "";
+    const mensaje = `Hola${saludo}! Te paso el comprobante de tu compra en DaDi Ferretería: ${nombreComprobante(
+      ultimo.kind,
+      ultimo.letra,
+    )} ${ultimo.numeroFmt} por ${plata(ultimo.totalCents)}. Cualquier cosa escribinos. — San Juan 441, Mattaldi`;
+    const wa = `https://wa.me/${tel}?text=${encodeURIComponent(mensaje)}`;
 
-          <div className="mt-5 grid gap-2">
-            <button type="button" className="btn-outline h-11" onClick={() => imprimir(ultimo, emisor, "ticket")}>
-              <Printer className="h-4 w-4" /> Imprimir ticket 80
-            </button>
-            <button type="button" className="btn-outline h-11" onClick={() => imprimir(ultimo, emisor, "a4")}>
-              <Printer className="h-4 w-4" /> Imprimir en A4
-            </button>
-            <button type="button" className="btn-primary h-11 bg-brand text-white hover:bg-brand-dark" onClick={otraVenta}>
+    return (
+      <div className="card overflow-hidden">
+        <div className="grid lg:grid-cols-2">
+          {/* ---------- izquierda: el check ---------- */}
+          <div className="flex flex-col items-center justify-center border-b border-[#eee9dd] px-5 py-6 text-center lg:border-b-0 lg:border-r">
+            <span className="mv-pop relative flex h-[92px] w-[92px] items-center justify-center rounded-full bg-brand text-white shadow-[0_14px_34px_-12px_rgba(35,169,21,.9)]">
+              <span className="mv-halo absolute inset-0 rounded-full bg-brand/40" />
+              <svg viewBox="0 0 52 52" className="relative h-12 w-12" aria-hidden>
+                <path
+                  d="M13 27.5l9 9 17-19"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="5.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="mv-trazo"
+                />
+              </svg>
+            </span>
+
+            <h3 className="mt-3 text-[19px] font-extrabold leading-tight text-ink">Quedó emitido</h3>
+            <p className="text-[13.5px] font-bold text-ink">
+              {nombreComprobante(ultimo.kind, ultimo.letra)} {ultimo.numeroFmt}
+            </p>
+            <p className="font-mono text-[11.5px] text-gray-500">
+              {fechaCorta(ultimo.fecha)} · {ultimo.cliente.name}
+            </p>
+            <p className="mt-2 font-mono text-[30px] font-extrabold leading-none text-ink">{plata(ultimo.totalCents)}</p>
+            {ultimo.entrega && (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#f1ede2] px-2.5 py-1 text-[11px] font-semibold text-gray-600">
+                {ultimo.entrega.modo === "envio" ? <DibujoCamion className="h-3.5 w-3.5" /> : <DibujoLocal className="h-3.5 w-3.5" />}
+                {textoEntrega(ultimo.entrega)}
+              </p>
+            )}
+
+            <button
+              type="button"
+              className="btn-primary mt-4 h-10 w-full max-w-[240px] bg-ink text-[13px] text-white hover:bg-black active:scale-95"
+              onClick={otraVenta}
+            >
               Empezar otra venta
             </button>
             <button
               type="button"
-              className="text-[12px] font-semibold text-gray-500 underline-offset-2 hover:text-ink hover:underline"
+              className="mt-1.5 text-[11px] font-semibold text-gray-500 underline-offset-2 hover:text-ink hover:underline"
               onClick={() => onIrA(ultimo.kind === "remito" ? "remitos" : "comprobantes")}
             >
               ver en la lista de comprobantes
             </button>
           </div>
-          <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-gray-400">
-            simulado · sin validez fiscal
-          </p>
+
+          {/* ---------- derecha: el comprobante + botones flotantes ---------- */}
+          <div className="relative bg-[#f4f2ec]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#e6e1d4] bg-white/70 px-3 py-1.5">
+              <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-gray-400">El comprobante</p>
+              <div className="flex items-center gap-1">
+                {(["ticket", "a4"] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setVistaFinal(f)}
+                    className={`rounded-full px-2 py-[3px] text-[10.5px] font-bold transition ${
+                      vistaFinal === f ? "bg-ink text-white" : "bg-[#e9e4d7] text-gray-600 hover:bg-[#ddd7c7]"
+                    }`}
+                  >
+                    {f === "ticket" ? "Ticket 80" : "Hoja A4"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <iframe
+              key={vistaFinal}
+              title="Comprobante emitido"
+              srcDoc={html}
+              className="mv-subir block h-[calc(100vh-300px)] min-h-[320px] w-full border-0 bg-white pb-[104px] lg:pb-[92px]"
+            />
+
+            {/* botones flotando arriba del comprobante */}
+            <div className="absolute bottom-2 left-1/2 w-[calc(100%-16px)] max-w-[330px] -translate-x-1/2 rounded-2xl border border-black/10 bg-white/95 p-1.5 shadow-[0_14px_34px_-14px_rgba(0,0,0,.55)] backdrop-blur">
+              <div className="flex items-center gap-1.5 rounded-lg border border-[#e0dbcd] bg-white px-2 py-0.5">
+                <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#128C4B]" />
+                <input
+                  value={telEnvio}
+                  onChange={(e) => setTelEnvio(e.target.value)}
+                  placeholder="WhatsApp del cliente"
+                  className="h-7 min-w-0 flex-1 border-0 bg-transparent text-[12px] outline-none"
+                  inputMode="tel"
+                  aria-label="WhatsApp del cliente"
+                />
+              </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                <a
+                  href={tel ? wa : undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-disabled={!tel}
+                  onClick={(e) => {
+                    if (!tel) e.preventDefault();
+                  }}
+                  className={`flex h-9 items-center justify-center gap-1 rounded-lg bg-[#25d366] text-[12px] font-extrabold text-white transition hover:bg-[#1da851] active:scale-95 ${
+                    tel ? "" : "cursor-not-allowed opacity-45"
+                  }`}
+                  title={tel ? "Mandar el comprobante por WhatsApp" : "Poné el número para mandarlo"}
+                >
+                  <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                </a>
+                <button
+                  type="button"
+                  onClick={() => descargarComprobante(ultimo, emisor, vistaFinal)}
+                  className="flex h-9 items-center justify-center gap-1 rounded-lg border border-[#d8d2c4] bg-white text-[12px] font-extrabold text-ink transition hover:border-ink hover:bg-[#fffbe8] active:scale-95"
+                >
+                  <Download className="h-3.5 w-3.5" /> Descargar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => imprimir(ultimo, emisor, "ticket")}
+                  className="flex h-8 items-center justify-center gap-1 rounded-lg border border-[#d8d2c4] bg-white text-[11px] font-bold text-gray-700 transition hover:border-ink hover:text-ink active:scale-95"
+                >
+                  <Printer className="h-3 w-3" /> Ticket
+                </button>
+                <button
+                  type="button"
+                  onClick={() => imprimir(ultimo, emisor, "a4")}
+                  className="flex h-8 items-center justify-center gap-1 rounded-lg border border-[#d8d2c4] bg-white text-[11px] font-bold text-gray-700 transition hover:border-ink hover:text-ink active:scale-95"
+                >
+                  <Printer className="h-3 w-3" /> A4
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     );
