@@ -7,6 +7,7 @@ import {
   Check, X, Loader2, Trash2, Plus, Wallet, ChevronRight, Pencil, AlertCircle, ShoppingBag,
   FileMinus2, ArrowLeft,
 } from "lucide-react";
+import { MiniMapa } from "@/components/admin/facturacion/Mapa";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { formatCuit, cuitDigits } from "@/lib/cuit";
 import {
@@ -619,6 +620,7 @@ export default function CustomerFicha({
                           </a>
                         </>
                       )}
+                      <MiniMapa id={customer.id} dirFull={dirFull} />
                     </dd>
                   </div>
                 </dl>

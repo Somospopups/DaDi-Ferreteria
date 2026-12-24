@@ -889,8 +889,7 @@ export default function FacturacionPanel({
         >
           {tabs.map((t) => {
             const activo = tab === t.id;
-            return (
-              <Fragment key={t.id}>
+            const boton = (
               <button
                 type="button"
                 role="tab"
@@ -899,7 +898,9 @@ export default function FacturacionPanel({
                 onClick={() => setTab(t.id)}
                 title={t.label}
                 style={{ transformOrigin: "50% 100%" }}
-                className={`dock-item group relative flex shrink-0 items-center gap-[7px] rounded-[11px] px-[9px] py-[5px] transition-[transform,background-color,color] duration-150 hover:[transform:scale(1.04)] ${
+                className={`dock-item group relative flex shrink-0 items-center gap-[7px] px-[9px] py-[5px] transition-[transform,background-color,color] duration-150 hover:[transform:scale(1.04)] ${
+                  t.id === "mostrador" ? "rounded-l-[11px] rounded-r-none" : "rounded-[11px]"
+                } ${
                   activo ? "bg-navy text-white shadow-[0_2px_6px_rgba(0,0,0,.25)]" : "text-gray-600 hover:bg-black/[0.055] hover:text-gray-900"
                 }`}
               >
@@ -922,18 +923,28 @@ export default function FacturacionPanel({
                   {t.label}
                 </span>
               </button>
-              {t.id === "mostrador" && (
+            );
+
+            // el + sale del borde derecho de Mostrador, como una sola pieza con el botón
+            if (t.id !== "mostrador") return <Fragment key={t.id}>{boton}</Fragment>;
+
+            return (
+              <div key={t.id} className="flex shrink-0 items-stretch">
+                {boton}
                 <button
                   type="button"
                   onClick={abrirVenta}
                   title="Abrir otra venta sin cerrar esta"
                   aria-label="Abrir otra venta"
-                  className="dock-item ml-[2px] flex h-[32px] w-[30px] shrink-0 items-center justify-center rounded-[11px] border border-dashed border-black/25 text-gray-500 transition-all duration-200 hover:rotate-90 hover:border-ink hover:bg-yellow hover:text-ink active:scale-90"
+                  className={`dock-item ml-0 flex w-[27px] shrink-0 items-center justify-center rounded-r-[11px] border-l transition-all duration-200 hover:bg-yellow hover:text-ink active:scale-95 ${
+                    activo
+                      ? "border-white/25 bg-navy text-white/85 hover:border-yellow"
+                      : "border-black/10 text-gray-500 hover:border-ink"
+                  }`}
                 >
                   <Plus className="h-[15px] w-[15px]" strokeWidth={3} />
                 </button>
-              )}
-              </Fragment>
+              </div>
             );
           })}
         </div>
@@ -956,7 +967,8 @@ export default function FacturacionPanel({
         <div
           role="tablist"
           aria-label="Ventas en proceso"
-          className="flex items-end gap-1 overflow-x-auto pb-0 thin-scroll"
+          style={{ marginTop: aviso ? 0 : -15 }}
+          className="flex items-start gap-1 overflow-x-auto pb-0 pl-2 thin-scroll"
         >
           {ventas.map((v) => {
             const on = v.id === activa;
@@ -965,11 +977,11 @@ export default function FacturacionPanel({
               <div
                 key={v.id}
                 data-venta={nombre}
-                className={`flex shrink-0 items-center gap-1.5 rounded-t-[10px] border border-b-0 px-2 pb-1 pt-1.5 transition-[background-color,color,transform] duration-200 ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-b-[10px] border border-t-0 px-2 pb-1.5 pt-1 transition-[background-color,color,transform] duration-200 ${
                   on
-                    ? "border-brand bg-brand text-white shadow-[0_-3px_8px_-5px_rgba(0,0,0,.45)]"
-                    : "border-black/10 bg-[#f1eee5] text-gray-500 hover:-translate-y-[1px] hover:bg-[#f7f4ec]"
-                } ${v.id === ventaSaliendo ? "mv-colapsa" : v.id === nuevaId ? "mv-pop" : ""}`}
+                    ? "border-brand bg-brand text-white shadow-[0_3px_8px_-5px_rgba(0,0,0,.45)]"
+                    : "border-black/10 bg-[#f1eee5] text-gray-500 hover:translate-y-[1px] hover:bg-[#f7f4ec]"
+                } ${v.id === ventaSaliendo ? "mv-colapsa" : v.id === nuevaId ? "mv-desplegar" : ""}`}
               >
                 <button
                   type="button"

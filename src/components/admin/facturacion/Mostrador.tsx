@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { BotonCamara, usePistola } from "./LectorCodigos";
 import { EstilosMovimiento } from "./movimiento";
+import { MapaEnvio } from "./Mapa";
 import { imprimir, type Emisor } from "./impresion";
 import type { FacturacionStore } from "./almacen";
 import {
@@ -1234,6 +1235,14 @@ export default function Mostrador({
                   {direccion.trim().length > 0 && direccion.trim().length < 5 && (
                     <p className="mt-1 text-[10.5px] font-semibold text-red-600">Poné la calle y el número para que llegue.</p>
                   )}
+
+                  {/* mapa chiquito: ubica la dirección escrita y la deja guardada en el cliente */}
+                  <MapaEnvio
+                    direccion={direccion}
+                    ciudad={ciudad}
+                    clienteId={cliente.id}
+                    clienteNombre={cliente.name}
+                  />
                 </div>
               )}
             </div>

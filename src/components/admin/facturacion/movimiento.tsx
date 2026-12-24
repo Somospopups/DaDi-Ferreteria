@@ -31,6 +31,7 @@ export function EstilosMovimiento() {
       @keyframes mvTemblor { 0%,100% { transform: translateX(0) } 22% { transform: translateX(-3px) } 68% { transform: translateX(3px) } }
       @keyframes mvLinea   { from { transform: scaleX(0) } to { transform: scaleX(1) } }
       @keyframes mvBrillo  { from { transform: translateX(-130%) skewX(-12deg) } to { transform: translateX(240%) skewX(-12deg) } }
+      @keyframes mvDesplegar { from { opacity:0; transform: translateY(-10px) scaleY(.55) } to { opacity:1; transform:none } }
       @keyframes mvSaltito { 0%,100% { transform: translateY(0) } 45% { transform: translateY(-4px) } }
 
       .mv-subir    { animation: mvSubir .34s cubic-bezier(.22,1,.36,1) both }
@@ -43,6 +44,7 @@ export function EstilosMovimiento() {
       .mv-latido   { animation: mvLatido 1.9s ease-in-out infinite }
       .mv-temblor  { animation: mvTemblor .3s ease-in-out both }
       .mv-saltito  { animation: mvSaltito 1.6s ease-in-out infinite }
+      .mv-desplegar{ transform-origin: top center; animation: mvDesplegar .32s cubic-bezier(.22,1,.36,1) both }
       .mv-linea    { transform-origin:left center; animation: mvLinea .34s cubic-bezier(.22,1,.36,1) both }
 
       /* los hijos directos entran en escalera */
@@ -65,7 +67,7 @@ export function EstilosMovimiento() {
 
       @media (prefers-reduced-motion: reduce) {
         .mv-subir,.mv-entrar,.mv-bajar,.mv-pop,.mv-salir,.mv-colapsa,.mv-destello,
-        .mv-latido,.mv-temblor,.mv-saltito,.mv-linea,.mv-escalona > *,
+        .mv-latido,.mv-temblor,.mv-saltito,.mv-linea,.mv-desplegar,.mv-escalona > *,
         .mv-brillo:hover::after { animation: none !important }
       }
     `}</style>
