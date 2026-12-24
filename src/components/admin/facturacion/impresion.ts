@@ -12,7 +12,7 @@
  * fiscal, para que nadie los confunda con un comprobante de verdad.
  */
 
-import { COND_IVA, DOC_TIPO, fechaCorta, fmtNumero, nombreComprobante, plata, type Doc, type Letra } from "./tipos";
+import { COND_IVA, DOC_TIPO, fechaCorta, fmtNumero, nombreComprobante, plata, textoEntrega, type Doc, type Letra } from "./tipos";
 
 export type Emisor = {
   razon: string;
@@ -124,6 +124,8 @@ export function htmlTicket(doc: Doc, e: Emisor): string {
   ${iva}
   <div class="total"><span>TOTAL</span><span>${plata(doc.totalCents)}</span></div>
   ${doc.medioPago ? `<div class="fila" style="font-size:10px;margin-top:3px"><span>Pago</span><span>${esc(doc.medioPago)}</span></div>` : ""}
+  ${doc.pagaConCents && doc.pagaConCents > doc.totalCents ? `<div class="fila" style="font-size:10px"><span>Paga con</span><span>${plata(doc.pagaConCents)}</span></div><div class="fila" style="font-size:10px"><span>Vuelto</span><span>${plata(doc.pagaConCents - doc.totalCents)}</span></div>` : ""}
+  ${doc.entrega ? `<div class="linea"></div><div style="font-size:10px"><b>${esc(textoEntrega(doc.entrega))}</b></div>` : ""}
   ${doc.motivo ? `<div class="cae">Motivo: ${esc(doc.motivo)}</div>` : ""}
   ${doc.ajustaA ? `<div class="cae">Ajusta a: ${esc(doc.ajustaA)}</div>` : ""}
   ${
@@ -254,6 +256,8 @@ export function htmlA4(doc: Doc, e: Emisor): string {
         ${doc.motivo ? `<div><b>Motivo:</b> ${esc(doc.motivo)}</div>` : ""}
         ${doc.ajustaA ? `<div><b>Comprobante que ajusta:</b> ${esc(doc.ajustaA)}</div>` : ""}
         ${doc.origen ? `<div><b>Origen:</b> ${esc(doc.origen.label)}</div>` : ""}
+        ${doc.entrega ? `<div><b>Entrega:</b> ${esc(textoEntrega(doc.entrega))}</div>` : ""}
+        ${doc.medioPago ? `<div><b>Forma de pago:</b> ${esc(doc.medioPago)}${doc.pagaConCents && doc.pagaConCents > doc.totalCents ? ` (paga con ${plata(doc.pagaConCents)}, vuelto ${plata(doc.pagaConCents - doc.totalCents)})` : ""}</div>` : ""}
         ${doc.estado === "anulado" ? `<div><b>ANULADA</b> por ${esc(doc.anuladaPor ?? "")}</div>` : ""}
         ${doc.kind === "remito" ? "<div>Documento no válido como factura.</div>" : ""}
       </div>

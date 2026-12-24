@@ -1,25 +1,40 @@
 "use client";
 
 /**
- * Mostrador (versión simple).
+ * Mostrador por pasos — seis pantallas, una decisión cada una.
  *
- * La idea es que se entienda de una: tres pasos, un solo campo y un solo
- * botón grande al final.
+ *   1. Cliente      quién compra y con qué condiciones (descuento / pago)
+ *   2. Productos    escanear o buscar
+ *   3. Pago         efectivo, transferencia, QR, tarjeta o cuenta corriente
+ *   4. Entrega      retira en el local (o retira otra persona) o envío
+ *   5. Comprobante  factura A/B/C o remito
+ *   6. Revisar      el resumen y "Emitir e imprimir"
  *
- *   1. Cargá los productos   → un campo que sirve para escanear Y para buscar
- *   2. ¿Para quién es?       → consumidor final por defecto
- *   3. Emitir                → tipo, letra, total y listo
- *
- * Lo que casi no se usa (fecha, punto de venta, medio de pago, observaciones,
- * precio/descuento/IVA de cada renglón) está plegado en "Más opciones", así
- * no compite con lo importante.
+ * Todo con dibujos (SVG propios) y animaciones suaves. Nada de esto toca la
+ * base: los comprobantes y las condiciones de cada cliente quedan en el
+ * navegador (localStorage) y llevan la leyenda de simulación.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Pencil, Plus, Printer, ScanLine, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Pencil, Printer, ScanLine, Trash2, X } from "lucide-react";
 import { BotonCamara, usePistola } from "./LectorCodigos";
 import { imprimir, type Emisor } from "./impresion";
 import type { FacturacionStore } from "./almacen";
+import {
+  DibujoBillete,
+  DibujoCamion,
+  DibujoCamara,
+  DibujoCheck,
+  DibujoCodigo,
+  DibujoComprobante,
+  DibujoLibreta,
+  DibujoLocal,
+  DibujoPersona,
+  DibujoPersona2,
+  DibujoQR,
+  DibujoTarjeta,
+  DibujoTransferencia,
+} from "./Dibujos";
 import {
   ALICUOTAS,
   COND_IVA,
@@ -34,11 +49,13 @@ import {
   plata,
   precioACents,
   revisarAntesDeEmitir,
+  textoEntrega,
   totalesDe,
   type Alicuota,
   type Cliente,
   type Doc,
   type DocKind,
+  type Entrega,
   type Item,
   type Letra,
 } from "./tipos";
@@ -96,14 +113,37 @@ function clienteDesde(c: CliLite): Cliente {
   };
 }
 
-/** Título de paso: número chico + texto grande. */
-function Paso({ n, children }: { n: number; children: React.ReactNode }) {
+const PASOS: { label: string; corto: string; icono: React.ReactNode; bloqueo?: string }[] = [
+  { label: "Cliente", corto: "Cliente", icono: <DibujoPersona className="h-5 w-5" /> },
+  { label: "Productos", corto: "Productos", icono: <DibujoCodigo className="h-5 w-5" /> },
+  { label: "Pago", corto: "Pago", icono: <DibujoTarjeta className="h-5 w-5" />, bloqueo: "Primero cargá un producto" },
+  { label: "Entrega", corto: "Entrega", icono: <DibujoCamion className="h-5 w-5" />, bloqueo: "Primero cargá un producto" },
+  { label: "Comprobante", corto: "Comprob.", icono: <DibujoComprobante className="h-5 w-5" />, bloqueo: "Primero cargá un producto" },
+  { label: "Revisar", corto: "Revisar", icono: <DibujoCheck className="h-5 w-5" />, bloqueo: "Falta la entrega" },
+];
+
+const PAGOS: { nombre: string; dibujo: React.ReactNode; nota: string }[] = [
+  { nombre: "Efectivo", dibujo: <DibujoBillete />, nota: "se cobra en el momento" },
+  { nombre: "Transferencia", dibujo: <DibujoTransferencia />, nota: "alias o CBU" },
+  { nombre: "Mercado Pago", dibujo: <DibujoQR />, nota: "QR o link" },
+  { nombre: "Tarjeta de débito", dibujo: <DibujoTarjeta />, nota: "posnet" },
+  { nombre: "Tarjeta de crédito", dibujo: <DibujoTarjeta />, nota: "posnet o link" },
+  { nombre: "Cuenta corriente", dibujo: <DibujoLibreta />, nota: "queda anotado" },
+];
+
+const ATAJOS_EFECTIVO = [5000, 10000, 20000, 50000];
+
+/** Cabecera grande de cada pantalla: dibujo + título + bajada */
+function Hero({ dibujo, titulo, bajada }: { dibujo: React.ReactNode; titulo: string; bajada: string }) {
   return (
-    <div className="mb-2.5 flex items-center gap-2">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-[12px] font-black text-yellow">
-        {n}
+    <div className="mb-3 flex items-center gap-3">
+      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-yellow text-ink shadow-[0_3px_10px_rgba(0,0,0,.12)]">
+        {dibujo}
       </span>
-      <h3 className="text-[15px] font-extrabold leading-tight text-ink">{children}</h3>
+      <div className="min-w-0">
+        <h3 className="text-[18px] font-extrabold leading-tight text-ink">{titulo}</h3>
+        <p className="text-[12px] leading-snug text-gray-500">{bajada}</p>
+      </div>
     </div>
   );
 }
@@ -125,28 +165,47 @@ export default function Mostrador({
   onLimpiarPedido: () => void;
   onIrA: (tab: string) => void;
 }) {
+  const [paso, setPaso] = useState(1);
   const [items, setItems] = useState<Item[]>([]);
   const [cliente, setCliente] = useState<Cliente>(CONSUMIDOR_FINAL);
+  const [descuento, setDescuento] = useState(0);
+  const [medioPago, setMedioPago] = useState(MEDIOS_PAGO[0]);
+  const [pagaCon, setPagaCon] = useState("");
+  const [editandoDesc, setEditandoDesc] = useState(false);
+
+  const [entregaModo, setEntregaModo] = useState<"retiro" | "envio">("retiro");
+  const [retira, setRetira] = useState<"cliente" | "tercero">("cliente");
+  const [terceroNombre, setTerceroNombre] = useState("");
+  const [terceroDoc, setTerceroDoc] = useState("");
+  const [direccion, setDireccion] = useState("");
+  const [ciudad, setCiudad] = useState("");
+  const [cuando, setCuando] = useState("Hoy");
+
   const [entrada, setEntrada] = useState("");
-  const [eligiendoCliente, setEligiendoCliente] = useState(false);
   const [buscaCliente, setBuscaCliente] = useState("");
   const [kind, setKind] = useState<DocKind>("factura");
   const [letra, setLetra] = useState<Letra>("B");
   const [fecha, setFecha] = useState(hoyISO());
   const [ptoVta, setPtoVta] = useState(emisor.ptoVta || 1);
-  const [medioPago, setMedioPago] = useState(MEDIOS_PAGO[0]);
   const [obs, setObs] = useState("");
   const [formato, setFormato] = useState<"ticket" | "a4">("a4");
   const [editando, setEditando] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [ultimo, setUltimo] = useState<Doc | null>(null);
   const [origenPedido, setOrigenPedido] = useState<number | null>(null);
 
-  /* -------- un pedido del sitio entra cargado al mostrador -------- */
+  /* un pedido del sitio entra cargado: cliente + renglones */
   useEffect(() => {
     if (!pedidoInicial) return;
     const cli = clientes.find((c) => c.id === pedidoInicial.userId);
-    if (cli) setCliente(clienteDesde(cli));
+    if (cli) {
+      setCliente(clienteDesde(cli));
+      const cond = store.condDe(cli.id);
+      setDescuento(cond?.descPct ?? 0);
+      setMedioPago(cond?.medioPago || MEDIOS_PAGO[0]);
+      setDireccion(cli.address ?? "");
+      setCiudad(cli.city ?? "");
+    }
     setItems(
       pedidoInicial.items.map((it) => ({
         key: nuevoId("it"),
@@ -157,16 +216,21 @@ export default function Mostrador({
         qty: it.qty,
         precioCents: Math.round(it.price * 100),
         iva: 21,
-        descPct: 0,
+        descPct: store.condDe(pedidoInicial.userId)?.descPct ?? 0,
       })),
     );
     setOrigenPedido(pedidoInicial.id);
-    setAviso({ tipo: "ok", texto: `Listo: el pedido #${pedidoInicial.id} ya está cargado abajo.` });
+    setPaso(2);
     onLimpiarPedido();
-  }, [pedidoInicial, clientes, productos, onLimpiarPedido]);
+  }, [pedidoInicial, clientes, productos, onLimpiarPedido, store]);
 
   const totales = useMemo(() => totalesDe(items, letra), [items, letra]);
   const faltan = useMemo(() => revisarAntesDeEmitir(kind, letra, items, cliente), [kind, letra, items, cliente]);
+  const esFactura = kind === "factura";
+  const cond = store.condDe(cliente.id);
+
+  const pagaCents = Math.round(Number(pagaCon.replace(",", ".")) * 100) || 0;
+  const vuelto = pagaCents - totales.totalCents;
 
   const sugerencias = useMemo(() => {
     const q = norm(entrada.trim());
@@ -178,11 +242,34 @@ export default function Mostrador({
 
   const clientesFiltrados = useMemo(() => {
     const q = norm(buscaCliente.trim());
-    if (!q) return clientes.slice(0, 6);
-    return clientes.filter((c) => norm(c.name).includes(q) || norm(c.cuit ?? "").includes(q)).slice(0, 6);
+    if (!q) return [];
+    return clientes.filter((c) => norm(c.name).includes(q) || norm(c.cuit ?? "").includes(q)).slice(0, 8);
   }, [buscaCliente, clientes]);
 
-  /* ------------------------------ productos ------------------------------ */
+  /** ¿se puede saltar a este paso? (siempre se puede volver para atrás) */
+  function puedeIr(n: number): boolean {
+    if (n <= 2) return true;
+    if (items.length === 0) return false;
+    if (n === 6) return entregaOk;
+    return true;
+  }
+
+  function irA(n: number) {
+    if (!puedeIr(n)) return;
+    setAviso(null);
+    setPaso(n);
+  }
+
+  /* ------------------------------ 1. cliente ------------------------------ */
+  function elegirCliente(c: Cliente) {
+    setCliente(c);
+    const guardada = store.condDe(c.id);
+    setDescuento(guardada?.descPct ?? 0);
+    setMedioPago(guardada?.medioPago || (c.condIva === 1 ? "Cuenta corriente" : MEDIOS_PAGO[0]));
+    setAviso(null);
+  }
+
+  /* ----------------------------- 2. productos ----------------------------- */
   function agregar(p: ProdLite, cant = 1) {
     setAviso(null);
     setUltimo(null);
@@ -204,14 +291,13 @@ export default function Mostrador({
           qty: cant,
           precioCents: Math.round(p.price * 100),
           iva: 21,
-          descPct: 0,
+          descPct: descuento,
         },
       ];
     });
     setEntrada("");
   }
 
-  /** Lo que llega del lector (pistola o cámara) o de apretar Enter. */
   function interpretar(texto: string) {
     const limpio = texto.trim();
     if (!limpio) return;
@@ -228,17 +314,12 @@ export default function Mostrador({
       agregar(porCodigo);
       return;
     }
-
     const porNombre = sugerencias[0];
     if (porNombre) {
       agregar(porNombre);
       return;
     }
-
-    setAviso({
-      tipo: "error",
-      texto: `No encontré "${limpio}". Probá con una parte del nombre, o cargale el código al producto en Productos.`,
-    });
+    setAviso(`No encontré "${limpio}". Probá con parte del nombre.`);
   }
 
   usePistola((codigo) => interpretar(codigo));
@@ -247,10 +328,26 @@ export default function Mostrador({
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   }
 
+  function aplicarDescuento(nuevo: number) {
+    const n = Math.min(100, Math.max(0, nuevo || 0));
+    setDescuento(n);
+    setItems((prev) => prev.map((i) => ({ ...i, descPct: n })));
+    setEditandoDesc(false);
+  }
+
+  /* ------------------------------- entrega ------------------------------- */
+  const entrega: Entrega =
+    entregaModo === "retiro"
+      ? { modo: "retiro", retira, terceroNombre, terceroDoc }
+      : { modo: "envio", direccion, ciudad, cuando };
+
+  const entregaOk =
+    entregaModo === "retiro" ? retira === "cliente" || terceroNombre.trim().length >= 3 : direccion.trim().length >= 5;
+
   /* ------------------------------- emitir ------------------------------- */
   function emitir(imprimirDespues: boolean) {
     if (faltan.length > 0) {
-      setAviso({ tipo: "error", texto: faltan.join(" · ") });
+      setAviso(faltan.join(" · "));
       return;
     }
     const doc = store.emitir({
@@ -262,394 +359,1085 @@ export default function Mostrador({
       fecha,
       medioPago: kind === "remito" ? "" : medioPago,
       observaciones: obs,
+      descPct: kind === "remito" ? 0 : descuento,
+      entrega,
+      pagaConCents: medioPago === "Efectivo" && pagaCents > 0 ? pagaCents : null,
       origen: origenPedido ? { tipo: "pedido", ref: origenPedido, label: `Pedido #${origenPedido}` } : null,
     });
     setUltimo(doc);
-    setItems([]);
-    setObs("");
-    setOrigenPedido(null);
     setAviso(null);
     if (imprimirDespues) imprimir(doc, emisor, formato);
   }
 
-  const puede = items.length > 0 && faltan.length === 0;
-  const esFactura = kind === "factura";
+  function otraVenta() {
+    setUltimo(null);
+    setItems([]);
+    setObs("");
+    setOrigenPedido(null);
+    setCliente(CONSUMIDOR_FINAL);
+    setDescuento(0);
+    setMedioPago(MEDIOS_PAGO[0]);
+    setPagaCon("");
+    setEntregaModo("retiro");
+    setRetira("cliente");
+    setTerceroNombre("");
+    setTerceroDoc("");
+    setDireccion("");
+    setCiudad("");
+    setCuando("Hoy");
+    setEntrada("");
+    setPaso(1);
+  }
 
-  return (
-    <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-      {/* ============================ PASO 1 ============================ */}
-      <div className="space-y-3">
-        <div className="card p-4">
-          <Paso n={1}>Cargá los productos</Paso>
-
-          <div className="relative">
-            <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
-            <input
-              value={entrada}
-              onChange={(e) => setEntrada(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  interpretar(entrada);
-                }
-              }}
-              placeholder="Escaneá el código o escribí el nombre"
-              className="input h-12 pl-11 text-[15px]"
-              aria-label="Escaneá el código o escribí el nombre del producto"
-              autoComplete="off"
-            />
-            {entrada && (
-              <button
-                type="button"
-                onClick={() => setEntrada("")}
-                className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-[#f1ede2]"
-                aria-label="Limpiar"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <BotonCamara onCodigo={interpretar} />
-            <p className="text-[11.5px] leading-tight text-gray-500">
-              Con la pistola no hace falta tocar nada: apuntá y dispará.
-            </p>
-          </div>
-
-          {sugerencias.length > 0 && (
-            <div className="mt-2 overflow-hidden rounded-xl border border-[#eae5da] bg-white shadow-sm">
-              {sugerencias.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => agregar(p)}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition hover:bg-[#fffbe8]"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-semibold text-ink">{p.name}</span>
-                    <span className="block truncate font-mono text-[10.5px] text-gray-500">
-                      {p.sku ? `${p.sku} · ` : ""}
-                      {p.brand ?? "sin marca"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[13px] font-bold text-ink">${p.price.toLocaleString("es-AR")}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {aviso && (
-          <div
-            role="status"
-            className={`rounded-xl border px-3 py-2 text-[12px] font-semibold ${
-              aviso.tipo === "ok" ? "border-brand/30 bg-brand-soft text-brand-dark" : "border-red-200 bg-red-50 text-red-700"
-            }`}
-          >
-            {aviso.texto}
-          </div>
-        )}
-
-        {/* lista de lo cargado */}
-        {items.length === 0 ? (
-          <div className="card px-4 py-10 text-center">
-            <Plus className="mx-auto h-7 w-7 text-gray-300" />
-            <p className="mt-2 text-[13px] font-semibold text-gray-500">
-              Todavía no cargaste nada. Escaneá el primer producto y aparece acá.
-            </p>
-          </div>
-        ) : (
-          <div className="card overflow-hidden">
-            <ul>
-              {items.map((it) => {
-                const abierto = editando === it.key;
-                return (
-                  <li key={it.key} className="border-b border-[#f0ece1] last:border-0">
-                    <div className="flex items-center gap-2 px-3 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-semibold text-ink">{it.name}</p>
-                        <p className="truncate text-[11px] text-gray-500">
-                          {plata(it.precioCents)} c/u
-                          {it.descPct > 0 ? ` · ${it.descPct}% off` : ""}
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 items-center rounded-lg border border-[#e0dbcd]">
-                        <button
-                          type="button"
-                          className="h-8 w-7 text-[16px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
-                          onClick={() => cambiar(it.key, { qty: Math.max(0, it.qty - 1) })}
-                          aria-label="restar"
-                        >
-                          −
-                        </button>
-                        <input
-                          value={it.qty}
-                          onChange={(e) => cambiar(it.key, { qty: Math.max(0, Number(soloDigitos(e.target.value)) || 0) })}
-                          className="w-9 border-0 bg-transparent text-center font-mono text-[13px] outline-none"
-                          inputMode="numeric"
-                          aria-label={`cantidad de ${it.name}`}
-                        />
-                        <button
-                          type="button"
-                          className="h-8 w-7 text-[16px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
-                          onClick={() => cambiar(it.key, { qty: it.qty + 1 })}
-                          aria-label="sumar"
-                        >
-                          +
-                        </button>
-                      </div>
-
-                      <span className="w-[86px] shrink-0 text-right font-mono text-[13.5px] font-extrabold text-ink">
-                        {plata(lineaCents(it))}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => setEditando(abierto ? null : it.key)}
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-[#f1ede2] ${
-                          abierto ? "bg-[#f1ede2] text-ink" : "text-gray-400"
-                        }`}
-                        aria-label={`editar ${it.name}`}
-                        title="Cambiar precio, descuento o IVA"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setItems((prev) => prev.filter((i) => i.key !== it.key))}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
-                        aria-label={`quitar ${it.name}`}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    {abierto && (
-                      <div className="grid gap-2 bg-[#fffdf7] px-3 pb-3 pt-1 sm:grid-cols-3">
-                        <label className="block">
-                          <span className="label">Precio unitario</span>
-                          <input
-                            key={`p-${it.key}-${it.precioCents}`}
-                            defaultValue={(it.precioCents / 100).toFixed(2).replace(".", ",")}
-                            onBlur={(e) => cambiar(it.key, { precioCents: precioACents(e.target.value) })}
-                            className="input font-mono text-[13px]"
-                            inputMode="decimal"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="label">Descuento %</span>
-                          <input
-                            key={`d-${it.key}-${it.descPct}`}
-                            defaultValue={it.descPct || ""}
-                            onBlur={(e) =>
-                              cambiar(it.key, { descPct: Math.min(100, Math.max(0, Number(soloDigitos(e.target.value)) || 0)) })
-                            }
-                            placeholder="0"
-                            className="input font-mono text-[13px]"
-                            inputMode="numeric"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="label">IVA</span>
-                          <select
-                            value={it.iva}
-                            onChange={(e) => cambiar(it.key, { iva: Number(e.target.value) as Alicuota })}
-                            className="input text-[13px]"
-                          >
-                            {ALICUOTAS.map((a) => (
-                              <option key={a} value={a}>
-                                {a}%
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className="flex items-center justify-between gap-2 border-t border-[#eae5da] bg-[#faf8f2] px-3 py-2">
-              <span className="text-[11.5px] font-semibold text-gray-600">
-                {items.length} producto{items.length === 1 ? "" : "s"} · {totales.unidades} unidad
-                {totales.unidades === 1 ? "" : "es"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setItems([])}
-                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-red-600 hover:underline"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> vaciar
-              </button>
-            </div>
-          </div>
-        )}
-
-        {origenPedido && (
-          <p className="text-[11.5px] font-semibold text-brand-dark">
-            Este comprobante viene del pedido #{origenPedido} de la tienda.
+  /* ----------------------------- pantalla final ----------------------------- */
+  if (ultimo) {
+    return (
+      <div className="mx-auto max-w-lg">
+        <div className="card p-6 text-center" style={{ animation: "dadiIn .3s ease-out both" }}>
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-brand-dark">
+            <DibujoCheck className="h-10 w-10" />
+          </span>
+          <h3 className="mt-3 text-[19px] font-extrabold text-ink">Quedó emitido</h3>
+          <p className="mt-1 text-[14px] font-bold text-ink">
+            {nombreComprobante(ultimo.kind, ultimo.letra)} {ultimo.numeroFmt}
           </p>
-        )}
-      </div>
+          <p className="font-mono text-[12px] text-gray-500">
+            {fechaCorta(ultimo.fecha)} · {ultimo.cliente.name}
+          </p>
+          <p className="mt-3 font-mono text-[30px] font-extrabold leading-none text-ink">{plata(ultimo.totalCents)}</p>
+          {ultimo.entrega && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#f1ede2] px-3 py-1 text-[11.5px] font-semibold text-gray-600">
+              {ultimo.entrega.modo === "envio" ? <DibujoCamion className="h-4 w-4" /> : <DibujoLocal className="h-4 w-4" />}
+              {textoEntrega(ultimo.entrega)}
+            </p>
+          )}
 
-      {/* ====================== PASO 2 y 3 (columna) ====================== */}
-      <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        <div className="card p-4">
-          <Paso n={2}>¿Para quién es?</Paso>
-
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#eae5da] bg-[#fffdf7] px-3 py-2">
-            <div className="min-w-0">
-              <p className="truncate text-[13.5px] font-bold text-ink">{cliente.name}</p>
-              <p className="truncate font-mono text-[11px] text-gray-600">
-                {cliente.doc ? `${cliente.doc} · ` : ""}
-                {COND_IVA[cliente.condIva] ?? ""}
-              </p>
-            </div>
+          <div className="mt-5 grid gap-2">
+            <button type="button" className="btn-outline h-11" onClick={() => imprimir(ultimo, emisor, "ticket")}>
+              <Printer className="h-4 w-4" /> Imprimir ticket 80
+            </button>
+            <button type="button" className="btn-outline h-11" onClick={() => imprimir(ultimo, emisor, "a4")}>
+              <Printer className="h-4 w-4" /> Imprimir en A4
+            </button>
+            <button type="button" className="btn-primary h-11 bg-brand text-white hover:bg-brand-dark" onClick={otraVenta}>
+              Empezar otra venta
+            </button>
             <button
               type="button"
-              onClick={() => {
-                setEligiendoCliente((v) => !v);
-                setBuscaCliente("");
-              }}
-              className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline"
+              className="text-[12px] font-semibold text-gray-500 underline-offset-2 hover:text-ink hover:underline"
+              onClick={() => onIrA(ultimo.kind === "remito" ? "remitos" : "comprobantes")}
             >
-              {eligiendoCliente ? "listo" : "cambiar"}
+              ver en la lista de comprobantes
             </button>
           </div>
+          <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-gray-400">
+            simulado · sin validez fiscal
+          </p>
+        </div>
+      </div>
+    );
+  }
 
-          {eligiendoCliente && (
-            <div className="mt-2">
+  return (
+    <div className="mx-auto max-w-2xl">
+      {/* animaciones propias (sin librerías) */}
+      <style>{`
+        @keyframes dadiIn { from { opacity:0; transform: translateY(10px) } to { opacity:1; transform:none } }
+        @keyframes dadiPop { 0% { transform: scale(.96) } 60% { transform: scale(1.02) } 100% { transform: scale(1) } }
+        @keyframes dadiPulse { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+        @keyframes dadiFade { from { opacity:0 } to { opacity:1 } }
+        @keyframes dadiRing { 0%,100% { box-shadow: 0 0 0 0 rgba(19,19,19,.35) } 70% { box-shadow: 0 0 0 7px rgba(19,19,19,0) } }
+        .dadi-in { animation: dadiIn .28s ease-out both }
+        .dadi-pop { animation: dadiPop .22s ease-out both }
+        .dadi-pulse { animation: dadiPulse 2.4s ease-in-out infinite }
+        .dadi-fade { animation: dadiFade .35s ease-out both }
+        .dadi-ring { animation: dadiRing 1.9s ease-out infinite }
+        @media (prefers-reduced-motion: reduce) {
+          .dadi-in,.dadi-pop,.dadi-pulse,.dadi-fade,.dadi-ring { animation: none !important }
+        }
+      `}</style>
+
+      {/* ========================= barra de estado fija ========================= */}
+      <div className="sticky top-0 z-30 -mx-3 mb-3 border-b border-[#e6e1d5] bg-[#faf7f2]/95 px-3 pb-1.5 pt-2 backdrop-blur-sm">
+        <div className="mx-auto grid max-w-2xl grid-cols-6">
+          {PASOS.map((p, i) => {
+            const n = i + 1;
+            const hecho = n < paso;
+            const actual = n === paso;
+            const habilitado = puedeIr(n);
+            return (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => irA(n)}
+                disabled={!habilitado}
+                aria-current={actual ? "step" : undefined}
+                aria-label={`Paso ${n}: ${p.label}`}
+                title={habilitado ? p.label : (p.bloqueo ?? p.label)}
+                className={`group relative flex flex-col items-center pb-0.5 ${habilitado ? "cursor-pointer" : "cursor-not-allowed"}`}
+              >
+                {/* líneas que se van coloreando */}
+                {i > 0 && (
+                  <span
+                    aria-hidden
+                    className={`absolute left-0 right-1/2 top-[17px] h-[3px] rounded-full transition-colors duration-500 ${
+                      hecho || actual ? "bg-brand" : "bg-[#e5e0d3]"
+                    }`}
+                  />
+                )}
+                {i < PASOS.length - 1 && (
+                  <span
+                    aria-hidden
+                    className={`absolute left-1/2 right-0 top-[17px] h-[3px] rounded-full transition-colors duration-500 ${
+                      hecho ? "bg-brand" : "bg-[#e5e0d3]"
+                    }`}
+                  />
+                )}
+
+                {/* círculo con el dibujo del paso */}
+                <span
+                  className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 transition-all duration-300 ${
+                    actual
+                      ? "dadi-ring border-ink bg-ink text-yellow shadow-[0_2px_8px_rgba(0,0,0,.25)]"
+                      : hecho
+                        ? "dadi-pop border-brand bg-brand text-white"
+                        : habilitado
+                          ? "border-[#d8d2c4] bg-white text-gray-400 group-hover:border-ink group-hover:text-ink"
+                          : "border-[#e5e0d3] bg-[#f4f1ea] text-[#c9c3b4]"
+                  }`}
+                >
+                  {hecho ? <Check className="h-4 w-4" strokeWidth={3} /> : p.icono}
+                  {actual && (
+                    <span className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-[#faf7f2] bg-brand" />
+                  )}
+                </span>
+
+                <span
+                  className={`mt-1 whitespace-nowrap text-[9px] font-extrabold uppercase leading-none tracking-[0.02em] transition-colors duration-300 ${
+                    actual ? "text-ink" : hecho ? "text-brand-dark" : habilitado ? "text-gray-400" : "text-[#c9c3b4]"
+                  }`}
+                >
+                  {p.corto}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* =============================== 1. CLIENTE =============================== */}
+      {paso === 1 && (
+        <div key={paso} className="dadi-in space-y-3">
+          <div className="card p-4">
+            <Hero
+              dibujo={<DibujoPersona className="h-9 w-9" />}
+              titulo="¿A quién le vendés?"
+              bajada="Si el cliente ya es de la casa, trae su descuento y su forma de pago."
+            />
+
+            <button
+              type="button"
+              onClick={() => elegirCliente(CONSUMIDOR_FINAL)}
+              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left transition ${
+                cliente.id == null ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white hover:border-ink"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <DibujoPersona className={`h-7 w-7 ${cliente.id == null ? "text-yellow" : "text-gray-400"}`} />
+                <span>
+                  <span className="block text-[14px] font-bold">Consumidor final</span>
+                  <span className={`block text-[11.5px] ${cliente.id == null ? "text-white/70" : "text-gray-500"}`}>
+                    venta de mostrador, sin datos
+                  </span>
+                </span>
+              </span>
+              {cliente.id == null ? <Check className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />}
+            </button>
+
+            <div className="mt-3">
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-gray-500">o un cliente de la lista</p>
               <input
                 value={buscaCliente}
                 onChange={(e) => setBuscaCliente(e.target.value)}
                 placeholder="Nombre o CUIT"
-                className="input text-[13px]"
+                className="input h-12 text-[15px]"
                 aria-label="Buscar cliente"
               />
-              <div className="mt-1 max-h-52 overflow-y-auto rounded-xl border border-[#eae5da] bg-white">
+
+              {clientesFiltrados.length > 0 && (
+                <div className="dadi-fade mt-1.5 overflow-hidden rounded-xl border border-[#eae5da] bg-white">
+                  {clientesFiltrados.map((c) => {
+                    const suya = store.condDe(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => elegirCliente(clienteDesde(c))}
+                        className={`flex w-full items-center justify-between gap-3 border-b border-[#f3efe6] px-3 py-2 text-left last:border-0 ${
+                          cliente.id === c.id ? "bg-[#fffbe8]" : "hover:bg-[#fffbe8]"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-semibold text-ink">{c.name}</span>
+                          <span className="block truncate font-mono text-[10.5px] text-gray-500">
+                            {c.cuit ?? "sin CUIT"} · {COND_IVA[c.ivaCond ?? 5] ?? ""}
+                          </span>
+                        </span>
+                        {suya && (
+                          <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand-dark">
+                            {suya.descPct > 0 ? `${suya.descPct}% · ` : ""}
+                            {suya.medioPago || "c/cta"}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-500">Cliente elegido</p>
+                <p className="truncate text-[14px] font-extrabold text-ink">{cliente.name}</p>
+              </div>
+              {cond && (
+                <span className="shrink-0 rounded-full bg-[#f1ede2] px-2 py-0.5 text-[10px] font-bold text-gray-600">
+                  {cond.descPct > 0 ? `ya tiene ${cond.descPct}%` : `paga con ${cond.medioPago.toLowerCase()}`}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div>
+                <p className="label">Descuento</p>
+                {editandoDesc ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      autoFocus
+                      defaultValue={descuento || ""}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") aplicarDescuento(Number(soloDigitos((e.target as HTMLInputElement).value)));
+                      }}
+                      onBlur={(e) => aplicarDescuento(Number(soloDigitos(e.target.value)))}
+                      placeholder="0"
+                      className="input h-11 w-20 font-mono text-[14px]"
+                      inputMode="numeric"
+                      aria-label="Descuento en porcentaje"
+                    />
+                    <span className="text-[13px] font-bold text-gray-500">%</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditandoDesc(true)}
+                    className="flex h-11 w-full items-center justify-between rounded-lg border border-[#e0dbcd] bg-white px-3 text-left transition hover:border-ink"
+                  >
+                    <span className="font-mono text-[14px] font-extrabold text-ink">{descuento}%</span>
+                    <Pencil className="h-3.5 w-3.5 text-gray-400" />
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label className="label" htmlFor="pago">
+                  Forma de pago
+                </label>
+                <select id="pago" value={medioPago} onChange={(e) => setMedioPago(e.target.value)} className="input h-11 text-[13.5px]">
+                  {MEDIOS_PAGO.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <p className="mt-2 text-[11px] leading-snug text-gray-500">
+              {cond?.ultima
+                ? `La última venta a este cliente fue el ${fechaCorta(cond.ultima.fecha)} por ${plata(cond.ultima.totalCents)}. Se propone lo mismo.`
+                : "Se acuerda ahora y queda guardado para la próxima venta de este cliente."}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPaso(2)}
+            className="btn-primary h-12 w-full bg-brand text-[15px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+          >
+            Seguir <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ============================== 2. PRODUCTOS ============================== */}
+      {paso === 2 && (
+        <div key={paso} className="dadi-in space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#eae5da] bg-white px-3 py-2">
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-[12px] font-semibold text-ink">
+              <DibujoPersona className="h-4 w-4 shrink-0 text-gray-400" />
+              {cliente.name}
+              <span className="font-normal text-gray-500">
+                · {descuento > 0 ? `${descuento}% off` : "sin descuento"} · {medioPago}
+              </span>
+            </p>
+            <button type="button" onClick={() => setPaso(1)} className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline">
+              cambiar
+            </button>
+          </div>
+
+          <div className="card p-4">
+            <Hero
+              dibujo={<DibujoCodigo className="h-9 w-9" />}
+              titulo="Escaneá el producto"
+              bajada="Con la pistola apuntá y dispará: no hace falta tocar nada acá."
+            />
+
+            <div className="relative">
+              <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+              <input
+                value={entrada}
+                onChange={(e) => setEntrada(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    interpretar(entrada);
+                  }
+                }}
+                placeholder="Código o nombre"
+                className="input h-14 pl-11 text-[16px]"
+                aria-label="Escaneá el código o escribí el nombre del producto"
+                autoComplete="off"
+              />
+              {entrada && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setCliente(CONSUMIDOR_FINAL);
-                    setEligiendoCliente(false);
-                  }}
-                  className="flex w-full flex-col items-start border-b border-[#f0ece1] px-3 py-1.5 text-left hover:bg-[#fffbe8]"
+                  onClick={() => setEntrada("")}
+                  className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 hover:bg-[#f1ede2]"
+                  aria-label="Limpiar"
                 >
-                  <span className="text-[12.5px] font-semibold text-ink">Consumidor final</span>
-                  <span className="text-[10.5px] text-gray-500">sin datos</span>
+                  <X className="h-4 w-4" />
                 </button>
-                {clientesFiltrados.map((c) => (
+              )}
+            </div>
+
+            <div className="mt-2 flex items-center gap-2">
+              <BotonCamara onCodigo={interpretar} />
+              <DibujoCamara className="dadi-pulse h-6 w-6 text-gray-300" />
+            </div>
+
+            {sugerencias.length > 0 && (
+              <div className="dadi-fade mt-2 overflow-hidden rounded-xl border border-[#eae5da] bg-white">
+                {sugerencias.map((p) => (
                   <button
-                    key={c.id}
+                    key={p.id}
                     type="button"
-                    onClick={() => {
-                      setCliente(clienteDesde(c));
-                      setEligiendoCliente(false);
-                    }}
-                    className="flex w-full flex-col items-start px-3 py-1.5 text-left hover:bg-[#fffbe8]"
+                    onClick={() => agregar(p)}
+                    className="flex w-full items-center justify-between gap-3 border-b border-[#f3efe6] px-3 py-2 text-left last:border-0 hover:bg-[#fffbe8]"
                   >
-                    <span className="truncate text-[12.5px] font-semibold text-ink">{c.name}</span>
-                    <span className="truncate font-mono text-[10.5px] text-gray-500">
-                      {c.cuit ?? "sin CUIT"} · {COND_IVA[c.ivaCond ?? 5] ?? ""}
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13.5px] font-semibold text-ink">{p.name}</span>
+                      <span className="block truncate font-mono text-[10.5px] text-gray-500">
+                        {p.sku ? `${p.sku} · ` : ""}
+                        {p.brand ?? "sin marca"}
+                      </span>
                     </span>
+                    <span className="shrink-0 font-mono text-[13px] font-bold text-ink">${p.price.toLocaleString("es-AR")}</span>
                   </button>
                 ))}
+              </div>
+            )}
+
+            {aviso && <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-700">{aviso}</p>}
+          </div>
+
+          {items.length === 0 ? (
+            <div className="card px-4 py-8 text-center">
+              <DibujoCodigo className="dadi-pulse mx-auto h-10 w-10 text-gray-300" />
+              <p className="mt-2 text-[13px] font-semibold text-gray-500">Escaneá el primer producto y aparece acá.</p>
+            </div>
+          ) : (
+            <div className="card overflow-hidden">
+              <ul>
+                {items.map((it) => {
+                  const abierto = editando === it.key;
+                  return (
+                    <li key={it.key} className="border-b border-[#f0ece1] last:border-0">
+                      <div className="dadi-fade flex items-center gap-2 px-3 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13.5px] font-semibold text-ink">{it.name}</p>
+                          <p className="truncate text-[11px] text-gray-500">
+                            {plata(it.precioCents)} c/u{it.descPct > 0 ? ` · ${it.descPct}% off` : ""}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center rounded-lg border border-[#e0dbcd]">
+                          <button
+                            type="button"
+                            className="h-8 w-7 text-[16px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
+                            onClick={() => cambiar(it.key, { qty: Math.max(0, it.qty - 1) })}
+                            aria-label="restar"
+                          >
+                            −
+                          </button>
+                          <input
+                            value={it.qty}
+                            onChange={(e) => cambiar(it.key, { qty: Math.max(0, Number(soloDigitos(e.target.value)) || 0) })}
+                            className="w-9 border-0 bg-transparent text-center font-mono text-[13px] outline-none"
+                            inputMode="numeric"
+                            aria-label={`cantidad de ${it.name}`}
+                          />
+                          <button
+                            type="button"
+                            className="h-8 w-7 text-[16px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
+                            onClick={() => cambiar(it.key, { qty: it.qty + 1 })}
+                            aria-label="sumar"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <span className="w-[86px] shrink-0 text-right font-mono text-[13.5px] font-extrabold text-ink">
+                          {plata(lineaCents(it))}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEditando(abierto ? null : it.key)}
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition hover:bg-[#f1ede2] ${
+                            abierto ? "bg-[#f1ede2] text-ink" : "text-gray-400"
+                          }`}
+                          aria-label={`editar ${it.name}`}
+                          title="Cambiar precio, descuento o IVA de este producto"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setItems((prev) => prev.filter((i) => i.key !== it.key))}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
+                          aria-label={`quitar ${it.name}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {abierto && (
+                        <div className="dadi-fade grid gap-2 bg-[#fffdf7] px-3 pb-3 pt-1 sm:grid-cols-3">
+                          <label className="block">
+                            <span className="label">Precio unitario</span>
+                            <input
+                              key={`p-${it.key}-${it.precioCents}`}
+                              defaultValue={(it.precioCents / 100).toFixed(2).replace(".", ",")}
+                              onBlur={(e) => cambiar(it.key, { precioCents: precioACents(e.target.value) })}
+                              className="input font-mono text-[13px]"
+                              inputMode="decimal"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="label">Descuento %</span>
+                            <input
+                              key={`d-${it.key}-${it.descPct}`}
+                              defaultValue={it.descPct || ""}
+                              onBlur={(e) =>
+                                cambiar(it.key, { descPct: Math.min(100, Math.max(0, Number(soloDigitos(e.target.value)) || 0)) })
+                              }
+                              placeholder="0"
+                              className="input font-mono text-[13px]"
+                              inputMode="numeric"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="label">IVA</span>
+                            <select
+                              value={it.iva}
+                              onChange={(e) => cambiar(it.key, { iva: Number(e.target.value) as Alicuota })}
+                              className="input text-[13px]"
+                            >
+                              {ALICUOTAS.map((a) => (
+                                <option key={a} value={a}>
+                                  {a}%
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="flex items-center justify-between border-t border-[#eae5da] bg-[#faf8f2] px-3 py-2">
+                <span className="text-[11.5px] font-semibold text-gray-600">
+                  {items.length} producto{items.length === 1 ? "" : "s"} · {totales.unidades} unidad
+                  {totales.unidades === 1 ? "" : "es"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setItems([])}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-red-600 hover:underline"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> vaciar
+                </button>
               </div>
             </div>
           )}
 
-          {/* la factura A es la única que pide datos: se muestran sólo ahí */}
-          {esFactura && letra === "A" && (
-            <div className="mt-2 grid gap-2">
-              <input
-                value={cliente.name === CONSUMIDOR_FINAL.name ? "" : cliente.name}
-                onChange={(e) => setCliente({ ...cliente, name: e.target.value })}
-                placeholder="Razón social"
-                className="input text-[13px]"
-                aria-label="Razón social"
-              />
-              <input
-                value={cliente.doc}
-                onChange={(e) => setCliente({ ...cliente, doc: e.target.value.replace(/\D/g, "").slice(0, 11), docTipo: 80 })}
-                placeholder="CUIT"
-                className={`input font-mono text-[13px] ${cliente.doc && !cuitValido(cliente.doc) ? "border-red-400" : ""}`}
-                inputMode="numeric"
-                aria-label="CUIT"
-              />
-              {cliente.doc && !cuitValido(cliente.doc) && (
-                <p className="text-[11px] font-semibold text-red-600">Ese CUIT no cierra: revisá el último número.</p>
-              )}
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-500">Total</p>
+              <p className="font-mono text-[22px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</p>
+              {descuento > 0 && <p className="text-[10.5px] text-gray-500">con {descuento}% de descuento</p>}
             </div>
+            <button
+              type="button"
+              disabled={items.length === 0}
+              onClick={() => setPaso(3)}
+              className="btn-primary h-12 min-w-[160px] bg-brand px-5 text-[15px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+            >
+              Seguir <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================================ 3. PAGO ================================ */}
+      {paso === 3 && (
+        <div key={paso} className="dadi-in space-y-3">
+          <div className="card p-4">
+            <Hero
+              dibujo={<DibujoTarjeta className="h-9 w-9" />}
+              titulo="¿Cómo paga?"
+              bajada="Elegí el medio y listo. El efectivo calcula el vuelto solo."
+            />
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {PAGOS.map((p) => {
+                const activo = medioPago === p.nombre;
+                return (
+                  <button
+                    key={p.nombre}
+                    type="button"
+                    onClick={() => setMedioPago(p.nombre)}
+                    className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition ${
+                      activo
+                        ? "dadi-pop border-ink bg-ink text-white shadow-[0_4px_12px_rgba(0,0,0,.18)]"
+                        : "border-[#e0dbcd] bg-white text-gray-700 hover:border-ink hover:shadow-sm"
+                    }`}
+                    aria-pressed={activo}
+                  >
+                    <span className={activo ? "text-yellow" : "text-gray-400"}>{p.dibujo}</span>
+                    <span className="text-[12.5px] font-bold leading-tight">{p.nombre}</span>
+                    <span className={`text-[10.5px] leading-tight ${activo ? "text-white/65" : "text-gray-500"}`}>{p.nota}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {medioPago === "Efectivo" && (
+              <div className="dadi-fade mt-3 rounded-xl border border-[#eae5da] bg-[#fffdf7] p-3">
+                <p className="label">¿Con cuánto paga? (opcional)</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-[15px] font-bold text-gray-500">$</span>
+                  <input
+                    value={pagaCon}
+                    onChange={(e) => setPagaCon(soloDigitos(e.target.value))}
+                    placeholder="0"
+                    className="input h-11 flex-1 font-mono text-[15px]"
+                    inputMode="numeric"
+                    aria-label="Con cuánto paga"
+                  />
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {ATAJOS_EFECTIVO.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setPagaCon(String(v))}
+                      className="rounded-full border border-[#e0dbcd] bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-gray-600 transition hover:border-ink hover:text-ink"
+                    >
+                      ${v.toLocaleString("es-AR")}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setPagaCon(String(Math.ceil(totales.totalCents / 100)))}
+                    className="rounded-full border border-[#e0dbcd] bg-white px-2.5 py-1 text-[11px] font-bold text-gray-600 transition hover:border-ink hover:text-ink"
+                  >
+                    justo
+                  </button>
+                </div>
+
+                <div
+                  className={`mt-2 flex items-center justify-between rounded-lg px-3 py-2 transition-colors ${
+                    pagaCents === 0 ? "bg-[#f1ede2]" : vuelto >= 0 ? "bg-brand-soft" : "bg-red-50"
+                  }`}
+                >
+                  <span className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-gray-600">
+                    {pagaCents === 0 ? "Vuelto" : vuelto >= 0 ? "Vuelto" : "Falta"}
+                  </span>
+                  <span
+                    key={vuelto}
+                    className={`dadi-pop font-mono text-[20px] font-extrabold ${
+                      pagaCents === 0 ? "text-gray-400" : vuelto >= 0 ? "text-brand-dark" : "text-red-600"
+                    }`}
+                  >
+                    {pagaCents === 0 ? "$ 0,00" : plata(Math.abs(vuelto))}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {medioPago === "Cuenta corriente" && (
+              <p className="dadi-fade mt-3 rounded-xl border border-yellow bg-[#fffbe8] px-3 py-2 text-[11.5px] font-semibold text-ink">
+                Queda anotado en la cuenta del cliente. El comprobante sale igual.
+              </p>
+            )}
+            {(medioPago === "Transferencia" || medioPago === "Mercado Pago") && (
+              <p className="dadi-fade mt-3 rounded-xl border border-[#eae5da] bg-[#f7f5ef] px-3 py-2 text-[11.5px] font-semibold text-gray-600">
+                Acordate de mostrar el {medioPago === "Transferencia" ? "alias o CBU" : "QR"} antes de cerrar.
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-500">Total a cobrar</p>
+              <p className="font-mono text-[22px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPaso(4)}
+              className="btn-primary h-12 min-w-[160px] bg-brand px-5 text-[15px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+            >
+              Seguir <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ============================== 4. ENTREGA ============================== */}
+      {paso === 4 && (
+        <div key={paso} className="dadi-in space-y-3">
+          <div className="card p-4">
+            <Hero
+              dibujo={<DibujoCamion className="h-9 w-9" />}
+              titulo="¿Cómo se lo lleva?"
+              bajada="Retira en el local (el cliente u otra persona) o se lo enviamos."
+            />
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setEntregaModo("retiro")}
+                className={`flex flex-col items-center gap-1.5 rounded-xl border p-3 transition ${
+                  entregaModo === "retiro"
+                    ? "dadi-pop border-ink bg-ink text-white shadow-[0_4px_12px_rgba(0,0,0,.18)]"
+                    : "border-[#e0dbcd] bg-white text-gray-700 hover:border-ink"
+                }`}
+                aria-pressed={entregaModo === "retiro"}
+              >
+                <DibujoLocal className={`h-10 w-10 ${entregaModo === "retiro" ? "text-yellow" : "text-gray-400"}`} />
+                <span className="text-[13px] font-bold">Retira en el local</span>
+                <span className={`text-[10.5px] ${entregaModo === "retiro" ? "text-white/65" : "text-gray-500"}`}>
+                  San Juan 441
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEntregaModo("envio")}
+                className={`flex flex-col items-center gap-1.5 rounded-xl border p-3 transition ${
+                  entregaModo === "envio"
+                    ? "dadi-pop border-ink bg-ink text-white shadow-[0_4px_12px_rgba(0,0,0,.18)]"
+                    : "border-[#e0dbcd] bg-white text-gray-700 hover:border-ink"
+                }`}
+                aria-pressed={entregaModo === "envio"}
+              >
+                <DibujoCamion className={`h-10 w-10 ${entregaModo === "envio" ? "text-yellow" : "text-gray-400"}`} />
+                <span className="text-[13px] font-bold">Envío a domicilio</span>
+                <span className={`text-[10.5px] ${entregaModo === "envio" ? "text-white/65" : "text-gray-500"}`}>
+                  a coordinar
+                </span>
+              </button>
+            </div>
+
+            {entregaModo === "retiro" ? (
+              <div className="dadi-fade mt-3">
+                <p className="label">¿Quién lo retira?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRetira("cliente")}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
+                      retira === "cliente" ? "border-ink bg-[#fffbe8]" : "border-[#e0dbcd] bg-white hover:border-ink"
+                    }`}
+                    aria-pressed={retira === "cliente"}
+                  >
+                    <DibujoPersona className="h-6 w-6 text-gray-500" />
+                    <span className="text-[12px] font-bold leading-tight">
+                      El cliente
+                      {cliente.id != null && <span className="block text-[10.5px] font-normal text-gray-500">{cliente.name}</span>}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRetira("tercero")}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
+                      retira === "tercero" ? "border-ink bg-[#fffbe8]" : "border-[#e0dbcd] bg-white hover:border-ink"
+                    }`}
+                    aria-pressed={retira === "tercero"}
+                  >
+                    <DibujoPersona2 className="h-6 w-6 text-gray-500" />
+                    <span className="text-[12px] font-bold leading-tight">
+                      Otra persona
+                      <span className="block text-[10.5px] font-normal text-gray-500">retira un tercero</span>
+                    </span>
+                  </button>
+                </div>
+
+                {retira === "tercero" && (
+                  <div className="dadi-fade mt-2 grid gap-2 sm:grid-cols-2">
+                    <input
+                      value={terceroNombre}
+                      onChange={(e) => setTerceroNombre(e.target.value)}
+                      placeholder="Nombre y apellido"
+                      className="input h-11 text-[13.5px]"
+                      aria-label="Nombre de quien retira"
+                    />
+                    <input
+                      value={terceroDoc}
+                      onChange={(e) => setTerceroDoc(soloDigitos(e.target.value).slice(0, 8))}
+                      placeholder="DNI (opcional)"
+                      className="input h-11 font-mono text-[13.5px]"
+                      inputMode="numeric"
+                      aria-label="DNI de quien retira"
+                    />
+                    {terceroNombre.trim().length > 0 && terceroNombre.trim().length < 3 && (
+                      <p className="text-[11px] font-semibold text-red-600 sm:col-span-2">Poné el nombre completo de quien retira.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="dadi-fade mt-3 grid gap-2">
+                <input
+                  value={direccion}
+                  onChange={(e) => setDireccion(e.target.value)}
+                  placeholder="Calle y número"
+                  className="input h-11 text-[13.5px]"
+                  aria-label="Dirección de envío"
+                />
+                <input
+                  value={ciudad}
+                  onChange={(e) => setCiudad(e.target.value)}
+                  placeholder="Ciudad o localidad"
+                  className="input h-11 text-[13.5px]"
+                  aria-label="Ciudad de envío"
+                />
+                <div>
+                  <p className="label">¿Cuándo?</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {["Hoy", "Mañana", "A coordinar"].map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setCuando(c)}
+                        className={`rounded-lg border py-1.5 text-[12px] font-bold transition ${
+                          cuando === c ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {direccion.trim().length > 0 && direccion.trim().length < 5 && (
+                  <p className="text-[11px] font-semibold text-red-600">Poné la calle y el número para que llegue.</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={!entregaOk}
+            onClick={() => setPaso(5)}
+            className="btn-primary h-12 w-full bg-brand text-[15px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+          >
+            Seguir <ChevronRight className="h-4 w-4" />
+          </button>
+          {!entregaOk && (
+            <p className="text-center text-[11px] text-gray-500">
+              {entregaModo === "retiro" ? "Falta el nombre de quien retira." : "Falta la dirección del envío."}
+            </p>
           )}
         </div>
+      )}
 
-        <div className="card p-4">
-          <Paso n={3}>Emitir</Paso>
+      {/* ============================ 5. COMPROBANTE ============================ */}
+      {paso === 5 && (
+        <div key={paso} className="dadi-in space-y-3">
+          <div className="card p-4">
+            <Hero
+              dibujo={<DibujoComprobante className="h-9 w-9" />}
+              titulo="¿Qué le das al cliente?"
+              bajada="La factura es el comprobante de venta; el remito acompaña la mercadería."
+            />
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setKind("factura")}
-              className={`rounded-xl border py-2 text-[13px] font-bold transition ${
-                esFactura ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
-              }`}
-            >
-              Factura
-            </button>
-            <button
-              type="button"
-              onClick={() => setKind("remito")}
-              className={`rounded-xl border py-2 text-[13px] font-bold transition ${
-                !esFactura ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
-              }`}
-            >
-              Remito
-            </button>
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => setKind("factura")}
+                className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left transition ${
+                  esFactura ? "dadi-pop border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white hover:border-ink"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <DibujoComprobante className={`h-7 w-7 ${esFactura ? "text-yellow" : "text-gray-400"}`} />
+                  <span>
+                    <span className="block text-[14px] font-bold">Factura</span>
+                    <span className={`block text-[11.5px] ${esFactura ? "text-white/70" : "text-gray-500"}`}>
+                      comprobante de venta
+                    </span>
+                  </span>
+                </span>
+                {esFactura && <Check className="h-4 w-4 shrink-0" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setKind("remito")}
+                className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-3 text-left transition ${
+                  !esFactura ? "dadi-pop border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white hover:border-ink"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <DibujoCamion className={`h-7 w-7 ${!esFactura ? "text-yellow" : "text-gray-400"}`} />
+                  <span>
+                    <span className="block text-[14px] font-bold">Remito</span>
+                    <span className={`block text-[11.5px] ${!esFactura ? "text-white/70" : "text-gray-500"}`}>
+                      para entregar la mercadería
+                    </span>
+                  </span>
+                </span>
+                {!esFactura && <Check className="h-4 w-4 shrink-0" />}
+              </button>
+            </div>
+
+            {esFactura && (
+              <div className="mt-4">
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-gray-500">Letra</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(["A", "B", "C"] as Letra[]).map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setLetra(l)}
+                      className={`rounded-xl border py-2.5 transition ${
+                        letra === l
+                          ? "dadi-pop border-ink bg-yellow text-ink"
+                          : "border-[#e0dbcd] bg-white text-gray-600 hover:border-ink"
+                      }`}
+                    >
+                      <span className="block text-[16px] font-black leading-none">{l}</span>
+                      <span className="mt-1 block text-[10px] font-semibold leading-tight">
+                        {l === "A" ? "responsable" : l === "B" ? "consumidor" : "monotributo"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-gray-500">
+                  {letra === "A"
+                    ? "Discrimina IVA. Necesita el CUIT del cliente."
+                    : letra === "B"
+                      ? "La más común. No discrimina IVA."
+                      : "Para clientes monotributistas."}
+                </p>
+              </div>
+            )}
           </div>
 
-          {esFactura && (
-            <div className="mt-2 flex items-center gap-1.5">
-              <span className="text-[11.5px] font-semibold text-gray-500">Letra</span>
-              {(["A", "B", "C"] as Letra[]).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => setLetra(l)}
-                  className={`h-8 w-8 rounded-lg border text-[13px] font-black transition ${
-                    letra === l ? "border-ink bg-yellow text-ink" : "border-[#e0dbcd] bg-white text-gray-500 hover:border-ink"
-                  }`}
-                  title={l === "A" ? "Responsable inscripto, discrimina IVA" : l === "B" ? "Consumidor final" : "Monotributo"}
-                >
-                  {l}
-                </button>
-              ))}
-              <span className="ml-1 text-[11px] leading-tight text-gray-500">
-                {letra === "A" ? "discrimina IVA" : letra === "B" ? "consumidor final" : "monotributo"}
-              </span>
+          {esFactura && letra === "A" && (
+            <div className="card dadi-fade p-4">
+              <h4 className="text-[13.5px] font-extrabold text-ink">Datos del cliente para la A</h4>
+              <div className="mt-2 grid gap-2">
+                <input
+                  value={cliente.name === CONSUMIDOR_FINAL.name ? "" : cliente.name}
+                  onChange={(e) => setCliente({ ...cliente, name: e.target.value })}
+                  placeholder="Razón social"
+                  className="input h-11 text-[14px]"
+                  aria-label="Razón social"
+                />
+                <input
+                  value={cliente.doc}
+                  onChange={(e) => setCliente({ ...cliente, doc: e.target.value.replace(/\D/g, "").slice(0, 11), docTipo: 80 })}
+                  placeholder="CUIT"
+                  className={`input h-11 font-mono text-[14px] ${cliente.doc && !cuitValido(cliente.doc) ? "border-red-400" : ""}`}
+                  inputMode="numeric"
+                  aria-label="CUIT"
+                />
+                {cliente.doc && !cuitValido(cliente.doc) && (
+                  <p className="text-[11px] font-semibold text-red-600">Ese CUIT no cierra: revisá el último número.</p>
+                )}
+              </div>
             </div>
           )}
 
-          <div className="mt-3 flex items-end justify-between border-t border-[#eae5da] pt-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">Total</span>
-            <span className="font-mono text-[26px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</span>
+          <button
+            type="button"
+            onClick={() => setPaso(6)}
+            className="btn-primary h-12 w-full bg-brand text-[15px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+          >
+            Seguir <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ============================== 6. REVISAR ============================== */}
+      {paso === 6 && (
+        <div key={paso} className="dadi-in space-y-3">
+          <div className="card p-4">
+            <Hero
+              dibujo={<DibujoCheck className="h-9 w-9" />}
+              titulo="Revisá y emití"
+              bajada="Si algo no está bien, tocá cambiar en cualquier bloque."
+            />
+
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-3 rounded-xl bg-[#faf8f2] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <DibujoComprobante className="h-5 w-5 shrink-0 text-gray-400" />
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-gray-500">Comprobante</p>
+                    <p className="text-[13.5px] font-bold text-ink">{kind === "remito" ? "Remito" : `Factura ${letra}`}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setPaso(5)} className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline">
+                  cambiar
+                </button>
+              </div>
+
+              <div className="flex items-start justify-between gap-3 rounded-xl bg-[#faf8f2] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <DibujoPersona className="h-5 w-5 shrink-0 text-gray-400" />
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-gray-500">Cliente</p>
+                    <p className="truncate text-[13.5px] font-bold text-ink">{cliente.name}</p>
+                    <p className="truncate font-mono text-[10.5px] text-gray-500">
+                      {cliente.doc ? `${cliente.doc} · ` : ""}
+                      {COND_IVA[cliente.condIva] ?? ""}
+                      {descuento > 0 ? ` · ${descuento}% off` : ""}
+                    </p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setPaso(1)} className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline">
+                  cambiar
+                </button>
+              </div>
+
+              {kind !== "remito" && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#faf8f2] px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <DibujoTarjeta className="h-5 w-5 shrink-0 text-gray-400" />
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-gray-500">Pago</p>
+                      <p className="truncate text-[13.5px] font-bold text-ink">{medioPago}</p>
+                      {medioPago === "Efectivo" && pagaCents > 0 && (
+                        <p className="font-mono text-[10.5px] text-gray-500">
+                          paga con {plata(pagaCents)} · vuelto {plata(Math.max(0, vuelto))}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => setPaso(3)} className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline">
+                    cambiar
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-start justify-between gap-3 rounded-xl bg-[#faf8f2] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  {entregaModo === "envio" ? (
+                    <DibujoCamion className="h-5 w-5 shrink-0 text-gray-400" />
+                  ) : (
+                    <DibujoLocal className="h-5 w-5 shrink-0 text-gray-400" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-gray-500">Entrega</p>
+                    <p className="text-[13.5px] font-bold text-ink">{textoEntrega(entrega)}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setPaso(4)} className="shrink-0 text-[11.5px] font-bold text-brand-dark hover:underline">
+                  cambiar
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 border-t border-[#f0ece1] pt-2.5">
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-gray-500">
+                {items.length} producto{items.length === 1 ? "" : "s"}
+              </p>
+              <ul className="mt-1 space-y-1">
+                {items.map((it) => (
+                  <li key={it.key} className="flex justify-between gap-3 text-[12.5px]">
+                    <span className="truncate text-gray-700">
+                      {it.qty} × {it.name}
+                    </span>
+                    <span className="shrink-0 font-mono text-gray-600">{plata(lineaCents(it))}</span>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" onClick={() => setPaso(2)} className="mt-1.5 text-[11.5px] font-bold text-brand-dark hover:underline">
+                cambiar
+              </button>
+            </div>
+
+            {kind !== "remito" && letra === "A" && (
+              <div className="mt-3 space-y-1 border-t border-[#f0ece1] pt-2.5 text-[11.5px] text-gray-600">
+                {totales.porAlicuota.map((a) => (
+                  <div key={a.iva} className="flex justify-between">
+                    <span>
+                      Neto {a.iva}% + IVA {a.iva}%
+                    </span>
+                    <span className="font-mono">
+                      {plata(a.netoCents)} + {plata(a.ivaCents)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-3 flex items-end justify-between border-t border-[#eae5da] pt-3">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-gray-500">Total</span>
+              <span className="font-mono text-[28px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</span>
+            </div>
           </div>
 
-          <button type="button" disabled={!puede} onClick={() => emitir(true)} className="btn-primary mt-3 h-12 w-full bg-brand text-[15px] text-white hover:bg-brand-dark">
-            <Printer className="h-4 w-4" />
-            {esFactura ? "Emitir e imprimir" : "Hacer remito e imprimir"}
+          {faltan.length > 0 && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-700">
+              Falta: {faltan.join(" · ")}
+            </div>
+          )}
+          {aviso && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] font-semibold text-red-700">{aviso}</div>
+          )}
+
+          <button
+            type="button"
+            disabled={faltan.length > 0}
+            onClick={() => emitir(true)}
+            className="btn-primary h-14 w-full bg-brand text-[16px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+          >
+            <Printer className="h-5 w-5" /> Emitir e imprimir
           </button>
 
-          <div className="mt-1.5 flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              disabled={!puede}
+              disabled={faltan.length > 0}
               onClick={() => emitir(false)}
               className="text-[11.5px] font-semibold text-gray-500 underline-offset-2 hover:text-ink hover:underline disabled:opacity-40"
             >
-              sin imprimir
+              emitir sin imprimir
             </button>
             <button
               type="button"
@@ -657,20 +1445,12 @@ export default function Mostrador({
               className="text-[11.5px] font-semibold text-gray-500 hover:text-ink"
               title="Cambiar el tamaño de hoja"
             >
-              {formato === "a4" ? "hoja A4" : "ticket 80"} · cambiar
+              imprime en {formato === "a4" ? "hoja A4" : "ticket 80"} · cambiar
             </button>
           </div>
 
-          {!puede && items.length > 0 && faltan.length > 0 && (
-            <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-700">
-              Falta: {faltan.join(" · ")}
-            </p>
-          )}
-
-          <details className="mt-3 border-t border-[#eae5da] pt-2">
-            <summary className="flex cursor-pointer items-center gap-1 text-[11.5px] font-semibold text-gray-500 hover:text-ink">
-              <ChevronDown className="h-3.5 w-3.5" /> Más opciones
-            </summary>
+          <details className="card p-3">
+            <summary className="cursor-pointer text-[11.5px] font-semibold text-gray-500 hover:text-ink">Más opciones</summary>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="label">Fecha</span>
@@ -685,16 +1465,6 @@ export default function Mostrador({
                   inputMode="numeric"
                 />
               </label>
-              {esFactura && (
-                <label className="col-span-2 block">
-                  <span className="label">Medio de pago</span>
-                  <select value={medioPago} onChange={(e) => setMedioPago(e.target.value)} className="input text-[12.5px]">
-                    {MEDIOS_PAGO.map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
               <label className="col-span-2 block">
                 <span className="label">Observaciones</span>
                 <textarea
@@ -708,44 +1478,7 @@ export default function Mostrador({
             </div>
           </details>
         </div>
-
-        {/* resultado: qué se emitió y qué se puede hacer ahora */}
-        {ultimo && (
-          <div className="card border-brand/40 bg-brand-soft p-4">
-            <p className="flex items-center gap-1.5 text-[12px] font-bold text-brand-dark">
-              <Check className="h-4 w-4" /> Listo, quedó emitido
-            </p>
-            <p className="mt-1 text-[14px] font-extrabold text-ink">
-              {nombreComprobante(ultimo.kind, ultimo.letra)} {ultimo.numeroFmt}
-            </p>
-            <p className="font-mono text-[11.5px] text-gray-600">
-              {fechaCorta(ultimo.fecha)} · {plata(ultimo.totalCents)}
-              {ultimo.cae ? ` · control ${ultimo.cae}` : ""}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" className="btn-outline h-9" onClick={() => imprimir(ultimo, emisor, "ticket")}>
-                Ticket
-              </button>
-              <button type="button" className="btn-outline h-9" onClick={() => imprimir(ultimo, emisor, "a4")}>
-                A4
-              </button>
-              <button
-                type="button"
-                className="btn-outline h-9"
-                onClick={() => onIrA(ultimo.kind === "remito" ? "remitos" : "comprobantes")}
-              >
-                Ver en la lista
-              </button>
-            </div>
-          </div>
-        )}
-
-        {cliente.name !== CONSUMIDOR_FINAL.name && esFactura && letra !== "A" && (
-          <p className="px-1 text-[11px] leading-snug text-gray-500">
-            Con datos del cliente cargados conviene factura A; la B se usa para consumidor final.
-          </p>
-        )}
-      </div>
+      )}
     </div>
   );
 }

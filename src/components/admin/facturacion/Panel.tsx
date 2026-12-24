@@ -38,6 +38,7 @@ import {
   hoyISO,
   nombreComprobante,
   plata,
+  textoEntrega,
   type Doc,
   type Letra,
 } from "./tipos";
@@ -199,6 +200,16 @@ function FichaDoc({
             {doc.anuladaPor && (
               <p>
                 Anulada por: <b className="text-ink">{doc.anuladaPor}</b>
+              </p>
+            )}
+            {doc.entrega && (
+              <p className="sm:col-span-2">
+                Entrega: <b className="text-ink">{textoEntrega(doc.entrega)}</b>
+              </p>
+            )}
+            {doc.pagaConCents && doc.pagaConCents > doc.totalCents && (
+              <p>
+                Pagó con {plata(doc.pagaConCents)} · vuelto {plata(doc.pagaConCents - doc.totalCents)}
               </p>
             )}
             {doc.observaciones && <p className="sm:col-span-2">Obs.: {doc.observaciones}</p>}

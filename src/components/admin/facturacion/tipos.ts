@@ -44,6 +44,25 @@ export type Cliente = {
   address: string | null;
 };
 
+/** Cómo se entrega la mercadería */
+export type Entrega =
+  | { modo: "retiro"; retira: "cliente" | "tercero"; terceroNombre: string; terceroDoc: string }
+  | { modo: "envio"; direccion: string; ciudad: string; cuando: string };
+
+/** Una línea de texto para mostrar/imprimir la entrega */
+export function textoEntrega(e: Entrega | null): string {
+  if (!e) return "";
+  if (e.modo === "retiro") {
+    if (e.retira === "tercero" && e.terceroNombre.trim()) {
+      const dni = e.terceroDoc.trim() ? ` (DNI ${e.terceroDoc.trim()})` : "";
+      return `Retira ${e.terceroNombre.trim()}${dni} en el local`;
+    }
+    return "Retira el cliente en el local";
+  }
+  const partes = [e.direccion.trim(), e.ciudad.trim()].filter(Boolean).join(", ");
+  return partes ? `Envío a ${partes}${e.cuando ? ` · ${e.cuando}` : ""}` : "Envío a domicilio";
+}
+
 export type Origen =
   | { tipo: "pedido"; ref: number; label: string }
   | { tipo: "factura"; ref: string; label: string }
@@ -71,6 +90,10 @@ export type Doc = {
   medioPago: string;
   observaciones: string;
   origen: Origen | null;
+  /** cómo se entrega (retiro en el local o envío) */
+  entrega: Entrega | null;
+  /** con cuánto pagó, si fue en efectivo */
+  pagaConCents: number | null;
   /** motivo de la nota de crédito */
   motivo: string;
   /** número del comprobante que esta nota anula o ajusta */

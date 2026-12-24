@@ -24,16 +24,30 @@ import {
   type Item,
   type Letra,
   type Origen,
+  type Entrega,
 } from "./tipos";
 
 const CLAVE = "dadi:facturacion:sim:v1";
 
+/**
+ * Lo que se acuerda con cada cliente y se repite en la próxima venta:
+ * su descuento y su forma de pago. Se guarda junto con los comprobantes,
+ * en el mismo navegador (no va a la base).
+ */
+export type CondCliente = {
+  descPct: number;
+  medioPago: string;
+  /** última venta, para poder mostrarla al elegir el cliente */
+  ultima: { fecha: string; totalCents: number; numero: string } | null;
+};
+
 export type Estado = {
   docs: Doc[];
   contadores: Record<string, number>;
+  clientes: Record<string, CondCliente>;
 };
 
-const VACIO: Estado = { docs: [], contadores: {} };
+const VACIO: Estado = { docs: [], contadores: {}, clientes: {} };
 
 function leer(): Estado {
   if (typeof window === "undefined") return VACIO;
@@ -44,6 +58,7 @@ function leer(): Estado {
     return {
       docs: Array.isArray(parsed.docs) ? (parsed.docs as Doc[]) : [],
       contadores: parsed.contadores && typeof parsed.contadores === "object" ? parsed.contadores : {},
+      clientes: parsed.clientes && typeof parsed.clientes === "object" ? parsed.clientes : {},
     };
   } catch {
     return VACIO;
@@ -71,6 +86,12 @@ export type EmitirInput = {
   origen?: Origen | null;
   motivo?: string;
   ajustaA?: string | null;
+  /** descuento acordado con el cliente, para recordarlo la próxima vez */
+  descPct?: number;
+  /** retiro en el local o envío a domicilio */
+  entrega?: Entrega | null;
+  /** con cuánto pagó, si fue en efectivo */
+  pagaConCents?: number | null;
 };
 
 export function useFacturacion() {
@@ -124,12 +145,29 @@ export function useFacturacion() {
           motivo: input.motivo || "",
           ajustaA: input.ajustaA ?? null,
           anuladaPor: null,
+          entrega: input.entrega ?? null,
+          pagaConCents: input.pagaConCents ?? null,
           simulado: true,
         };
         creado = doc;
+        // memoria del cliente: descuento y forma de pago para la próxima
+        const claveCliente = input.cliente.id != null ? `c${input.cliente.id}` : null;
+        const clientes =
+          claveCliente && input.kind === "factura"
+            ? {
+                ...prev.clientes,
+                [claveCliente]: {
+                  descPct: input.descPct ?? 0,
+                  medioPago: input.medioPago || "",
+                  ultima: { fecha, totalCents: doc.totalCents, numero: numeroFmt },
+                },
+              }
+            : prev.clientes;
         return {
+          ...prev,
           docs: [doc, ...prev.docs],
           contadores: { ...prev.contadores, [clave]: numero },
+          clientes,
         };
       });
       // el objeto se arma dentro del setState (síncrono en React 18/19)
@@ -171,12 +209,15 @@ export function useFacturacion() {
           motivo,
           ajustaA: src.numeroFmt,
           anuladaPor: null,
+          entrega: src.entrega ?? null,
+          pagaConCents: null,
           simulado: true,
         };
         const docs = prev.docs.map((d) =>
           d.id === docId ? { ...d, estado: "anulado" as const, anuladaPor: nc.numeroFmt } : d,
         );
         return {
+          ...prev,
           docs: [nc, ...docs],
           contadores: { ...prev.contadores, [clave]: numero },
         };
@@ -229,9 +270,12 @@ export function useFacturacion() {
           motivo,
           ajustaA: src.numeroFmt,
           anuladaPor: null,
+          entrega: src.entrega ?? null,
+          pagaConCents: null,
           simulado: true,
         };
         return {
+          ...prev,
           docs: [nc, ...prev.docs],
           contadores: { ...prev.contadores, [clave]: numero },
         };
@@ -273,9 +317,12 @@ export function useFacturacion() {
           motivo: "",
           ajustaA: null,
           anuladaPor: null,
+          entrega: src.entrega ?? null,
+          pagaConCents: null,
           simulado: true,
         };
         return {
+          ...prev,
           docs: [rem, ...prev.docs],
           contadores: { ...prev.contadores, [clave]: numero },
         };
@@ -289,7 +336,36 @@ export function useFacturacion() {
     [guardar],
   );
 
-  const vaciar = useCallback(() => guardar(() => ({ ...VACIO })), [guardar]);
+  const vaciar = useCallback(() => guardar(() => ({ ...VACIO, clientes: {} })), [guardar]);
+
+  /** lo que se acordó con ese cliente la última vez (o null si es la primera) */
+  const condDe = useCallback(
+    (clienteId: number | null): CondCliente | null =>
+      clienteId == null ? null : (estado.clientes[`c${clienteId}`] ?? null),
+    [estado.clientes],
+  );
+
+  /** fija el descuento y la forma de pago de un cliente, sin emitir nada */
+  const guardarCond = useCallback(
+    (clienteId: number | null, cond: { descPct: number; medioPago: string }) => {
+      if (clienteId == null) return;
+      guardar((prev) => {
+        const actual = prev.clientes[`c${clienteId}`];
+        return {
+          ...prev,
+          clientes: {
+            ...prev.clientes,
+            [`c${clienteId}`]: {
+              descPct: cond.descPct,
+              medioPago: cond.medioPago,
+              ultima: actual?.ultima ?? null,
+            },
+          },
+        };
+      });
+    },
+    [guardar],
+  );
 
   const docs = estado.docs;
   const porTipo = useMemo(
@@ -301,7 +377,20 @@ export function useFacturacion() {
     [docs],
   );
 
-  return { docs, porTipo, contadores: estado.contadores, listo, emitir, anularConNota, notaParcial, remitoDesde, borrar, vaciar };
+  return {
+    docs,
+    porTipo,
+    contadores: estado.contadores,
+    listo,
+    emitir,
+    anularConNota,
+    notaParcial,
+    remitoDesde,
+    borrar,
+    vaciar,
+    condDe,
+    guardarCond,
+  };
 }
 
 export type FacturacionStore = ReturnType<typeof useFacturacion>;
