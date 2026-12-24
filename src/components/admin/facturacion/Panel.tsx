@@ -654,13 +654,22 @@ export default function FacturacionPanel({
   const { factura, remito, nc } = store.porTipo;
   const pendientes = pedidos.filter((p) => p.status === "pendiente").length;
 
+  // mismo repertorio de colores que la ficha del cliente: sólo se pinta la pestaña elegida
+  const TONOS = {
+    amarillo: "bg-gradient-to-b from-[#ffe14d] to-[#f5c400] text-ink",
+    oscuro: "bg-gradient-to-b from-[#2c2c2c] to-[#131313] text-yellow",
+    verde: "bg-gradient-to-b from-[#38c324] to-[#1b7d0f] text-white",
+    blanco: "bg-gradient-to-b from-white to-[#eceae3] text-amber border border-black/5",
+    rosa: "bg-gradient-to-b from-[#fb7185] to-[#e11d48] text-white",
+  } as const;
+
   const tabs: { id: TabId; label: string; icon: React.ReactNode; badge: number; tone: string }[] = [
-    { id: "mostrador", label: "Mostrador", icon: <ShoppingCart className="h-4 w-4" />, badge: 0, tone: "bg-yellow text-ink" },
-    { id: "pedidos", label: "Pedidos", icon: <Package className="h-4 w-4" />, badge: pendientes, tone: "bg-[#eef2ff] text-[#4338ca]" },
-    { id: "remitos", label: "Remitos", icon: <Truck className="h-4 w-4" />, badge: remito.length, tone: "bg-[#ecfdf5] text-[#047857]" },
-    { id: "comprobantes", label: "Facturas", icon: <ReceiptText className="h-4 w-4" />, badge: factura.length, tone: "bg-[#fff7ed] text-[#c2410c]" },
-    { id: "notas", label: "Notas de crédito", icon: <FileMinus2 className="h-4 w-4" />, badge: nc.length, tone: "bg-[#fdf2f8] text-[#9d174d]" },
-    { id: "resumen", label: "Resumen del día", icon: <BarChart3 className="h-4 w-4" />, badge: 0, tone: "bg-[#f1ede2] text-ink" },
+    { id: "mostrador", label: "Mostrador", icon: <ShoppingCart className="h-[17px] w-[17px]" />, badge: 0, tone: TONOS.amarillo },
+    { id: "pedidos", label: "Pedidos", icon: <Package className="h-[17px] w-[17px]" />, badge: pendientes, tone: TONOS.oscuro },
+    { id: "remitos", label: "Remitos", icon: <Truck className="h-[17px] w-[17px]" />, badge: remito.length, tone: TONOS.blanco },
+    { id: "comprobantes", label: "Facturas", icon: <ReceiptText className="h-[17px] w-[17px]" />, badge: factura.length, tone: TONOS.amarillo },
+    { id: "notas", label: "Notas de crédito", icon: <FileMinus2 className="h-[17px] w-[17px]" />, badge: nc.length, tone: TONOS.rosa },
+    { id: "resumen", label: "Resumen del día", icon: <BarChart3 className="h-[17px] w-[17px]" />, badge: 0, tone: TONOS.verde },
   ];
 
   function traerPedido(p: PedidoLite) {
@@ -700,53 +709,54 @@ export default function FacturacionPanel({
 
   return (
     <div className="space-y-4">
-      {/* cartel de simulación */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-yellow bg-[#fffbe8] px-3 py-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-yellow">
-          prueba
-        </span>
-        <p className="min-w-0 flex-1 text-[11.5px] font-semibold leading-snug text-ink">
-          Los comprobantes son de mentira: no van a ARCA y no se guardan en la base. Quedan en este navegador.
-        </p>
-        {store.listo && store.docs.length > 0 && (
-          <span className="font-mono text-[10.5px] text-gray-500">{store.docs.length} guardado(s)</span>
-        )}
-      </div>
-
       {/* dock */}
-      <div className="dock-bar -mx-1 flex w-full items-center gap-1 overflow-x-auto rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-1.5">
-        {tabs.map((t) => {
-          const activo = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={activo}
-              data-dock={t.label}
-              onClick={() => setTab(t.id)}
-              title={t.label}
-              className={`dock-item flex shrink-0 items-center gap-1.5 rounded-[11px] px-2 py-1.5 transition ${
-                activo ? "bg-navy text-white shadow-[0_2px_6px_rgba(0,0,0,.25)]" : "text-gray-600 hover:bg-black/[0.055]"
-              }`}
-            >
-              <span className={`relative flex h-[26px] w-[26px] items-center justify-center rounded-[8px] ${t.tone}`}>
-                {t.icon}
-                {t.badge > 0 && (
-                  <span
-                    data-badge={t.badge}
-                    className="pointer-events-none absolute -right-[6px] -top-[5px] flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[#e11d48] px-[3px] text-[9px] font-black leading-none text-white ring-2 ring-white"
-                  >
-                    {t.badge > 99 ? "99+" : t.badge}
-                  </span>
-                )}
-              </span>
-              <span className={`whitespace-nowrap text-[12px] leading-none ${activo ? "font-extrabold" : "font-bold"}`}>
-                {t.label}
-              </span>
-            </button>
-          );
-        })}
+      {/* dock: mismo dibujo que el de la ficha del cliente */}
+      <div className="min-w-0 flex-1 overflow-x-auto pb-1 thin-scroll">
+        <div
+          data-testid="facturacion-dock"
+          role="tablist"
+          aria-label="Secciones de facturación"
+          className="dock-bar mx-auto flex w-max min-w-full items-center justify-between gap-[4px] rounded-[15px] border border-black/10 bg-[#fdfcf9] px-1.5 py-[6px]"
+          style={{ boxShadow: "0 6px 16px -10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.85)" }}
+        >
+          {tabs.map((t) => {
+            const activo = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={activo}
+                data-dock={t.label}
+                onClick={() => setTab(t.id)}
+                title={t.label}
+                style={{ transformOrigin: "50% 100%" }}
+                className={`dock-item group relative flex shrink-0 items-center gap-[7px] rounded-[11px] px-[9px] py-[5px] transition-[transform,background-color,color] duration-150 hover:[transform:scale(1.04)] ${
+                  activo ? "bg-navy text-white shadow-[0_2px_6px_rgba(0,0,0,.25)]" : "text-gray-600 hover:bg-black/[0.055] hover:text-gray-900"
+                }`}
+              >
+                <span
+                  className={`relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] ${
+                    activo ? t.tone : "bg-gradient-to-b from-[#f4f1ea] to-[#e7e3d8] text-[#a8a29e]"
+                  } ${activo ? "" : "shadow-[0_1px_3px_rgba(0,0,0,.18),inset_0_1px_0_rgba(255,255,255,.35)]"}`}
+                >
+                  {t.icon}
+                  {t.badge > 0 && (
+                    <span
+                      data-badge={t.badge}
+                      className="pointer-events-none absolute -right-[7px] -top-[6px] z-10 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[#e11d48] px-[3px] text-[9px] font-black leading-none text-white shadow-[0_1px_3px_rgba(0,0,0,.35)] ring-2 ring-white"
+                    >
+                      {t.badge > 99 ? "99+" : t.badge}
+                    </span>
+                  )}
+                </span>
+                <span className={`whitespace-nowrap text-[12px] leading-none ${activo ? "font-extrabold" : "font-bold"}`}>
+                  {t.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {aviso && (

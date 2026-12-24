@@ -1230,8 +1230,10 @@ function DockItem({
       }`}
     >
       <span
-        className={`relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] ${tileBg[tile] ?? tileBg["t-white"]} ${
-          active ? "" : "shadow-[0_1px_3px_rgba(0,0,0,.18),inset_0_1px_0_rgba(255,255,255,.35)]"
+        className={`relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] ${
+          active
+            ? tileBg[tile] ?? tileBg["t-white"]
+            : "bg-gradient-to-b from-[#f4f1ea] to-[#e7e3d8] text-[#a8a29e] shadow-[0_1px_3px_rgba(0,0,0,.18),inset_0_1px_0_rgba(255,255,255,.35)]"
         }`}
       >
         {icon}
