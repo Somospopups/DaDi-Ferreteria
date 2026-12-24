@@ -16,8 +16,23 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, Pencil, Printer, ScanLine, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  Check,
+  ChevronRight,
+  IdCard,
+  Pencil,
+  Printer,
+  Receipt,
+  ScanLine,
+  Store,
+  Trash2,
+  UserRound,
+  X,
+} from "lucide-react";
 import { BotonCamara, usePistola } from "./LectorCodigos";
+import { EstilosMovimiento } from "./movimiento";
 import { imprimir, type Emisor } from "./impresion";
 import type { FacturacionStore } from "./almacen";
 import {
@@ -133,6 +148,92 @@ const PAGOS: { nombre: string; dibujo: React.ReactNode; nota: string }[] = [
 
 const ATAJOS_EFECTIVO = [5000, 10000, 20000, 50000];
 
+/**
+ * Quién compra. En el mostrador la pregunta es "¿consumidor final?" y, si no,
+ * qué es: con eso cambia lo que hay que pedirle y la letra del comprobante.
+ *   · consumidor final ...... sin datos, factura B
+ *   · con DNI .............. para la garantía o un cambio, factura B
+ *   · responsable inscripto . CUIT, factura A (discrimina IVA)
+ *   · monotributista ........ CUIT, factura A (le sirve para deducir)
+ *   · exento ................ CUIT, factura B
+ */
+const RECEPTORES: {
+  key: string;
+  label: string;
+  nota: string;
+  condIva: number;
+  docTipo: number;
+  pideDoc: boolean;
+  letra: Letra;
+  icono: React.ReactNode;
+}[] = [
+  { key: "cf", label: "Consumidor final", nota: "sin datos · B", condIva: 5, docTipo: 99, pideDoc: false, letra: "B", icono: <UserRound className="h-[17px] w-[17px]" /> },
+  { key: "dni", label: "Con DNI", nota: "garantía · B", condIva: 5, docTipo: 96, pideDoc: true, letra: "B", icono: <IdCard className="h-[17px] w-[17px]" /> },
+  { key: "ri", label: "Resp. inscripto", nota: "CUIT · A", condIva: 1, docTipo: 80, pideDoc: true, letra: "A", icono: <Building2 className="h-[17px] w-[17px]" /> },
+  { key: "mono", label: "Monotributista", nota: "CUIT · A", condIva: 6, docTipo: 80, pideDoc: true, letra: "A", icono: <Store className="h-[17px] w-[17px]" /> },
+  { key: "exento", label: "Exento", nota: "CUIT · B", condIva: 4, docTipo: 80, pideDoc: true, letra: "B", icono: <Receipt className="h-[17px] w-[17px]" /> },
+];
+
+/** qué tarjeta corresponde al cliente cargado (si vino de la lista, ninguna) */
+function receptorDe(c: Cliente) {
+  if (c.id != null) return "";
+  if (c.docTipo === 96) return "dni";
+  if (c.condIva === 1) return "ri";
+  if (c.condIva === 6) return "mono";
+  if (c.condIva === 4) return "exento";
+  return "cf";
+}
+
+/** Todo lo cargado en una venta en proceso: se guarda y se retoma al cambiar de solapa. */
+export type BorradorDatos = {
+  paso: number;
+  items: Item[];
+  cliente: Cliente;
+  descuento: number;
+  medioPago: string;
+  pagaCon: string;
+  entregaModo: "retiro" | "envio";
+  retira: "cliente" | "tercero";
+  terceroNombre: string;
+  terceroDoc: string;
+  direccion: string;
+  ciudad: string;
+  cuando: string;
+  kind: DocKind;
+  letra: Letra;
+  fecha: string;
+  ptoVta: number;
+  obs: string;
+  formato: "ticket" | "a4";
+  origenPedido: number | null;
+};
+
+/** Venta recién abierta: todo vacío y en la primera pantalla. */
+export function borradorVacio(ptoVta = 1): BorradorDatos {
+  return {
+    paso: 1,
+    items: [],
+    cliente: CONSUMIDOR_FINAL,
+    descuento: 0,
+    medioPago: MEDIOS_PAGO[0],
+    pagaCon: "",
+    entregaModo: "retiro",
+    retira: "cliente",
+    terceroNombre: "",
+    terceroDoc: "",
+    direccion: "",
+    ciudad: "",
+    cuando: "Hoy",
+    kind: "factura",
+    letra: "B",
+    fecha: hoyISO(),
+    ptoVta,
+    obs: "",
+    formato: "a4",
+    origenPedido: null,
+  };
+}
+
 /** Cabecera compacta de cada pantalla: dibujo + título + bajada en una línea */
 function Hero({ dibujo, titulo, bajada }: { dibujo: React.ReactNode; titulo: string; bajada: string }) {
   return (
@@ -156,6 +257,8 @@ export default function Mostrador({
   pedidoInicial,
   onLimpiarPedido,
   onIrA,
+  borrador,
+  onCambio,
 }: {
   productos: ProdLite[];
   clientes: CliLite[];
@@ -164,35 +267,53 @@ export default function Mostrador({
   pedidoInicial: PedidoLite | null;
   onLimpiarPedido: () => void;
   onIrA: (tab: string) => void;
+  /** lo que esta venta ya tenía cargado (al volver desde otra solapa) */
+  borrador: BorradorDatos;
+  /** avisa cada cambio para no perder nada al cambiar de venta */
+  onCambio?: (datos: BorradorDatos) => void;
 }) {
-  const [paso, setPaso] = useState(1);
-  const [items, setItems] = useState<Item[]>([]);
-  const [cliente, setCliente] = useState<Cliente>(CONSUMIDOR_FINAL);
-  const [descuento, setDescuento] = useState(0);
-  const [medioPago, setMedioPago] = useState(MEDIOS_PAGO[0]);
-  const [pagaCon, setPagaCon] = useState("");
+  const [paso, setPaso] = useState(borrador.paso);
+  const [items, setItems] = useState<Item[]>(borrador.items);
+  const [cliente, setCliente] = useState<Cliente>(borrador.cliente);
+  const [descuento, setDescuento] = useState(borrador.descuento);
+  const [medioPago, setMedioPago] = useState(borrador.medioPago);
+  const [pagaCon, setPagaCon] = useState(borrador.pagaCon);
   const [editandoDesc, setEditandoDesc] = useState(false);
 
-  const [entregaModo, setEntregaModo] = useState<"retiro" | "envio">("retiro");
-  const [retira, setRetira] = useState<"cliente" | "tercero">("cliente");
-  const [terceroNombre, setTerceroNombre] = useState("");
-  const [terceroDoc, setTerceroDoc] = useState("");
-  const [direccion, setDireccion] = useState("");
-  const [ciudad, setCiudad] = useState("");
-  const [cuando, setCuando] = useState("Hoy");
+  const [entregaModo, setEntregaModo] = useState<"retiro" | "envio">(borrador.entregaModo);
+  const [retira, setRetira] = useState<"cliente" | "tercero">(borrador.retira);
+  const [terceroNombre, setTerceroNombre] = useState(borrador.terceroNombre);
+  const [terceroDoc, setTerceroDoc] = useState(borrador.terceroDoc);
+  const [direccion, setDireccion] = useState(borrador.direccion);
+  const [ciudad, setCiudad] = useState(borrador.ciudad);
+  const [cuando, setCuando] = useState(borrador.cuando);
 
   const [entrada, setEntrada] = useState("");
   const [buscaCliente, setBuscaCliente] = useState("");
-  const [kind, setKind] = useState<DocKind>("factura");
-  const [letra, setLetra] = useState<Letra>("B");
-  const [fecha, setFecha] = useState(hoyISO());
-  const [ptoVta, setPtoVta] = useState(emisor.ptoVta || 1);
-  const [obs, setObs] = useState("");
-  const [formato, setFormato] = useState<"ticket" | "a4">("a4");
+  const [kind, setKind] = useState<DocKind>(borrador.kind);
+  const [letra, setLetra] = useState<Letra>(borrador.letra);
+  const [fecha, setFecha] = useState(borrador.fecha);
+  const [ptoVta, setPtoVta] = useState(borrador.ptoVta || emisor.ptoVta || 1);
+  const [obs, setObs] = useState(borrador.obs);
+  const [formato, setFormato] = useState<"ticket" | "a4">(borrador.formato);
   const [editando, setEditando] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ultimo, setUltimo] = useState<Doc | null>(null);
-  const [origenPedido, setOrigenPedido] = useState<number | null>(null);
+  const [origenPedido, setOrigenPedido] = useState<number | null>(borrador.origenPedido);
+  /** renglón que está saliendo (para animar el borrado antes de sacarlo) */
+  const [saliendo, setSaliendo] = useState<string | null>(null);
+
+  /* cada cambio se avisa para arriba: así la solapa muestra el nombre al instante
+     y al volver a esta venta no falta nada */
+  useEffect(() => {
+    onCambio?.({
+      paso, items, cliente, descuento, medioPago, pagaCon,
+      entregaModo, retira, terceroNombre, terceroDoc, direccion, ciudad, cuando,
+      kind, letra, fecha, ptoVta, obs, formato, origenPedido,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paso, items, cliente, descuento, medioPago, pagaCon, entregaModo, retira, terceroNombre,
+      terceroDoc, direccion, ciudad, cuando, kind, letra, fecha, ptoVta, obs, formato, origenPedido]);
 
   /* un pedido del sitio entra cargado: cliente + renglones */
   useEffect(() => {
@@ -227,6 +348,10 @@ export default function Mostrador({
   const totales = useMemo(() => totalesDe(items, letra), [items, letra]);
   const faltan = useMemo(() => revisarAntesDeEmitir(kind, letra, items, cliente), [kind, letra, items, cliente]);
   const esFactura = kind === "factura";
+
+  /* qué tipo de cliente está cargado, y si el documento cierra */
+  const receptor = receptorDe(cliente);
+  const docOk = receptor === "dni" ? cliente.doc.length >= 7 : receptor ? cuitValido(cliente.doc) : null;
 
   const pagaCents = Math.round(Number(pagaCon.replace(",", ".")) * 100) || 0;
   const vuelto = pagaCents - totales.totalCents;
@@ -325,6 +450,24 @@ export default function Mostrador({
 
   function cambiar(key: string, patch: Partial<Item>) {
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
+  }
+
+  /** borra un renglón con su animación de salida */
+  function quitar(key: string) {
+    if (saliendo) return;
+    setSaliendo(key);
+    window.setTimeout(() => {
+      setItems((prev) => prev.filter((i) => i.key !== key));
+      setSaliendo(null);
+    }, 210);
+  }
+
+  /** toca una de las tarjetas de "¿qué es?": arma el cliente y sugiere la letra */
+  function elegirReceptor(r: (typeof RECEPTORES)[number]) {
+    const base: Cliente = { ...CONSUMIDOR_FINAL, condIva: r.condIva, docTipo: r.docTipo, doc: r.pideDoc ? cliente.doc : "" };
+    setCliente(base);
+    setBuscaCliente("");
+    if (kind === "factura") setLetra(r.letra);
   }
 
   function aplicarDescuento(nuevo: number) {
@@ -440,6 +583,7 @@ export default function Mostrador({
   return (
     <div className="w-full">
       {/* animaciones propias (sin librerías) */}
+      <EstilosMovimiento />
       <style>{`
         @keyframes dadiIn { from { opacity:0; transform: translateY(10px) } to { opacity:1; transform:none } }
         @keyframes dadiPop { 0% { transform: scale(.96) } 60% { transform: scale(1.02) } 100% { transform: scale(1) } }
@@ -479,7 +623,7 @@ export default function Mostrador({
                   <span
                     aria-hidden
                     className={`absolute left-0 right-1/2 top-[15px] h-[3px] rounded-full transition-colors duration-500 ${
-                      hecho || actual ? "bg-brand" : "bg-[#e5e0d3]"
+                      hecho || actual ? "bg-brand mv-linea" : "bg-[#e5e0d3]"
                     }`}
                   />
                 )}
@@ -487,7 +631,7 @@ export default function Mostrador({
                   <span
                     aria-hidden
                     className={`absolute left-1/2 right-0 top-[15px] h-[3px] rounded-full transition-colors duration-500 ${
-                      hecho ? "bg-brand" : "bg-[#e5e0d3]"
+                      hecho ? "bg-brand mv-linea" : "bg-[#e5e0d3]"
                     }`}
                   />
                 )}
@@ -520,7 +664,7 @@ export default function Mostrador({
 
       {/* ============ contenido del paso (izquierda) + resumen (derecha) ============ */}
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_268px]">
-        <div key={paso} className="dadi-in space-y-2.5">
+        <div key={paso} className="mv-escalona space-y-2.5">
           {/* ------------------------------- 1. CLIENTE ------------------------------- */}
           {paso === 1 && (
             <>
@@ -531,19 +675,65 @@ export default function Mostrador({
                   bajada="Tocá consumidor final o buscá al cliente. Si es de la casa, su descuento se aplica solo."
                 />
 
-                <button
-                  type="button"
-                  onClick={() => elegirCliente(CONSUMIDOR_FINAL)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition ${
-                    cliente.id == null ? "border-ink bg-ink text-white" : "border-[#e0dbcd] bg-white hover:border-ink"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <DibujoPersona className={`h-5 w-5 ${cliente.id == null ? "text-yellow" : "text-gray-400"}`} />
-                    <span className="text-[13px] font-bold">Consumidor final</span>
-                  </span>
-                  {cliente.id == null ? <Check className="h-4 w-4" /> : <ChevronRight className="h-4 w-4 text-gray-400" />}
-                </button>
+                {/* ¿qué es el que está comprando? */}
+                <div className="grid grid-cols-5 gap-1.5">
+                  {RECEPTORES.map((r) => {
+                    const on = receptor === r.key;
+                    return (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onClick={() => elegirReceptor(r)}
+                        aria-pressed={on}
+                        title={`${r.label} — ${r.nota}`}
+                        className={`mv-brillo flex flex-col items-center gap-0.5 rounded-lg border px-1 py-1.5 transition duration-200 ${
+                          on
+                            ? "border-ink bg-ink text-white shadow-[0_3px_10px_rgba(0,0,0,.18)]"
+                            : "border-[#e0dbcd] bg-white text-gray-700 hover:-translate-y-[1px] hover:border-ink hover:shadow-sm active:scale-95"
+                        }`}
+                      >
+                        <span className={on ? "text-yellow" : "text-gray-400"}>{r.icono}</span>
+                        <span className="text-center text-[10px] font-extrabold leading-tight">{r.label}</span>
+                        <span className={`text-center text-[8.5px] leading-tight ${on ? "text-white/60" : "text-gray-400"}`}>
+                          {r.nota}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* si hay que identificarlo, se pide acá nomás */}
+                {receptor && receptor !== "cf" && (
+                  <div className="mv-bajar mt-1.5 grid grid-cols-[1fr_120px] gap-1.5">
+                    <input
+                      value={cliente.name === CONSUMIDOR_FINAL.name ? "" : cliente.name}
+                      onChange={(e) => setCliente({ ...cliente, name: e.target.value || CONSUMIDOR_FINAL.name })}
+                      placeholder={receptor === "dni" ? "Nombre (opcional)" : "Razón social"}
+                      className="input h-9 text-[12.5px]"
+                      aria-label="Nombre del cliente"
+                    />
+                    <input
+                      value={cliente.doc}
+                      onChange={(e) =>
+                        setCliente({
+                          ...cliente,
+                          doc: e.target.value.replace(/\D/g, "").slice(0, receptor === "dni" ? 8 : 11),
+                        })
+                      }
+                      placeholder={receptor === "dni" ? "DNI" : "CUIT"}
+                      className={`input h-9 font-mono text-[12.5px] ${
+                        docOk === false ? "border-red-400" : docOk ? "border-brand" : ""
+                      }`}
+                      inputMode="numeric"
+                      aria-label={receptor === "dni" ? "DNI" : "CUIT"}
+                    />
+                  </div>
+                )}
+                {docOk === false && (
+                  <p className="mv-temblor mt-1 text-[10.5px] font-semibold text-red-600">
+                    {receptor === "dni" ? "El DNI son 7 u 8 números." : "Ese CUIT no cierra: revisá el último número."}
+                  </p>
+                )}
 
                 <div className="relative mt-2">
                   <input
@@ -653,7 +843,9 @@ export default function Mostrador({
                   </div>
                 )}
 
-                {aviso && <p className="mt-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700">{aviso}</p>}
+                {aviso && (
+                  <p className="mv-temblor mt-1.5 rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700">{aviso}</p>
+                )}
               </div>
 
               <div className="card overflow-hidden">
@@ -669,7 +861,11 @@ export default function Mostrador({
                         const abierto = editando === it.key;
                         return (
                           <li key={it.key} className="border-b border-[#f0ece1] last:border-0">
-                            <div className="dadi-fade flex items-center gap-2 px-2.5 py-1.5">
+                            <div
+                              className={`flex items-center gap-2 px-2.5 py-1.5 ${
+                                saliendo === it.key ? "mv-salir" : "mv-entrar"
+                              }`}
+                            >
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-[12.5px] font-semibold text-ink">{it.name}</p>
                                 <p className="truncate text-[10px] text-gray-500">
@@ -679,7 +875,7 @@ export default function Mostrador({
                               <div className="flex shrink-0 items-center rounded-md border border-[#e0dbcd]">
                                 <button
                                   type="button"
-                                  className="h-7 w-6 text-[15px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
+                                  className="h-7 w-6 text-[15px] font-bold text-gray-600 transition hover:bg-[#f6f3ea] active:scale-90"
                                   onClick={() => cambiar(it.key, { qty: Math.max(0, it.qty - 1) })}
                                   aria-label="restar"
                                 >
@@ -694,7 +890,7 @@ export default function Mostrador({
                                 />
                                 <button
                                   type="button"
-                                  className="h-7 w-6 text-[15px] font-bold text-gray-600 hover:bg-[#f6f3ea]"
+                                  className="h-7 w-6 text-[15px] font-bold text-gray-600 transition hover:bg-[#f6f3ea] active:scale-90"
                                   onClick={() => cambiar(it.key, { qty: it.qty + 1 })}
                                   aria-label="sumar"
                                 >
@@ -717,8 +913,8 @@ export default function Mostrador({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setItems((prev) => prev.filter((i) => i.key !== it.key))}
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
+                                onClick={() => quitar(it.key)}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition hover:bg-red-50 hover:text-red-600 active:scale-90"
                                 aria-label={`quitar ${it.name}`}
                               >
                                 <X className="h-3.5 w-3.5" />
@@ -807,10 +1003,10 @@ export default function Mostrador({
                       key={p.nombre}
                       type="button"
                       onClick={() => setMedioPago(p.nombre)}
-                      className={`flex flex-col items-start gap-1 rounded-lg border px-2.5 py-2 text-left transition ${
+                      className={`mv-brillo flex flex-col items-start gap-1 rounded-lg border px-2.5 py-2 text-left transition duration-200 ${
                         activo
-                          ? "dadi-pop border-ink bg-ink text-white shadow-[0_3px_10px_rgba(0,0,0,.18)]"
-                          : "border-[#e0dbcd] bg-white text-gray-700 hover:border-ink hover:shadow-sm"
+                          ? "mv-pop border-ink bg-ink text-white shadow-[0_3px_10px_rgba(0,0,0,.18)]"
+                          : "border-[#e0dbcd] bg-white text-gray-700 hover:-translate-y-[1px] hover:border-ink hover:shadow-sm active:scale-95"
                       }`}
                       aria-pressed={activo}
                     >
@@ -1367,7 +1563,12 @@ export default function Mostrador({
 
             <div className="mt-2 flex items-end justify-between border-t border-[#eae5da] pt-2">
               <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-gray-500">Total</span>
-              <span className="font-mono text-[21px] font-extrabold leading-none text-ink">{plata(totales.totalCents)}</span>
+              <span
+                key={totales.totalCents}
+                className="mv-pop rounded-md px-1 font-mono text-[21px] font-extrabold leading-none text-ink"
+              >
+                {plata(totales.totalCents)}
+              </span>
             </div>
 
             {paso === 6 ? (
@@ -1376,7 +1577,7 @@ export default function Mostrador({
                   type="button"
                   disabled={faltan.length > 0}
                   onClick={() => emitir(true)}
-                  className="btn-primary mt-2 h-11 w-full bg-brand text-[14px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+                  className="btn-primary mt-2 h-11 w-full bg-brand text-[14px] text-white transition hover:bg-brand-dark active:scale-95"
                 >
                   <Printer className="h-4 w-4" /> Emitir e imprimir
                 </button>
@@ -1402,7 +1603,7 @@ export default function Mostrador({
                 type="button"
                 disabled={paso === 2 ? items.length === 0 : paso === 4 ? !entregaOk : false}
                 onClick={() => irA(paso + 1)}
-                className="btn-primary mt-2 h-11 w-full bg-brand text-[14px] text-white transition hover:bg-brand-dark active:scale-[0.99]"
+                className="btn-primary mt-2 h-11 w-full bg-brand text-[14px] text-white transition hover:bg-brand-dark active:scale-95"
               >
                 Seguir <ChevronRight className="h-4 w-4" />
               </button>

@@ -9,7 +9,7 @@
  * la base, a Turso ni a ARCA.
  */
 
-import { useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -21,13 +21,17 @@ import {
   FileMinus2,
   FileText,
   Package,
+  Plus,
   Printer,
   ReceiptText,
   ShoppingCart,
   Trash2,
   Truck,
+  X,
 } from "lucide-react";
-import Mostrador, { type CliLite, type PedidoLite, type ProdLite } from "./Mostrador";
+import Mostrador, { borradorVacio, type BorradorDatos, type CliLite, type PedidoLite, type ProdLite } from "./Mostrador";
+import Dialogo, { DialogoTexto } from "./Dialogo";
+import { EstilosMovimiento } from "./movimiento";
 import { useFacturacion } from "./almacen";
 import { imprimir, type Emisor } from "./impresion";
 import {
@@ -46,6 +50,54 @@ import {
 type TabId = "mostrador" | "pedidos" | "remitos" | "comprobantes" | "notas" | "resumen";
 
 const ESTADOS_PEDIDO = ["todos", "pendiente", "enviado", "entregado"] as const;
+
+/* ---------------------------------------------------------------------------
+   Ventas en proceso
+   El mostrador puede tener varias abiertas a la vez: si el cliente dice
+   "esperame", se abre otra con el botón + y la primera queda como solapa
+   esperando. Todo vive en este navegador (localStorage), igual que los
+   comprobantes: no se escribe nada en la base.
+--------------------------------------------------------------------------- */
+const VENTAS_KEY = "dadi-facturacion-ventas";
+
+type Venta = { id: string; numero: number; datos: BorradorDatos };
+
+function idVenta() {
+  return `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function ventaNueva(numero: number, ptoVta = 1): Venta {
+  return { id: idVenta(), numero, datos: borradorVacio(ptoVta) };
+}
+
+function nombreVenta(v: Venta) {
+  const n = v.datos?.cliente?.name?.trim();
+  return v.datos?.cliente?.id != null && n ? n : `Venta ${v.numero}`;
+}
+
+function leerVentas(): Venta[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(VENTAS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as Venta[];
+    if (!Array.isArray(arr)) return [];
+    // si una venta guardada viene de una versión anterior, se completa con los valores por defecto
+    return arr
+      .filter((v) => v && typeof v.id === "string" && v.datos)
+      .map((v) => ({ ...v, datos: { ...borradorVacio(), ...v.datos } }));
+  } catch {
+    return [];
+  }
+}
+
+function guardarVentas(lista: Venta[]) {
+  try {
+    window.localStorage.setItem(VENTAS_KEY, JSON.stringify(lista));
+  } catch {
+    /* si el navegador no deja, seguimos igual */
+  }
+}
 
 /** Título de paso, igual que en el mostrador. */
 function Paso({ n, children }: { n: number; children: React.ReactNode }) {
@@ -651,6 +703,94 @@ export default function FacturacionPanel({
   const [pedido, setPedido] = useState<PedidoLite | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
+  /* diálogos de la app (estilo iOS): nunca window.confirm ni window.prompt */
+  type DialogoAbierto =
+    | { tipo: "descartar"; venta: Venta }
+    | { tipo: "anular"; doc: Doc }
+    | { tipo: "borrar"; doc: Doc }
+    | null;
+  const [dialogo, setDialogo] = useState<DialogoAbierto>(null);
+  const [motivo, setMotivo] = useState("Anulación total");
+
+  /* ventas abiertas en el mostrador: la activa y las que quedaron esperando */
+  const [ventas, setVentas] = useState<Venta[]>([]);
+  const [activa, setActiva] = useState("");
+  /* animaciones de las solapas: la que nace hace pop y la que se va se desarma */
+  const [nuevaId, setNuevaId] = useState<string | null>(null);
+  const [ventaSaliendo, setVentaSaliendo] = useState<string | null>(null);
+
+  /* cada vez que cambiás de pestaña el contenido entra de nuevo */
+  const [animTab, setAnimTab] = useState(false);
+  useEffect(() => {
+    setAnimTab(false);
+    const raf = window.requestAnimationFrame(() => setAnimTab(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [tab]);
+  useEffect(() => {
+    const guardadas = leerVentas();
+    if (guardadas.length > 0) {
+      setVentas(guardadas);
+      setActiva(guardadas[0].id);
+    } else {
+      const v = ventaNueva(1);
+      setVentas([v]);
+      setActiva(v.id);
+    }
+  }, []);
+
+  const ventaActiva = ventas.find((v) => v.id === activa) ?? null;
+
+  const actualizarVenta = useCallback((id: string, datos: BorradorDatos) => {
+    setVentas((prev) => {
+      const i = prev.findIndex((v) => v.id === id);
+      if (i < 0) return prev;
+      const copia = [...prev];
+      copia[i] = { ...copia[i], datos };
+      guardarVentas(copia);
+      return copia;
+    });
+  }, []);
+  const cambiarVenta = useCallback((datos: BorradorDatos) => actualizarVenta(activa, datos), [activa, actualizarVenta]);
+
+  function numeroProximo() {
+    return ventas.reduce((m, v) => Math.max(m, v.numero), 0) + 1;
+  }
+  function guardarLista(lista: Venta[]) {
+    setVentas(lista);
+    guardarVentas(lista);
+  }
+
+  /** el botón + del dock: abre otra venta sin cerrar la que está en curso */
+  function abrirVenta() {
+    const v = ventaNueva(numeroProximo(), emisor.ptoVta || 1);
+    guardarLista([...ventas, v]);
+    setActiva(v.id);
+    setNuevaId(v.id);
+    setPedido(null);
+    setTab("mostrador");
+    setAviso(null);
+  }
+
+  function irAVenta(id: string) {
+    setActiva(id);
+    setTab("mostrador");
+  }
+
+  /** la cruz de la solapa: primero pregunta con el diálogo de la app */
+  function descartarVenta(v: Venta) {
+    setDialogo({ tipo: "descartar", venta: v });
+  }
+
+  function descartarDeVerdad(v: Venta) {
+    const nombre = nombreVenta(v);
+    const esActiva = v.id === activa;
+    let resto = ventas.filter((x) => x.id !== v.id);
+    if (resto.length === 0) resto = [ventaNueva(numeroProximo(), emisor.ptoVta || 1)];
+    guardarLista(resto);
+    if (esActiva) setActiva(resto[0].id);
+    setAviso(`Descartaste "${nombre}".`);
+  }
+
   const { factura, remito, nc } = store.porTipo;
   const pendientes = pedidos.filter((p) => p.status === "pendiente").length;
 
@@ -673,9 +813,14 @@ export default function FacturacionPanel({
   ];
 
   function traerPedido(p: PedidoLite) {
+    // el pedido entra en una venta nueva, así no pisa la que está en curso
+    const v = ventaNueva(numeroProximo(), emisor.ptoVta || 1);
+    guardarLista([...ventas, v]);
+    setActiva(v.id);
+    setNuevaId(v.id);
     setPedido(p);
     setTab("mostrador");
-    setAviso(`Pedido #${p.id} cargado en el mostrador.`);
+    setAviso(`Pedido #${p.id} cargado en una venta nueva.`);
   }
 
   function facturarRemito(d: Doc) {
@@ -694,21 +839,44 @@ export default function FacturacionPanel({
   }
 
   function anular(d: Doc) {
-    const motivo = window.prompt(`Motivo de la nota de crédito que anula ${d.numeroFmt}:`, "Anulación total");
-    if (motivo === null) return;
-    store.anularConNota(d.id, motivo || "Anulación total", emisor.ptoVta || 1);
+    setMotivo("Anulación total");
+    setDialogo({ tipo: "anular", doc: d });
+  }
+
+  function anularDeVerdad(d: Doc) {
+    store.anularConNota(d.id, motivo.trim() || "Anulación total", emisor.ptoVta || 1);
     setAviso(`Nota de crédito por el total emitida. ${d.numeroFmt} quedó anulada.`);
     setTab("notas");
   }
 
   function borrar(d: Doc) {
-    if (!window.confirm(`¿Borrar ${nombreComprobante(d.kind, d.letra)} ${d.numeroFmt} de la simulación?`)) return;
+    setDialogo({ tipo: "borrar", doc: d });
+  }
+
+  function borrarDeVerdad(d: Doc) {
     store.borrar(d.id);
     setAviso(`${nombreComprobante(d.kind, d.letra)} ${d.numeroFmt} borrada.`);
   }
 
+  /** qué contesta el diálogo según lo que esté abierto */
+  function confirmarDialogo() {
+    if (!dialogo) return;
+    const d = dialogo;
+    setDialogo(null);
+    if (d.tipo === "descartar") {
+      setVentaSaliendo(d.venta.id);
+      window.setTimeout(() => {
+        descartarDeVerdad(d.venta);
+        setVentaSaliendo(null);
+      }, 220);
+    }
+    if (d.tipo === "anular") anularDeVerdad(d.doc);
+    if (d.tipo === "borrar") borrarDeVerdad(d.doc);
+  }
+
   return (
     <div className="space-y-4">
+      <EstilosMovimiento />
       {/* dock */}
       {/* dock: mismo dibujo que el de la ficha del cliente */}
       <div className="min-w-0 flex-1 overflow-x-auto pb-1 thin-scroll">
@@ -722,8 +890,8 @@ export default function FacturacionPanel({
           {tabs.map((t) => {
             const activo = tab === t.id;
             return (
+              <Fragment key={t.id}>
               <button
-                key={t.id}
                 type="button"
                 role="tab"
                 aria-selected={activo}
@@ -737,7 +905,7 @@ export default function FacturacionPanel({
               >
                 <span
                   className={`relative flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] ${
-                    activo ? t.tone : "bg-gradient-to-b from-[#f4f1ea] to-[#e7e3d8] text-[#a8a29e]"
+                    activo ? `mv-pop ${t.tone}` : "bg-gradient-to-b from-[#f4f1ea] to-[#e7e3d8] text-[#a8a29e]"
                   } ${activo ? "" : "shadow-[0_1px_3px_rgba(0,0,0,.18),inset_0_1px_0_rgba(255,255,255,.35)]"}`}
                 >
                   {t.icon}
@@ -754,13 +922,27 @@ export default function FacturacionPanel({
                   {t.label}
                 </span>
               </button>
+              {t.id === "mostrador" && (
+                <button
+                  type="button"
+                  onClick={abrirVenta}
+                  title="Abrir otra venta sin cerrar esta"
+                  aria-label="Abrir otra venta"
+                  className="dock-item ml-[2px] flex h-[32px] w-[30px] shrink-0 items-center justify-center rounded-[11px] border border-dashed border-black/25 text-gray-500 transition-all duration-200 hover:rotate-90 hover:border-ink hover:bg-yellow hover:text-ink active:scale-90"
+                >
+                  <Plus className="h-[15px] w-[15px]" strokeWidth={3} />
+                </button>
+              )}
+              </Fragment>
             );
           })}
         </div>
       </div>
 
+      {/* todo lo de abajo entra animado al cambiar de pestaña */}
+      <div className={`space-y-4 ${animTab ? "mv-subir" : ""}`}>
       {aviso && (
-        <div className="flex items-start gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3 py-2 text-[12px] font-semibold text-brand-dark">
+        <div className="mv-bajar flex items-start gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3 py-2 text-[12px] font-semibold text-brand-dark">
           <Check className="mt-0.5 h-4 w-4 shrink-0" />
           <p className="flex-1">{aviso}</p>
           <button type="button" onClick={() => setAviso(null)} className="text-[11px] underline">
@@ -769,17 +951,79 @@ export default function FacturacionPanel({
         </div>
       )}
 
+      {/* solapas de las ventas en proceso: van entre el dock y la barra de pasos */}
+      {tab === "mostrador" && ventas.length > 0 && (
+        <div
+          role="tablist"
+          aria-label="Ventas en proceso"
+          className="flex items-end gap-1 overflow-x-auto pb-0 thin-scroll"
+        >
+          {ventas.map((v) => {
+            const on = v.id === activa;
+            const nombre = nombreVenta(v);
+            return (
+              <div
+                key={v.id}
+                data-venta={nombre}
+                className={`flex shrink-0 items-center gap-1.5 rounded-t-[10px] border border-b-0 px-2 pb-1 pt-1.5 transition-[background-color,color,transform] duration-200 ${
+                  on
+                    ? "border-brand bg-brand text-white shadow-[0_-3px_8px_-5px_rgba(0,0,0,.45)]"
+                    : "border-black/10 bg-[#f1eee5] text-gray-500 hover:-translate-y-[1px] hover:bg-[#f7f4ec]"
+                } ${v.id === ventaSaliendo ? "mv-colapsa" : v.id === nuevaId ? "mv-pop" : ""}`}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => irAVenta(v.id)}
+                  title={on ? `${nombre} — la que estás usando` : `Seguir con ${nombre}`}
+                  className="flex max-w-[200px] items-center gap-1.5"
+                >
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${on ? "bg-white" : "bg-gray-400"}`} />
+                  <span className={`truncate text-[11.5px] leading-none ${on ? "font-extrabold text-white" : "font-bold"}`}>
+                    {nombre}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-1.5 py-[2px] font-mono text-[9px] font-bold ${
+                      on ? "bg-white/25 text-white" : "bg-black/[0.06] text-gray-500"
+                    }`}
+                  >
+                    {v.datos.items.length} art.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => descartarVenta(v)}
+                  title={`Descartar ${nombre}`}
+                  aria-label={`Descartar ${nombre}`}
+                  className={`flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full transition ${
+                    on ? "text-white/80 hover:bg-white hover:text-brand-dark" : "text-gray-400 hover:bg-[#e11d48] hover:text-white"
+                  }`}
+                >
+                  <X className="h-3 w-3" strokeWidth={3} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* el mostrador queda montado siempre: si cambiás de pestaña no se pierde la carga */}
       <div className={tab === "mostrador" ? "" : "hidden"}>
-        <Mostrador
-          productos={productos}
-          clientes={clientes}
-          emisor={emisor}
-          store={store}
-          pedidoInicial={pedido}
-          onLimpiarPedido={() => setPedido(null)}
-          onIrA={(t) => setTab(t as TabId)}
-        />
+        {ventaActiva ? (
+          <Mostrador
+            key={ventaActiva.id}
+            productos={productos}
+            clientes={clientes}
+            emisor={emisor}
+            store={store}
+            pedidoInicial={pedido}
+            onLimpiarPedido={() => setPedido(null)}
+            onIrA={(t) => setTab(t as TabId)}
+            borrador={ventaActiva.datos}
+            onCambio={cambiarVenta}
+          />
+        ) : null}
       </div>
 
       {tab === "pedidos" && <PedidosPanel pedidos={pedidos} onTraer={traerPedido} />}
@@ -830,6 +1074,51 @@ export default function FacturacionPanel({
       )}
 
       {tab === "resumen" && <ResumenPanel docs={store.docs} onVaciar={() => store.vaciar()} />}
+
+      </div>
+
+      {/* diálogos de la app (estilo iOS): nada de popups del navegador */}
+      <Dialogo
+        abierto={dialogo?.tipo === "descartar"}
+        titulo={dialogo?.tipo === "descartar" ? `Descartar "${nombreVenta(dialogo.venta)}"` : ""}
+        mensaje={
+          dialogo?.tipo === "descartar"
+            ? dialogo.venta.id === activa
+              ? "Es la venta que estás usando: se pierde lo que tenías cargado."
+              : "Se pierde lo cargado en esa venta. La que estás usando no se toca."
+            : ""
+        }
+        textoOk="Descartar"
+        peligro
+        onOk={confirmarDialogo}
+        onCancel={() => setDialogo(null)}
+      />
+
+      <Dialogo
+        abierto={dialogo?.tipo === "borrar"}
+        titulo={dialogo?.tipo === "borrar" ? `¿Borrar ${nombreComprobante(dialogo.doc.kind, dialogo.doc.letra)}?` : ""}
+        mensaje={
+          dialogo?.tipo === "borrar"
+            ? `${dialogo.doc.numeroFmt} se saca de la simulación. Esto no toca la base.`
+            : ""
+        }
+        textoOk="Borrar"
+        peligro
+        onOk={confirmarDialogo}
+        onCancel={() => setDialogo(null)}
+      />
+
+      <DialogoTexto
+        abierto={dialogo?.tipo === "anular"}
+        titulo={dialogo?.tipo === "anular" ? `Anular ${dialogo.doc.numeroFmt}` : ""}
+        mensaje="Se emite una nota de crédito por el total. Escribí el motivo."
+        valor={motivo}
+        onCambio={setMotivo}
+        placeholder="Anulación total"
+        textoOk="Emitir nota"
+        onOk={confirmarDialogo}
+        onCancel={() => setDialogo(null)}
+      />
     </div>
   );
 }
