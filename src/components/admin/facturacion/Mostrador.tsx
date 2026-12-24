@@ -227,7 +227,6 @@ export default function Mostrador({
   const totales = useMemo(() => totalesDe(items, letra), [items, letra]);
   const faltan = useMemo(() => revisarAntesDeEmitir(kind, letra, items, cliente), [kind, letra, items, cliente]);
   const esFactura = kind === "factura";
-  const cond = store.condDe(cliente.id);
 
   const pagaCents = Math.round(Number(pagaCon.replace(",", ".")) * 100) || 0;
   const vuelto = pagaCents - totales.totalCents;
@@ -529,7 +528,7 @@ export default function Mostrador({
                 <Hero
                   dibujo={<DibujoPersona className="h-6 w-6" />}
                   titulo="¿A quién le vendés?"
-                  bajada="Si el cliente ya es de la casa, trae su descuento y su forma de pago."
+                  bajada="Tocá consumidor final o buscá al cliente. Si es de la casa, su descuento se aplica solo."
                 />
 
                 <button
@@ -588,64 +587,6 @@ export default function Mostrador({
                 )}
               </div>
 
-              <div className="card p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-[13px] font-extrabold text-ink">{cliente.name}</p>
-                  {cond && (
-                    <span className="shrink-0 rounded-full bg-[#f1ede2] px-2 py-0.5 text-[9.5px] font-bold text-gray-600">
-                      {cond.descPct > 0 ? `ya tiene ${cond.descPct}%` : `paga con ${cond.medioPago.toLowerCase()}`}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div>
-                    <p className="label">Descuento</p>
-                    {editandoDesc ? (
-                      <div className="flex items-center gap-1">
-                        <input
-                          autoFocus
-                          defaultValue={descuento || ""}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") aplicarDescuento(Number(soloDigitos((e.target as HTMLInputElement).value)));
-                          }}
-                          onBlur={(e) => aplicarDescuento(Number(soloDigitos(e.target.value)))}
-                          placeholder="0"
-                          className="input h-10 w-16 font-mono text-[13px]"
-                          inputMode="numeric"
-                          aria-label="Descuento en porcentaje"
-                        />
-                        <span className="text-[12px] font-bold text-gray-500">%</span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEditandoDesc(true)}
-                        className="flex h-10 w-full items-center justify-between rounded-lg border border-[#e0dbcd] bg-white px-2.5 text-left hover:border-ink"
-                      >
-                        <span className="font-mono text-[13px] font-extrabold text-ink">{descuento}%</span>
-                        <Pencil className="h-3.5 w-3.5 text-gray-400" />
-                      </button>
-                    )}
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="pago">
-                      Forma de pago
-                    </label>
-                    <select id="pago" value={medioPago} onChange={(e) => setMedioPago(e.target.value)} className="input h-10 text-[12.5px]">
-                      {MEDIOS_PAGO.map((m) => (
-                        <option key={m}>{m}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <p className="mt-1.5 text-[10.5px] leading-snug text-gray-500">
-                  {cond?.ultima
-                    ? `Última venta: ${fechaCorta(cond.ultima.fecha)} por ${plata(cond.ultima.totalCents)}. Se propone lo mismo.`
-                    : "Se acuerda ahora y queda guardado para la próxima venta de este cliente."}
-                </p>
-              </div>
             </>
           )}
 
@@ -1357,10 +1298,36 @@ export default function Mostrador({
                 <DibujoPersona className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" />
                 <div className="min-w-0">
                   <p className="truncate font-bold text-ink">{cliente.name}</p>
-                  <p className="truncate text-[10px] text-gray-500">
-                    {descuento > 0 ? `${descuento}% off` : "sin descuento"}
-                    {cliente.id != null ? ` · ${medioPago}` : ""}
-                  </p>
+                  {editandoDesc ? (
+                    <div className="mt-0.5 flex items-center gap-1">
+                      <input
+                        autoFocus
+                        defaultValue={descuento || ""}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") aplicarDescuento(Number(soloDigitos((e.target as HTMLInputElement).value)));
+                        }}
+                        onBlur={(e) => aplicarDescuento(Number(soloDigitos(e.target.value)))}
+                        placeholder="0"
+                        className="input h-6 w-12 px-1.5 font-mono text-[11px]"
+                        inputMode="numeric"
+                        aria-label="Descuento en porcentaje"
+                      />
+                      <span className="text-[10px] font-bold text-gray-500">% off</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setEditandoDesc(true)}
+                      className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-500 hover:text-ink"
+                      title="Cambiar el descuento de toda la venta"
+                    >
+                      <span className="truncate">
+                        {descuento > 0 ? `${descuento}% off` : "sin descuento"}
+                        {cliente.id != null ? ` · ${medioPago}` : ""}
+                      </span>
+                      <Pencil className="h-2.5 w-2.5 shrink-0 opacity-60" />
+                    </button>
+                  )}
                 </div>
               </div>
 
