@@ -17,6 +17,10 @@ export default function AddToQuoteButton({ productId }: { productId: number }) {
         router.push(`/cuenta/ingresar?next=/productos`);
         return;
       }
+      if (!res.ok && res.error === "Creá tu cuenta para usar presupuestos.") {
+        router.push("/cuenta");
+        return;
+      }
       if (res.ok) {
         setDone(true);
         router.refresh();

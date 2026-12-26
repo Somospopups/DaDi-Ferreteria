@@ -11,7 +11,7 @@ export default async function RegistroPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const session = await getSession();
   const next = sp.next ?? "";
-  if (session) redirect(next.startsWith("/") ? next : "/cuenta");
+  if (session) redirect(session.isGuest ? "/cuenta" : next.startsWith("/") ? next : "/cuenta");
 
   if (!(await isFeatureOn("registro_clientes"))) {
     return (

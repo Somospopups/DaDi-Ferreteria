@@ -365,6 +365,8 @@ const EXTRA_COLUMNS: [table: string, column: string, ddl: string][] = [
   ["users", "is_owner", "INTEGER NOT NULL DEFAULT 0"],
   ["users", "staff_kind", "TEXT"],
   ["users", "perms", "TEXT"],
+  // checkout sin registro: perfil buyer creado al comprar, convertible después
+  ["users", "is_guest", "INTEGER NOT NULL DEFAULT 0"],
 ];
 
 export async function migrate(db: Db) {

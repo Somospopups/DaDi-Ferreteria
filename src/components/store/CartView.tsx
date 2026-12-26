@@ -7,7 +7,7 @@ import { readCart, updateQty, removeFromCart, CART_EVENT, cartSubtotal, type Car
 import { fmtARS, FREE_SHIPPING_FROM, SHIPPING_COST } from "@/lib/format";
 import { ProductThumb } from "./ProductThumb";
 
-export default function CartView({ loggedIn, comprasOnline = true }: { loggedIn: boolean; comprasOnline?: boolean }) {
+export default function CartView({ comprasOnline = true }: { comprasOnline?: boolean }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -102,7 +102,7 @@ export default function CartView({ loggedIn, comprasOnline = true }: { loggedIn:
           ))}
         </div>
 
-        <aside className="h-fit space-y-4">
+        <aside className="h-fit space-y-4 lg:sticky lg:top-36">
           <div className="card p-5">
             <h2 className="text-sm font-bold uppercase tracking-wider text-gray-500">Resumen</h2>
             <dl className="mt-4 space-y-2 text-sm">
@@ -134,9 +134,14 @@ export default function CartView({ loggedIn, comprasOnline = true }: { loggedIn:
             )}
 
             {comprasOnline ? (
-              <Link href={loggedIn ? "/checkout" : "/cuenta/ingresar?next=/checkout"} className="btn-primary mt-4 w-full py-3 text-base">
-                {loggedIn ? "Iniciar compra" : "Ingresá para comprar"} <ArrowRight className="h-4 w-4" />
-              </Link>
+              <>
+                <Link href="/checkout" className="btn-primary mt-4 w-full py-3 text-base">
+                  Continuar con la compra <ArrowRight className="h-4 w-4" />
+                </Link>
+                <p className="mt-2 text-center text-[11px] text-gray-400">
+                  No hace falta registrarte para comprar.
+                </p>
+              </>
             ) : (
               <p className="mt-4 rounded-lg bg-yellow/25 p-3 text-center text-sm font-bold text-ink">
                 Compras online pausadas · Escribinos al WhatsApp 3583 404-907

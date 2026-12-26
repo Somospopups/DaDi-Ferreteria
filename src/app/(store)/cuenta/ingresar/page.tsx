@@ -10,7 +10,8 @@ export default async function IngresarPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const session = await getSession();
   const next = sp.next ?? "";
-  if (session) redirect(next.startsWith("/") ? next : "/cuenta");
+  // El invitado del checkout también tiene cookie: debe poder ingresar a su cuenta real.
+  if (session && !session.isGuest) redirect(next.startsWith("/") ? next : "/cuenta");
 
   return (
     <div className="container-x flex justify-center py-12">
