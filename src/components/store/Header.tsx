@@ -545,7 +545,7 @@ export default function Header({
                         <Link href="/cuenta/pedidos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
                           <Package className="h-4 w-4 text-amber" /> Mis compras
                         </Link>
-                        {showQuotes && (
+                        {showQuotes && !session.isGuest && (
                           <Link href="/presupuestos" className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-yellow/10">
                             <ClipboardList className="h-4 w-4 text-amber" /> Mis presupuestos
                           </Link>

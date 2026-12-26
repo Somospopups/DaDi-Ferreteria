@@ -8,6 +8,8 @@ export type SessionPayload = {
   email: string;
   role: Role;
   storeId: number | null;
+  /** Perfil creado automáticamente en el checkout: puede ver su pedido, pero debe crear contraseña para usar la cuenta completa. */
+  isGuest?: boolean;
 };
 
 export const SESSION_COOKIE = "dadi_session";
@@ -37,6 +39,7 @@ export async function verifySession(
       email: String(payload.email ?? ""),
       role: payload.role as Role,
       storeId: typeof payload.storeId === "number" ? payload.storeId : null,
+      isGuest: payload.isGuest === true,
     };
   } catch {
     return null;

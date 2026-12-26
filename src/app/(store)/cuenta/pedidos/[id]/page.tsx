@@ -3,8 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { CheckCircle2, ArrowLeft, MapPin, CreditCard, Truck, Store, Clock } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getOrderWithItems } from "@/lib/queries";
+import { isFeatureOn } from "@/lib/settings";
 import { fmtARS, fmtDateTime, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
 import { ProductThumb } from "@/components/store/ProductCard";
+import GuestUpgradeForm from "@/components/store/GuestUpgradeForm";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,12 @@ export default async function OrderDetailPage({
               Registramos tu pedido <b>#{order.id}</b>. El vendedor va a contactarte para coordinar el pago y la entrega.
             </p>
           </div>
+        </div>
+      )}
+
+      {session.isGuest && (await isFeatureOn("registro_clientes")) && (
+        <div className="mb-6">
+          <GuestUpgradeForm name={order.user_name ?? session.name} email={order.user_email ?? session.email} />
         </div>
       )}
 

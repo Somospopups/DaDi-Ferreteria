@@ -1,4 +1,5 @@
-import { requireUser } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
+import { getDb } from "@/lib/db";
 import { getAllFeatures } from "@/lib/settings";
 import CheckoutForm from "@/components/store/CheckoutForm";
 import Link from "next/link";
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Checkout" };
 
 export default async function CheckoutPage() {
-  const session = await requireUser("/checkout");
+  const session = await getSession();
   const f = await getAllFeatures();
   if (!f.compras_online) {
     return (
@@ -20,10 +21,16 @@ export default async function CheckoutPage() {
       </div>
     );
   }
+  const userRow = session
+    ? await (await getDb()).get<{ phone: string | null }>("SELECT phone FROM users WHERE id = ?", session.uid)
+    : undefined;
   return (
     <CheckoutForm
-      userName={session.name}
-      userEmail={session.email}
+      userName={session?.name ?? ""}
+      userEmail={session?.email ?? ""}
+      userPhone={userRow?.phone ?? ""}
+      needsContact={!session || session.isGuest === true}
+      allowRegistration={f.registro_clientes}
       payments={[
         ...(f.pago_mercado_pago ? ["Mercado Pago"] : []),
         ...(f.pago_transferencia ? ["Transferencia bancaria"] : []),

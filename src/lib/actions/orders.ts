@@ -1,7 +1,9 @@
 "use server";
 
+import { randomUUID } from "crypto";
+import bcrypt from "bcryptjs";
 import { getDb } from "../db";
-import { getSession } from "../auth";
+import { createSessionCookie, getSession } from "../auth";
 import { shippingFor } from "../format";
 import { isFeatureOn } from "../settings";
 
@@ -15,15 +17,22 @@ export type PlaceOrderPayload = {
   zip: string;
   phone: string;
   notes: string;
+  /** Datos de contacto para compras sin sesión (se reutilizan para crear la cuenta). */
+  name?: string;
+  email?: string;
+  /** Opcional: crear cuenta real en el mismo submit del pedido. */
+  password?: string;
+  password2?: string;
 };
 
-export type PlaceOrderResult = { ok: true; orderId: number } | { ok: false; error: string };
+export type PlaceOrderResult =
+  | { ok: true; orderId: number; account: "registrada" | "invitado" }
+  | { ok: false; error: string; code?: "email_en_uso" };
 
 type P = { id: number; store_id: number; name: string; unit: string; image: string | null; price: number; stock: number; active: number };
 
 export async function placeOrderAction(payload: PlaceOrderPayload): Promise<PlaceOrderResult> {
   const session = await getSession();
-  if (!session) return { ok: false, error: "Tenés que iniciar sesión para confirmar el pedido." };
   if (!(await isFeatureOn("compras_online"))) return { ok: false, error: "Las compras online están pausadas en este momento." };
   if (!payload.items.length) return { ok: false, error: "Tu carrito está vacío." };
   if (!payload.paymentMethod) return { ok: false, error: "Elegí un medio de pago." };
@@ -47,6 +56,34 @@ export async function placeOrderAction(payload: PlaceOrderPayload): Promise<Plac
   }
 
   const db = await getDb();
+  const needsContact = !session || session.isGuest === true;
+  let guestName = "";
+  let guestEmail = "";
+  let passHash: string | null = null;
+
+  if (needsContact) {
+    guestName = (payload.name ?? "").trim();
+    guestEmail = (payload.email ?? "").trim().toLowerCase();
+    const password = payload.password ?? "";
+    const password2 = payload.password2 ?? "";
+
+    if (guestName.length < 2) return { ok: false, error: "Ingresá tu nombre y apellido." };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) return { ok: false, error: "Ingresá un correo electrónico válido." };
+    if (password || password2) {
+      if (!(await isFeatureOn("registro_clientes"))) {
+        return { ok: false, error: "El registro de cuentas nuevas está pausado. Podés confirmar el pedido igual, sin crear cuenta." };
+      }
+      if (password.length < 6) return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
+      if (password !== password2) return { ok: false, error: "Las contraseñas no coinciden." };
+      passHash = bcrypt.hashSync(password, 10);
+    }
+    if (!session || guestEmail !== session.email.toLowerCase()) {
+      const existing = await db.get("SELECT id FROM users WHERE email = ?", guestEmail);
+      if (existing && existing.id !== session?.uid) {
+        return { ok: false, code: "email_en_uso", error: "Ya existe una cuenta con ese correo. Ingresá para completar la compra." };
+      }
+    }
+  }
 
   const lines: { p: P; qty: number }[] = [];
   for (const it of payload.items) {
@@ -61,12 +98,47 @@ export async function placeOrderAction(payload: PlaceOrderPayload): Promise<Plac
   const shipping = shippingFor(subtotal, payload.deliveryMethod);
   const total = subtotal + shipping;
 
+  let buyerId = session?.uid;
   const orderId = await db.tx(async (t) => {
+    if (!buyerId) {
+      // Compra sin cuenta: perfil buyer invisible (contraseña imposible de adivinar)
+      // o cuenta real si eligió registrarse en el mismo submit.
+      buyerId = Number(
+        (
+          await t.run(
+            `INSERT INTO users (name, email, password_hash, role, is_guest, phone, address, city, province, zip)
+             VALUES (?,?,?,?,?,?,?,?,?,?)`,
+            guestName, guestEmail, passHash ?? bcrypt.hashSync(randomUUID(), 10), "buyer", passHash ? 0 : 1,
+            payload.phone.trim() || null,
+            payload.deliveryMethod === "envio" ? payload.address.trim() || null : null,
+            payload.city.trim() || null, payload.province.trim() || null, payload.zip.trim() || null
+          )
+        ).lastInsertRowid
+      );
+    } else if (session?.isGuest) {
+      await t.run(
+        `UPDATE users SET name = ?, email = ?, is_guest = ?, password_hash = COALESCE(?, password_hash),
+           phone = COALESCE(NULLIF(phone, ''), ?),
+           address = COALESCE(NULLIF(address, ''), ?),
+           city = COALESCE(NULLIF(city, ''), ?),
+           province = COALESCE(NULLIF(province, ''), ?),
+           zip = COALESCE(NULLIF(zip, ''), ?)
+         WHERE id = ?`,
+        guestName, guestEmail, passHash ? 0 : 1, passHash,
+        payload.phone.trim() || null,
+        payload.deliveryMethod === "envio" ? payload.address.trim() || null : null,
+        payload.city.trim() || null, payload.province.trim() || null, payload.zip.trim() || null,
+        buyerId
+      );
+    } else if (payload.phone.trim()) {
+      await t.run("UPDATE users SET phone = ? WHERE id = ? AND (phone IS NULL OR phone = '')", payload.phone.trim(), buyerId);
+    }
+
     const id = (
       await t.run(
         `INSERT INTO orders (user_id, status, subtotal, shipping, total, payment_method, delivery_method, address, city, province, zip, phone, notes)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        session.uid, "pendiente", subtotal, shipping, total, payload.paymentMethod, payload.deliveryMethod,
+        buyerId, "pendiente", subtotal, shipping, total, payload.paymentMethod, payload.deliveryMethod,
         payload.deliveryMethod === "envio" ? payload.address.trim() : null,
         payload.city.trim() || null, payload.province.trim() || null, payload.zip.trim() || null,
         payload.phone.trim() || null, payload.notes.trim() || null
@@ -82,7 +154,20 @@ export async function placeOrderAction(payload: PlaceOrderPayload): Promise<Plac
     }
     return id;
   });
-  return { ok: true, orderId };
+
+  if (!session) {
+    await createSessionCookie(
+      { uid: buyerId!, name: guestName, email: guestEmail, role: "buyer", storeId: null, isGuest: !passHash },
+      true
+    );
+  } else if (session.isGuest && passHash) {
+    await createSessionCookie(
+      { uid: session.uid, name: guestName, email: guestEmail, role: "buyer", storeId: null, isGuest: false },
+      true
+    );
+  }
+
+  return { ok: true, orderId, account: passHash || (session && !session.isGuest) ? "registrada" : "invitado" };
 }
 
 export type QuoteResult = { ok: true; quoteId: number } | { ok: false; error: string };
@@ -92,6 +177,7 @@ export async function addToQuoteAction(productId: number, qty = 1): Promise<Quot
   if (!(await isFeatureOn("presupuestos"))) return { ok: false, error: "Los presupuestos están desactivados por el momento." };
   const session = await getSession();
   if (!session) return { ok: false, error: "necesita_login" };
+  if (session.isGuest) return { ok: false, error: "Creá tu cuenta para usar presupuestos." };
   const db = await getDb();
   const p = await db.get("SELECT id FROM products WHERE id = ? AND active = 1", productId);
   if (!p) return { ok: false, error: "Producto no disponible." };
@@ -119,7 +205,7 @@ export async function updateQuoteItemAction(quoteItemId: number, qty: number) {
 
 export async function requestQuoteAction(quoteId: number) {
   const session = await getSession();
-  if (!session) return { ok: false as const, error: "No autorizado" };
+  if (!session || session.isGuest) return { ok: false as const, error: "No autorizado" };
   const db = await getDb();
   const res = await db.run("UPDATE quotes SET status = 'solicitado' WHERE id = ? AND user_id = ?", quoteId, session.uid);
   return { ok: res.changes > 0 } as { ok: boolean };

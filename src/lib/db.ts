@@ -193,7 +193,7 @@ const rawDb = makeDb(() => client());
  * migración en cada arranque en frío (antes eran ~10 consultas encadenadas antes de
  * poder responder la primera pantalla).
  */
-const SCHEMA_VERSION = "35";
+const SCHEMA_VERSION = "36";
 
 /** Crea tablas/columnas y siembra los datos de demo si la base está vacía. Una vez por instancia. */
 async function init(): Promise<void> {

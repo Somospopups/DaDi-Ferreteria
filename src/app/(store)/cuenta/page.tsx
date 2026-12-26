@@ -4,7 +4,9 @@ import { Package, ClipboardList, TrendingUp, ArrowRight, User, LogOut } from "lu
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listOrdersByUser } from "@/lib/queries";
+import { isFeatureOn } from "@/lib/settings";
 import { fmtARS, fmtDate, ORDER_STATUS_LABEL, ORDER_STATUS_STYLE, type OrderStatus } from "@/lib/format";
+import GuestUpgradeForm from "@/components/store/GuestUpgradeForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mi cuenta" };
@@ -19,6 +21,7 @@ export default async function CuentaPage() {
   const quotes = await db.get("SELECT COUNT(*) AS c FROM quotes WHERE user_id = ?", session.uid) as { c: number };
   const userRow = await db.get("SELECT phone, created_at FROM users WHERE id = ?", session.uid) as { phone: string | null; created_at: string };
   const lastOrders = orders.slice(0, 4);
+  const showUpgrade = session.isGuest && (await isFeatureOn("registro_clientes"));
 
   return (
     <div className="container-x py-8">
@@ -33,7 +36,13 @@ export default async function CuentaPage() {
         </form>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      {showUpgrade && (
+        <div className="mb-6">
+          <GuestUpgradeForm name={session.name} email={session.email} />
+        </div>
+      )}
+
+      <div className={`grid gap-4 ${session.isGuest ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
         <div className="card p-5">
           <div className="flex items-center justify-between">
             <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Total comprado</p>
@@ -52,16 +61,18 @@ export default async function CuentaPage() {
             Ver historial <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
-        <div className="card p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Presupuestos</p>
-            <ClipboardList className="h-5 w-5 text-brand" />
+        {!session.isGuest && (
+          <div className="card p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Presupuestos</p>
+              <ClipboardList className="h-5 w-5 text-brand" />
+            </div>
+            <p className="mt-2 text-2xl font-extrabold text-gray-900">{quotes.c}</p>
+            <Link href="/presupuestos" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
+              Ver presupuestos <ArrowRight className="h-3 w-3" />
+            </Link>
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-gray-900">{quotes.c}</p>
-          <Link href="/presupuestos" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
-            Ver presupuestos <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
+        )}
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">

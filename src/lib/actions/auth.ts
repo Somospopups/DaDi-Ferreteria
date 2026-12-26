@@ -3,7 +3,7 @@
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { getDb } from "../db";
-import { createSessionCookie, destroySession } from "../auth";
+import { createSessionCookie, destroySession, getSession } from "../auth";
 import type { Role } from "../session";
 import { homeFromRow } from "../panel";
 import { isFeatureOn } from "../settings";
@@ -81,6 +81,35 @@ export async function registerAction(_prev: AuthState, formData: FormData): Prom
 
   await createSessionCookie({ uid: id, name, email, role: "buyer", storeId: null }, true);
   redirect(next && next.startsWith("/") ? next : "/cuenta");
+}
+
+export type GuestUpgradeResult = { ok: true } | { ok: false; error: string };
+
+/** Convierte el perfil creado en el checkout en una cuenta completa, reutilizando nombre y email. */
+export async function completeGuestRegistrationAction(password: string, password2: string): Promise<GuestUpgradeResult> {
+  if (!(await isFeatureOn("registro_clientes"))) {
+    return { ok: false, error: "El registro de cuentas nuevas está pausado por ahora." };
+  }
+  const session = await getSession();
+  if (!session || !session.isGuest) {
+    return { ok: false, error: "No hay una compra pendiente de registrar." };
+  }
+  if (password.length < 6) return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
+  if (password !== password2) return { ok: false, error: "Las contraseñas no coinciden." };
+
+  const db = await getDb();
+  const user = await db.get("SELECT is_guest FROM users WHERE id = ?", session.uid) as { is_guest: number } | undefined;
+  if (!user || user.is_guest !== 1) {
+    return { ok: false, error: "Esta cuenta ya está registrada. Ingresá con tu contraseña." };
+  }
+
+  const hash = bcrypt.hashSync(password, 10);
+  await db.run("UPDATE users SET password_hash = ?, is_guest = 0 WHERE id = ? AND is_guest = 1", hash, session.uid);
+  await createSessionCookie(
+    { uid: session.uid, name: session.name, email: session.email, role: "buyer", storeId: null, isGuest: false },
+    true
+  );
+  return { ok: true };
 }
 
 export async function logoutAction() {
